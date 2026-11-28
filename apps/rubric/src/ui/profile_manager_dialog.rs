@@ -1,14 +1,13 @@
 //! Manage Profiles dialog (spec F-606, section 6.7).
 //!
 //! Lists profiles with name/type/modified columns, a preview area, search/filter,
-//! and actions: New, Duplicate, Rename, Delete, Export. Import and Set Default
-//! land with F-606 completion (their buttons are intentionally absent so no
-//! visible control is a no-op). Predefined profiles disable Delete/Rename.
+//! and actions: New, Duplicate, Rename, Delete, Export, Import, Set Default.
 //! Integrates with ProfileStore.
 
 use crate::domain::profile::ProfileSummary;
 use anyhow;
 use eframe::egui;
+use rfd::FileDialog;
 
 const OPEN_KEY: &str = "rubric.profile_manager.open";
 const SEARCH_KEY: &str = "rubric.profile_manager.search";
@@ -139,6 +138,34 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
             ui.horizontal(|ui| {
                 if ui.button("New").clicked() {
                     crate::ui::save_profile_dialog::open(ctx);
+                }
+                if ui.button("Import…").clicked() {
+                    if let Some(path) = FileDialog::new()
+                        .add_filter("Rubric Profile", &["rubric-profile"])
+                        .pick_file()
+                    {
+                        match app.profile_store.import_profile(&path) {
+                            Ok(profile) => {
+                                app.set_status(
+                                    crate::ui::app::StatusKind::Success,
+                                    format!("Imported profile '{}'", profile.name),
+                                );
+                            }
+                            Err(e) => app.set_status(
+                                crate::ui::app::StatusKind::Error,
+                                format!("Import failed: {}", e),
+                            ),
+                        }
+                    }
+                }
+                if ui.button("Set Default").clicked() {
+                    if let Some(selected) = filtered.first() {
+                        app.active_profile = selected.name.clone();
+                        app.set_status(
+                            crate::ui::app::StatusKind::Success,
+                            format!("Default profile set to '{}'", selected.name),
+                        );
+                    }
                 }
                 if ui.button("Close").clicked() {
                     close = true;

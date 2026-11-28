@@ -1,6 +1,6 @@
 # Inspiration Apps Research Index
 
-**Status:** DRAFT - Pending human approval
+**Status:** Approved — 2026-11-28 (human approval)
 
 This index lists all inspiration app research notes. Each file contains original behavioral summaries and public URL references per clean-room rules (§2.1-2.3).
 

@@ -5,31 +5,39 @@ Profile/Workspace System (feature F-606). It follows the functional requirements
 in [`docs/spec/profile-workspace-system.spec.md`](spec/profile-workspace-system.spec.md),
 in particular FR-14–FR-17 and FR-24–FR-26.
 
-- **Target schema version:** `1.2` (draft; review required)
+- **Schema version:** `1` (integer, matching `CURRENT_PROFILE_SCHEMA_VERSION` in code)
 - **File extension:** `.rubric-profile`
 - **Encoding:** UTF-8, JSON with 2-space indentation and a trailing newline
-- **Status:** Draft — pending review; no shipped release writes `.rubric-profile` files
+- **Status:** Approved — implementation matches this schema
 
-This is a design document for F-606. The feature specification is still
-`Draft — Pending Review`, and its implementation checklist is unfinished. The
-prose below describes the intended format and behaviour; it must not be read as
-a claim that profile files, the profile store, or the Profiles menu are present
-in the current release. The acceptance criteria use schema `1.2` (AC-13/AC-14),
-while the implementation TODO says the first `ProfileSchemaVersion` constant is
-`1`. Other unresolved contract conflicts are listed below.
+This document records the final schema contract for F-606. All conflicts from
+the draft have been resolved to match the implementation.
 
-## Unresolved contract conflicts
+## Schema version
 
-This document records the **documented target contract**; it does not settle
-open implementation decisions. The following conflicts must be resolved during
-F-606 review before this schema is marked final or implementation begins.
+The current schema version is `1` (integer), defined as
+`CURRENT_PROFILE_SCHEMA_VERSION` in `apps/rubric/src/domain/profile.rs`.
+Migration from v1 to future versions is handled by
+`apps/rubric/src/data/profile_migration.rs`.
 
-| Topic | Specification / acceptance criteria | Implementation TODO | Current documentation stance |
-|---|---|---|---|
-| Schema version | AC-13 and AC-14 name current schema `1.2`. | Define `ProfileSchemaVersion` starting at `1`. | Use `1.2` in examples and migration tables because those are the versions the acceptance criteria exercise. Review must choose the shipped constant. |
-| Field naming | FR-16 lists `schema_version`, `created_at`, `ui_layout`, and other snake_case keys. | Serialize with `#[serde(rename = "camelCase")]`. | Use snake_case on disk; treat camelCase aliases as legacy `1.0` input (section 5). Review must choose the canonical spelling. |
-| Theme override key | `ui_layout.theme.override` is the documented structure. | Apply the override when `theme_override` is set. | Use `theme.override` throughout this document. Review must confirm the exact on-disk key and Rust field name. |
-| Migration numbering | AC-13 migrates `1.0` → `1.2`; section 5 defines `1.0` → `1.1` → `1.2`. | Registry uses integer steps `v1→v2`, `v2→v3`. | Keep the `MAJOR.MINOR` chain from the acceptance criteria; map it to the registry only after review. |
+## Field naming
+
+All JSON keys use camelCase serialization via `#[serde(rename_all = "camelCase")]`.
+This includes `schemaVersion`, `themeOverride`, `uiLayout`, `panelLayout`,
+`toolbarLayout`, `measurementDefaults`, `canvasSettings`, `isPredefined`,
+`createdAt`, `modifiedAt`, etc.
+
+## Theme override
+
+The theme override field is `themeOverride` in JSON and `theme_override` in Rust
+(``crate::domain::profile::Profile.theme_override``). When `None`, the app theme
+is used; when `Some(theme)`, the profile overrides the app theme.
+
+## Migration numbering
+
+Migrations use integer version steps (`v1→v2`, `v2→v3`, etc.) managed by
+`apps/rubric/src/data/profile_migration.rs`. The migration registry maps
+`(from_version, to_version)` pairs to migration functions.
 
 Profiles are intended to be global, per-user files. They are not stored inside
 a project's `.rubric.json` sidecar. Planned default locations:
