@@ -1,5 +1,22 @@
 # PROGRESS.md
 
+## 2026-11-28 — v0.5.1 release published
+
+**Status**: release tag pushed; GitHub-hosted Release + Package workflows built,
+signed, and published all artefacts on commit `e301e8a`.
+Verification: Release `v0.5.1` published SUCCESS; all checks green on `main`.
+
+Published assets (11 platform archives + signed checksums):
+`rubric-linux-arm64.zip`, `rubric-linux-x86_64.tar.gz`,
+`rubric-linux-x86_64.zip`, `rubric-macos-arm64.zip`,
+`rubric-macos.dmg`, `rubric-windows-x86_64.zip`,
+`rubric-x86_64.AppImage`, `rubric.msi`,
+`SHA256SUMS`, `SHA256SUMS.txt`, `SHA256SUMS.txt.minisig`.
+
+Version bumped to 0.5.1 across workspace (`apps/rubric`,
+`crates/crash-report`, `crates/update-check`). CHANGELOG `[0.5.1]` section
+rolled. `main` is current with tag `v0.5.1`.
+
 ## 2026-11-25 — F-606 documentation only (draft status preserved)
 
 **Status**: docs-only slice; no feature implementation, no commit, and no CI run.
