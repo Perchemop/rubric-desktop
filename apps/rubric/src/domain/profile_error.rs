@@ -33,9 +33,7 @@ pub enum ProfileError {
     Predefined(String),
 
     /// Schema version is newer than supported.
-    #[error(
-        "Profile requires newer Rubric version (schema {found} > supported {supported})"
-    )]
+    #[error("Profile requires newer Rubric version (schema {found} > supported {supported})")]
     UnsupportedSchema { found: u32, supported: u32 },
 
     /// Migration failed.

@@ -15,10 +15,10 @@ use crate::data::{
 use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
-    AppPrefs, CanvasSettings, Corner, Document, EditorAction, Grid, History, Markup,
+    view, AppPrefs, CanvasSettings, Corner, Document, EditorAction, Grid, History, Markup,
     MarkupGroupKey, MarkupKind, MarkupListSort, MarkupStyle, MeasureUnit, MeasurementDefaults,
     Project, Pt, Report, ReportGroupKey, ReviewStatus, StampPreset, StylePreset,
-    StylePresetLibrary, Theme, Tool, view,
+    StylePresetLibrary, Theme, Tool,
 };
 use crate::ui::{app_dialogs, canvas, pages, theme};
 use uuid::Uuid;

@@ -9,9 +9,9 @@
 
 use egui::Modifiers as EguiModifiers;
 use ui_egui::keyboard::{
-    DialogAction, FocusRingProperties, GanttAction, GanttJump, GlobalShortcut, InspectorAction,
-    KeyboardError, ResourcesAction, TableAction, ViewEvent, event_label, resolve_global_shortcut,
-    shortcut_label,
+    event_label, resolve_global_shortcut, shortcut_label, DialogAction, FocusRingProperties,
+    GanttAction, GanttJump, GlobalShortcut, InspectorAction, KeyboardError, ResourcesAction,
+    TableAction, ViewEvent,
 };
 
 #[test]
