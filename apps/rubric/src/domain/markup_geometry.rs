@@ -457,41 +457,41 @@ mod tests {
         let delta = Pt::new(dx, dy);
         match self {
             MarkupGeometry::Bounds(r) => {
-                *r = Rect::from_min_size(r.min + delta, r.size());
+                *r = Rect::new(r.x + delta.x, r.y + delta.y, r.w, r.h);
             }
             MarkupGeometry::Segment { a, b } => {
-                *a += delta;
-                *b += delta;
+                *a = Pt::new(a.x + delta.x, a.y + delta.y);
+                *b = Pt::new(b.x + delta.x, b.y + delta.y);
             }
             MarkupGeometry::Path { points, .. } => {
                 for p in points.iter_mut() {
-                    *p += delta;
+                    *p = Pt::new(p.x + delta.x, p.y + delta.y);
                 }
             }
             MarkupGeometry::Ink { strokes } => {
                 for stroke in strokes.iter_mut() {
                     for p in stroke.iter_mut() {
-                        *p += delta;
+                        *p = Pt::new(p.x + delta.x, p.y + delta.y);
                     }
                 }
             }
             MarkupGeometry::Text { at, .. } => {
-                *at += delta;
+                *at = Pt::new(at.x + delta.x, at.y + delta.y);
             }
             MarkupGeometry::Callout { rect, tail, .. } => {
-                *rect = Rect::from_min_size(rect.min + delta, rect.size());
-                *tail += delta;
+                *rect = Rect::new(rect.x + delta.x, rect.y + delta.y, rect.w, rect.h);
+                *tail = Pt::new(tail.x + delta.x, tail.y + delta.y);
             }
             MarkupGeometry::TextAnchor { at, .. } => {
-                *at += delta;
+                *at = Pt::new(at.x + delta.x, at.y + delta.y);
             }
             MarkupGeometry::Angle { a, vertex, b } => {
-                *a += delta;
-                *vertex += delta;
-                *b += delta;
+                *a = Pt::new(a.x + delta.x, a.y + delta.y);
+                *vertex = Pt::new(vertex.x + delta.x, vertex.y + delta.y);
+                *b = Pt::new(b.x + delta.x, b.y + delta.y);
             }
             MarkupGeometry::Count { at, .. } => {
-                *at += delta;
+                *at = Pt::new(at.x + delta.x, at.y + delta.y);
             }
         }
     }

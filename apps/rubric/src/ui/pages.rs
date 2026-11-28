@@ -101,7 +101,7 @@ pub(crate) fn draw_pages(
                         Vec2::new(cell_w, layout.cell_h as f32),
                         Sense::click(),
                     );
-                    response.widget_info(egui::WidgetInfo::labeled(
+                    response.widget_info(|| egui::WidgetInfo::labeled(
                         egui::Role::Button,
                         true,
                         format!("Page {} thumbnail", index + 1),
