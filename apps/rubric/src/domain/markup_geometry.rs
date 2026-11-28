@@ -257,8 +257,6 @@ pub(crate) fn polyline_hit(p: Pt, points: &[Pt], closed: bool, tol: f32) -> bool
             on_segment || on_closing
         }
     }
-
-
 }
 
 #[cfg(test)]
