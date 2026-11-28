@@ -2774,7 +2774,7 @@ impl RubricApp {
                             );
                         }
                     }
-                    Some(false) => {}
+                    // Some(false) => auto-save disabled, nothing to do
                     None => {
                         crate::ui::auto_save_profile::prompt_on_close(ui.ctx());
                         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -2791,7 +2791,7 @@ impl RubricApp {
                 self.ui.quit_confirm = true;
                 self.set_status(
                     crate::ui::app::StatusKind::Warning,
-                    "The project has unsaved changes \u2014 save or confirm to quit",
+                    "The project has unsaved changes \u{2014} save or confirm to quit",
                 );
             }
         }
