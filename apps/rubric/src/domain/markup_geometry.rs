@@ -244,7 +244,6 @@ pub(crate) fn point_in_polygon(points: &[Pt], p: Pt) -> bool {
 /// A closed path also tests the closing segment; a single-point stroke acts as
 /// a dot. Used by ink, polyline and closed path hit testing.
 
-
 pub(crate) fn polyline_hit(p: Pt, points: &[Pt], closed: bool, tol: f32) -> bool {
     match points.len() {
         0 => false,
