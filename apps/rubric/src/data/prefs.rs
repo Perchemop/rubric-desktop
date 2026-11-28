@@ -137,7 +137,21 @@ mod tests {
     }
 
     #[test]
-    fn default_styles_persist_through_prefs() {
+    fn workspace_visibility_prefs_persist_through_roundtrip() {
+        let path = temp_prefs_path("workspace_visibility");
+        let mut prefs = AppPrefs::default();
+        prefs.show_pages = false;
+        prefs.focus_mode = true;
+        prefs.show_minimap = true;
+        save_prefs_to(&path, &prefs).expect("save");
+        let back = load_prefs_from(&path);
+        assert!(!back.show_pages, "show_pages must survive round trip");
+        assert!(back.focus_mode, "focus_mode must survive round trip");
+        assert!(back.show_minimap, "show_minimap must survive round trip");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
         let path = temp_prefs_path("default_styles");
         let mut prefs = AppPrefs::default();
         let custom = MarkupStyle::default().with_stroke(palette::BLUE);

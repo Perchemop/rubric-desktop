@@ -633,6 +633,9 @@ impl RubricApp {
                 current_page: prefs.current_page,
                 default_styles: prefs.default_styles.clone(),
                 unit: prefs.default_measure_unit,
+                show_pages: prefs.show_pages,
+                focus_mode: prefs.focus_mode,
+                show_minimap: prefs.show_minimap,
                 bottom_tab: if prefs.quantities_tab_selected && prefs.show_quantities {
                     crate::ui::app_bottom_panel::BottomTab::Quantities
                 } else {

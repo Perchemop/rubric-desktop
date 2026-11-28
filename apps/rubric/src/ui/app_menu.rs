@@ -459,6 +459,30 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 app.set_high_contrast(ui.ctx(), high_contrast);
             }
             ui.separator();
+            // UI scale (P1-11): user-visible control for the pixels-per-point
+            // factor already persisted in prefs and applied at startup.
+            ui.horizontal(|ui| {
+                ui.label("UI Scale:");
+                let mut ui_scale = (app.ui_scale * 100.0) as i32;
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut ui_scale)
+                            .speed(1)
+                            .range(50..=200)
+                            .suffix(" %"),
+                    )
+                    .changed()
+                {
+                    app.ui_scale = ui_scale as f32 / 100.0;
+                    ui.ctx().set_pixels_per_point(app.ui_scale);
+                    app.set_status(
+                        crate::ui::app::StatusKind::Info,
+                        format!("UI scale {}%", ui_scale),
+                    );
+                    app.save_app_prefs();
+                }
+            });
+            ui.separator();
             // The consolidated left panel carries Pages/Tools/Tool Chest as
             // tabs (UI redesign T1), so the per-panel toggles below replace
             // the old "Show Tool Chest"/"Show Pages" checkboxes.
