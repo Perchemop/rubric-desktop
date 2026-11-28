@@ -131,7 +131,7 @@ touched.
   (`Ctrl++` / `Ctrl+-` / `Ctrl+0`), or the 50 / 100 / 200 % presets.
 - **Pan:** hold `Space` and drag, or middle-drag.
 - **Pages:** Page Up / Page Down, or the Pages sidebar (View ▸ Show Pages).
-- **Full screen:** View ▸ Full Screen; press `Esc` to leave.
+- **Full screen:** View ▸ Full Screen.
 
 ---
 

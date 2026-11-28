@@ -64,8 +64,8 @@ pub(crate) fn draw_keyboard_shortcuts(app: &mut RubricApp, ctx: &egui::Context) 
 
             // File actions
             ui.label("File:");
-            ui.label("Ctrl+N — New Project");
             ui.label("Ctrl+O — Open Project");
+            ui.label("Ctrl+I — Import PDF");
             ui.label("Ctrl+S — Save Project");
             ui.label("Ctrl+Shift+S — Save Project As…");
             ui.separator();
@@ -80,10 +80,10 @@ pub(crate) fn draw_keyboard_shortcuts(app: &mut RubricApp, ctx: &egui::Context) 
 
             // View actions
             ui.label("View:");
-            ui.label("Zoom In / Out / Fit Page");
-            ui.label("PageUp / PageDown");
-            ui.label("Grid / Snap to Grid");
-            ui.label("Full Screen (Esc)");
+            ui.label("Ctrl++ / Ctrl+- — Zoom In / Out");
+            ui.label("Ctrl+0 — Fit Page");
+            ui.label("PageUp / PageDown — Next / Previous Page");
+            ui.label("Ctrl+1 / Ctrl+2 / Ctrl+3 — Panels (Left / Inspector / Bottom)");
             ui.separator();
 
             // Tools — all 25 tools from TOOL_METADATA
@@ -114,6 +114,7 @@ pub(crate) fn draw_keyboard_shortcuts(app: &mut RubricApp, ctx: &egui::Context) 
 
             // General
             ui.label("General:");
+            ui.label("Tab — Next focusable control");
             ui.label("Esc — Close dialog / Cancel operation");
         });
     if !open {
