@@ -8,6 +8,51 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 - (none yet)
 
+## [0.6.0] - 2026-11-29
+
+### Added
+
+- **Profile import and Set Default in Manage Profiles** (`ui/profile_manager_dialog.rs`):
+  the "Import…" button loads a `.rubric-profile` file through
+  `ProfileStore.import_profile()` and reports success/failure in the status bar;
+  the "Set Default" button makes the chosen profile the active one. The earlier
+  placeholder buttons that were removed in 0.5.1 are now real (F-606).
+- **Auto-save the active profile on close** (F-606 FR-23, `ui/app.rs`):
+  the viewport close-request handler saves the active profile before exiting
+  when the auto-save preference is enabled, and prompts Yes / No / Don't-ask-again
+  on the first close. The unsaved-project veto (`CancelClose` + quit confirmation)
+  still runs underneath, so auto-saving a profile never discards unsaved document
+  changes. The dead `save_active_profile_on_close` placeholder stub is removed.
+
+### Fixed
+
+- **Canvas and thumbnails are exposed to screen readers** (P1-9): the canvas
+  carries an AccessKit `Role::Image` label and page thumbnails carry
+  `Role::Button` labels, so the markup surface and page strip are announced
+  instead of being silent.
+- **Arrow keys nudge the selection** (P1-9): ↑/↓/←/→ move the selected markup(s)
+  by 1 pt while a geometry tool is not actively drawing, exactly when the menu
+  shows the action as enabled.
+- **One tool-picker source of truth** (P1-10): the top-bar dropdown and the
+  left-panel Toolbox both read `TOOL_FAMILIES`, so the two pickers can no longer
+  offer a different tool set; `Tool::Calibrate` is present in both.
+- **Workspace preferences survive project installs** (P1-11): `new_headless()`
+  restores `show_pages`, `focus_mode` and `show_minimap` from saved prefs instead
+  of resetting them when a project is opened, and the View menu now has a UI
+  Scale slider (50–200 %).
+- **Keyboard Shortcuts dialog corrected** (P1-12): removed shortcut claims the
+  app never implemented (`Ctrl+N`, Esc fullscreen) and added the ones it does
+  (`Ctrl+I`, `Ctrl+P`, `Ctrl++`/`Ctrl+-`, `Ctrl+0`, `PageUp`/`PageDown`, `Tab`);
+  `USER_GUIDE.md` matches the dialog.
+
+### Docs
+
+- Resolved the F-606 schema-version, key-naming and theme-key conflicts in
+  `docs/profile-schema.md` so the documented `.rubric-profile` contract matches
+  the implementation (`schema_version = 1`, camelCase tokens). F-606's spec
+  remains `Draft — Pending Review`; the shipped profile infrastructure is
+  recorded in `docs/tickets/T14-f606-profile-implementation.md`.
+
 ## [0.5.1] - 2026-11-28
 
 ### Changed
