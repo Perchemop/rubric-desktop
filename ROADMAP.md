@@ -262,6 +262,7 @@ SUCCESS), with the UI-redesign integration and the bottom-tab snapshot fix in
 - [x] Condition create/edit dialog with validation, Esc/⏎ handling, delete confirmation (PR #230 — T8)
 - [x] Quantities-tab visibility persisted in `AppPrefs` (`show_quantities`, `quantities_tab_selected`) (PR #230 — T9)
 - [x] **Publish the v0.5.0 release** — `CHANGELOG.md` carries `[0.5.0] - 2026-11-23`, the v0.5.0 tag exists on GitHub, and `apps/rubric/Cargo.toml` shows version `0.5.0`.
+- [x] **Publish the v0.5.1 release** — `CHANGELOG.md` carries `[0.5.1] - 2026-11-28`, the v0.5.1 tag exists on GitHub, `apps/rubric/Cargo.toml` shows version `0.5.1`, and all 11 platform assets + `SHA256SUMS.txt.minisig` are attached to the GitHub Release (all checks green).
 - [ ] Symbol auto-count from a chosen example (optional/stretch; proposals only, never silent commits) — **Out of scope for v0.5**, may revisit in v0.6+
 - [ ] Optional MCP-client bridge to a user-installed takeoff server (**owner decision required** — never bundled, off by default; see `docs/research/takeoff-quantities.md` §3) — **Blocked pending owner decision**
 
