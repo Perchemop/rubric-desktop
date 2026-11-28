@@ -2797,6 +2797,7 @@ impl RubricApp {
             }
         }
         self.force_close = false;
+    }
 
     /// Headless-friendly paint pass: every panel and the canvas, drawn into a
     /// plain root `egui::Ui`. The eframe `App::ui` shim delegates here, and so
