@@ -451,4 +451,48 @@ mod tests {
             assert_eq!(geom, back);
         }
     }
+
+    /// Translate every point in this geometry by `(dx, dy)` page points.
+    pub fn translate(&mut self, dx: f32, dy: f32) {
+        let delta = Pt::new(dx, dy);
+        match self {
+            MarkupGeometry::Bounds(r) => {
+                *r = Rect::from_min_size(r.min + delta, r.size());
+            }
+            MarkupGeometry::Segment { a, b } => {
+                *a += delta;
+                *b += delta;
+            }
+            MarkupGeometry::Path { points, .. } => {
+                for p in points.iter_mut() {
+                    *p += delta;
+                }
+            }
+            MarkupGeometry::Ink { strokes } => {
+                for stroke in strokes.iter_mut() {
+                    for p in stroke.iter_mut() {
+                        *p += delta;
+                    }
+                }
+            }
+            MarkupGeometry::Text { at, .. } => {
+                *at += delta;
+            }
+            MarkupGeometry::Callout { rect, tail, .. } => {
+                *rect = Rect::from_min_size(rect.min + delta, rect.size());
+                *tail += delta;
+            }
+            MarkupGeometry::TextAnchor { at, .. } => {
+                *at += delta;
+            }
+            MarkupGeometry::Angle { a, vertex, b } => {
+                *a += delta;
+                *vertex += delta;
+                *b += delta;
+            }
+            MarkupGeometry::Count { at, .. } => {
+                *at += delta;
+            }
+        }
+    }
 }
