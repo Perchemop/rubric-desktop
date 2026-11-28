@@ -917,6 +917,38 @@ impl RubricApp {
         }
     }
 
+    /// Nudge the selected markups by `(dx, dy)` page points using the arrow keys.
+    /// Locked markups are skipped.
+    fn nudge_selected(&mut self, dx: f32, dy: f32) {
+        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
+        if ids.is_empty() {
+            return;
+        }
+        let doc = match self.active_doc_mut() {
+            Some(d) => d,
+            None => return,
+        };
+        let mut moved = 0;
+        for id in &ids {
+            let Some(markup) = doc.markups.iter_mut().find(|m| m.id == *id) else {
+                continue;
+            };
+            if markup.locked {
+                continue;
+            }
+            markup.geometry.translate(dx, dy);
+            moved += 1;
+        }
+        if moved > 0 {
+            self.push_snapshot("nudge markups");
+            self.ui.dirty = true;
+            self.set_status(
+                StatusKind::Info,
+                format!("Moved {moved} markup{}", if moved == 1 { "" } else { "s" }),
+            );
+        }
+    }
+
     /// Perform a context-menu [`EditorAction`] (spec F-603). Shared by the
     /// canvas and inspector context menus and by the Edit/View menu bar so a
     /// command has exactly one implementation.
@@ -2507,6 +2539,23 @@ impl RubricApp {
                 && !wants_kb
             {
                 self.delete_selected();
+            }
+            // Arrow keys nudge the selected markup(s) (P1-9 accessibility).
+            if !editing && !wants_kb {
+                let (dx, dy) = if i.key_pressed(egui::Key::ArrowLeft) {
+                    (-1.0, 0.0)
+                } else if i.key_pressed(egui::Key::ArrowRight) {
+                    (1.0, 0.0)
+                } else if i.key_pressed(egui::Key::ArrowUp) {
+                    (0.0, -1.0)
+                } else if i.key_pressed(egui::Key::ArrowDown) {
+                    (0.0, 1.0)
+                } else {
+                    (0.0, 0.0)
+                };
+                if dx != 0.0 || dy != 0.0 {
+                    self.nudge_selected(dx, dy);
+                }
             }
             if i.modifiers.command && i.key_pressed(egui::Key::Z) && !i.modifiers.shift && !wants_kb
             {

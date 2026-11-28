@@ -248,10 +248,11 @@ pub(crate) fn polyline_hit(p: Pt, points: &[Pt], closed: bool, tol: f32) -> bool
         0 => false,
         1 => p.distance(points[0]) <= tol,
         n => {
-            points
+            let on_segment = points
                 .windows(2)
-                .any(|w| distance_to_segment(p, w[0], w[1]) <= tol)
-                || (closed && distance_to_segment(p, points[n - 1], points[0]) <= tol)
+                .any(|w| distance_to_segment(p, w[0], w[1]) <= tol);
+            let on_closing = closed && distance_to_segment(p, points[n - 1], points[0]) <= tol;
+            on_segment || on_closing
         }
     }
 }

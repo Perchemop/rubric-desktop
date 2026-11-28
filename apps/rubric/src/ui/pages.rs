@@ -101,6 +101,13 @@ pub(crate) fn draw_pages(
                         Vec2::new(cell_w, layout.cell_h as f32),
                         Sense::click(),
                     );
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            true,
+                            format!("Page {} thumbnail", index + 1),
+                        )
+                    });
 
                     let thumb_rect = Rect::from_min_size(rect.min, Vec2::new(cell_w, thumb_h));
                     let is_current = index == current_page;

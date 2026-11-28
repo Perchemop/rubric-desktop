@@ -785,6 +785,13 @@ pub(crate) fn draw_canvas(
     // The area around the page follows the application theme; the page itself
     // always stays paper-white so exported images match what is measured.
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Image,
+            true,
+            "Canvas — page preview and markup drawing area",
+        )
+    });
     if !is_export {
         let backdrop = ui.visuals().extreme_bg_color;
         painter.rect_filled(response.rect, egui::CornerRadius::ZERO, backdrop);
