@@ -1,5 +1,14 @@
 # PROGRESS.md
 
+## 2026-11-28 — P1 audit fixes complete (P1-9 through P1-12)
+
+**Status**: All P1 audit items addressed and merged to `main`. CI green on all checks.
+
+- **P1-9**: Canvas + thumbnails accessibility — canvas has AccessKit Role::Image label, page thumbnails have AccessKit Role::Button labels, arrow keys nudge selected markup(s) by 1 pt (PR #262)
+- **P1-10**: Unify the two tool pickers — both top bar dropdown and left panel Toolbox use TOOL_FAMILIES as single source of truth, Tool::Calibrate added to both pickers (PR #259)
+- **P1-11**: Workspace prefs survive project installs — new_headless() restores show_pages/focus_mode/show_minimap from prefs; View menu has UI Scale slider (50-200%) (PR #260)
+- **P1-12**: Keyboard Shortcuts dialog + USER_GUIDE.md — removed false claims (Ctrl+N, Esc-fullscreen), added missing shortcuts (Ctrl+I, Ctrl+P, Ctrl++/Ctrl+-, Ctrl+0, PageUp/PageDown, Tab) (PR #261)
+
 ## 2026-11-28 — v0.5.1 release published
 
 **Status**: release tag pushed; GitHub-hosted Release + Package workflows built,
