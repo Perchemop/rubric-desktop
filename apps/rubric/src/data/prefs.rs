@@ -152,6 +152,7 @@ mod tests {
     }
 
     #[test]
+    fn default_styles_persist_through_prefs() {
         let path = temp_prefs_path("default_styles");
         let mut prefs = AppPrefs::default();
         let custom = MarkupStyle::default().with_stroke(palette::BLUE);
