@@ -220,7 +220,11 @@ mod tests {
             Tool::Calibrate,
         ];
 
-        assert_eq!(found.len(), expected.len(), "TOOL_FAMILIES must contain exactly 25 tools");
+        assert_eq!(
+            found.len(),
+            expected.len(),
+            "TOOL_FAMILIES must contain exactly 25 tools"
+        );
 
         for tool in &expected {
             assert!(
@@ -234,8 +238,7 @@ mod tests {
         for tool in &found {
             let count = found.iter().filter(|t| *t == tool).count();
             assert_eq!(
-                count,
-                1,
+                count, 1,
                 "tool {:?} appears {} times in TOOL_FAMILIES",
                 tool, count
             );
