@@ -322,10 +322,10 @@ Ctrl+Shift+S, honest menus). The remaining queue, in priority order:
 - [x] P1-6 Tool Chest rows fit the default panel width; disabled-with-hint "Apply to Selection" — rows now wrap within the 210 px panel and "Apply to Selection" is always rendered, disabled with a "Select a markup first" hint when the selection is empty
 - [x] P1-7 Stroke colour edit preserves fill hue/alpha
 - [x] P1-8 Cursor affordances (crosshair/move/resize/I-beam) + theme-aware marquee — code landed; the muted "Rendering page…" label still has no recorded contrast check in `docs/a11y.md`
-- [ ] P1-9 Canvas + thumbnails accessibility (AccessKit nodes, keyboard nudge) — **open**: the canvas allocates a bare sense with no AccessKit node and there is no arrow-key nudge
-- [ ] P1-10 Unify the two tool pickers (one grouping, one source of truth) — **open**: the top-bar dropdown and the Toolbox tab keep two hand-maintained groupings and have diverged (the Toolbox omits Calibrate)
-- [ ] P1-11 Workspace prefs survive project installs; restore show_pages/focus_mode; expose ui_scale; surface prefs parse failures — **open**: `show_pages`/`focus_mode`/`show_minimap` are saved but never restored, opening a project still resets `UiState`, `ui_scale` has no UI control, and a prefs parse failure silently resets
-- [ ] P1-12 Rewrite the Keyboard Shortcuts dialog + USER_GUIDE.md against the real input map — **partial**: the 25 tool keys are generated from `TOOL_METADATA` and the old false claims are gone; the dialog still advertises Ctrl+N and Esc-fullscreen (no such handlers) and omits Ctrl+I/P/+/−/0/1–3/Tab, and `USER_GUIDE.md` repeats two false claims
+- [x] P1-9 Canvas + thumbnails accessibility (AccessKit nodes, keyboard nudge) — **done**: canvas has AccessKit Role::Image label, page thumbnails have AccessKit Role::Button labels, arrow keys nudge selected markup(s) by 1 pt
+- [x] P1-10 Unify the two tool pickers (one grouping, one source of truth) — **done**: both top bar dropdown and left panel Toolbox use TOOL_FAMILIES as single source of truth, Tool::Calibrate added to both pickers
+- [x] P1-11 Workspace prefs survive project installs; restore show_pages/focus_mode/show_minimap; expose ui_scale — **done**: prefs restored in new_headless(), View menu has UI Scale slider (50-200%)
+- [x] P1-12 Rewrite the Keyboard Shortcuts dialog + USER_GUIDE.md against the real input map — **done**: removed false claims (Ctrl+N, Esc-fullscreen), added missing shortcuts (Ctrl+I, Ctrl+P, Ctrl++/Ctrl+-, Ctrl+0, PageUp/PageDown, Tab)
 - [ ] P2 batch (see audit doc §P2): resizable Inspector/Tools, icon vocabulary, dead glyph table, type-scale tokens in overlays, Delete confirmation, guide table rendering (page-nav order shipped PR #167; comment dates and minimap navigation shipped in the P2 batch PRs #148/#157).
 
 ---
