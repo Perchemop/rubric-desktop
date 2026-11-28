@@ -47,9 +47,6 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
         .unwrap_or_default();
     let mut duplicate_target: Option<String> = None;
     let mut export_target: Option<String> = None;
-    // Import and Set Default are not wired yet (F-606 completion).
-    // Their buttons are intentionally omitted so no visible control is a
-    // no-op; the intent survives here as a comment.
 
     egui::Window::new("Manage Profiles")
         .open(&mut open)

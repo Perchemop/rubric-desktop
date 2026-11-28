@@ -117,22 +117,35 @@ so they do not move the 57-feature readiness table above.
       thread-locals into `UiState`, WCAG status text, M5 menu shortcut hints +
       Ctrl+A, Save-and-Quit
 
-### F-606 — Profile/Workspace System (draft; documentation only)
+### F-606 — Profile/Workspace System (spec still draft; infrastructure shipped)
 
 Tracking entry for the draft spec at
-`docs/spec/profile-workspace-system.spec.md`. F-606 is `Draft — Pending Review`;
-no implementation, CI evidence, or shipped UI supports profiles yet. The
-57 accepted F-ID readiness counts above are unchanged.
+`docs/spec/profile-workspace-system.spec.md`. F-606 remains
+`Draft — Pending Review` as a **contract** (the spec is not yet approved), but
+the underlying profile infrastructure was implemented and verified against the
+approved research (`docs/research/bluebeam-*.md`, approved 2026-11-28) and
+merged to `main` via PR #264 (commit 72d7932, CI green). The three readiness
+counts above are unchanged: F-606 is not one of the 57 accepted F-IDs.
 
-- [x] Draft schema reference recorded in `docs/profile-schema.md`, including
-      unresolved schema-version, key-naming, and theme-key conflicts.
-- [x] Planned user guide recorded in `docs/user-guide/profiles.md` with
-      screenshot placeholders and an explicit not-shipped notice.
-- [ ] Resolve spec/review conflicts and approve the F-606 contract.
-- [ ] Implement domain model, storage, migrations, predefined profiles, and UI
-      after F-607/F-608 are settled; verify headlessly and through CI.
-- [ ] Replace guide placeholders with reviewed evidence and mark F-606 done
-      only after spec approval, tests, and green CI.
+- [x] Schema reference recorded in `docs/profile-schema.md`; the
+      schema-version, key-naming, and theme-key conflicts are resolved in the
+      docs to match the implementation (`schema_version = 1`, camelCase
+      tokens).
+- [x] Domain model, `ProfileStore` (CRUD + import/export), migrations,
+      predefined profiles, and the profile-manager UI ship in code.
+- [x] Profile manager dialog wires Import (`ProfileStore.import_profile`) and
+      Set Default (`active_profile`) end-to-end.
+- [x] Auto-save on close (F-606 FR-23): the close-request handler in
+  `app.rs::run_logic` saves the active profile when the preference is enabled
+  and prompts on first close; the unsaved-project veto is preserved.
+- [x] Verification: headless workflow tests + clippy `-D warnings` + fmt green
+      through CI (PR #264).
+- [x] Dead `save_active_profile_on_close` placeholder stub removed; the real
+      close path lives in `app.rs`.
+- [ ] Resolve remaining spec/review conflicts and formally approve the F-606
+      contract.
+- [ ] Replace `docs/user-guide/profiles.md` screenshot placeholders with
+      reviewed evidence of the shipped UI.
 
 ### F-607 — Panel Docking & Splitting (draft; documentation complete, not shipped)
 

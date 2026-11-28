@@ -105,13 +105,3 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("auto_save_prompt"), false));
     }
 }
-
-/// Graceful shutdown save hook. Call from the app's close path when
-/// `auto_save_profile` is enabled. Currently a no-op placeholder until the
-/// domain layer lands.
-pub fn save_active_profile_on_close(_app: &mut crate::ui::app::RubricApp) {
-    // Check if auto-save is enabled (preference = true)
-    // This would need to be called from the app's close path
-    // For now, the preference is stored in egui temp storage
-    // TODO: Move preference to AppSettings for persistence across sessions
-}
