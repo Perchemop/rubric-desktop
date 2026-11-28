@@ -16,7 +16,8 @@ use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
     view, AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey,
-    MarkupKind, MarkupListSort, MarkupStyle, MeasureUnit, Project, Pt, Report, ReportGroupKey,
+    MarkupKind, MarkupListSort, MarkupStyle, CanvasSettings, MeasurementDefaults, MeasureUnit,
+    Project, Pt, Report, ReportGroupKey,
     ReviewStatus, StampPreset, StylePreset, StylePresetLibrary, Theme, Tool,
 };
 use crate::ui::{app_dialogs, canvas, pages, theme};
@@ -2753,16 +2754,48 @@ impl RubricApp {
         // project is dirty and route it through the same confirmation as
         // File ▸ Quit.
         let close_requested = ctx.input(|i| i.viewport().close_requested());
-        if close_requested && self.ui.dirty && !self.force_close {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.ui.quit_confirm = true;
-            self.set_status(
-                StatusKind::Warning,
-                "The project has unsaved changes — save or confirm to quit",
-            );
+        if close_requested && !self.force_close {
+            match crate::ui::auto_save_profile::preference(ui.ctx()) {
+                Some(true) => {
+                    let profile =
+                        crate::data::profile_store::build_profile_from_state(
+                            self.ui.active_profile.clone(),
+                            "Auto-saved on close".to_string(),
+                            crate::domain::panel::PanelLayout::default(),
+                            None,
+                            self.theme,
+                            crate::domain::MeasurementDefaults::default(),
+                            crate::domain::CanvasSettings::default(),
+                        );
+                        if let Err(e) = self.profile_store.save_profile(&profile) {
+                            self.set_status(
+                                crate::ui::app::StatusKind::Error,
+                                format!("Auto-save failed: {}", e),
+                            );
+                        }
+                    }
+                    Some(false) => {}
+                    None => {
+                        crate::ui::auto_save_profile::prompt_on_close(ui.ctx());
+                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                        self.ui.quit_confirm = true;
+                        self.set_status(
+                            crate::ui::app::StatusKind::Info,
+                            "Update active profile with current layout?",
+                        );
+                    }
+                }
+
+            if self.ui.dirty && !self.force_close {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.ui.quit_confirm = true;
+                self.set_status(
+                    crate::ui::app::StatusKind::Warning,
+                    "The project has unsaved changes \u2014 save or confirm to quit",
+                );
+            }
         }
         self.force_close = false;
-    }
 
     /// Headless-friendly paint pass: every panel and the canvas, drawn into a
     /// plain root `egui::Ui`. The eframe `App::ui` shim delegates here, and so
