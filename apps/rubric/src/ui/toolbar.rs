@@ -145,71 +145,18 @@ pub(crate) fn draw_tool_groups(
         ui.heading("Tools");
         ui.separator();
 
-        // Select first
-        tool_button(ui, active, Tool::Select, Tool::Select.label());
-
-        // Review
-        ui.collapsing("Review", |ui| {
-            let review = [
-                Tool::Highlight,
-                Tool::Strikeout,
-                Tool::Underline,
-                Tool::Squiggly,
-                Tool::Text,
-                Tool::Callout,
-                Tool::Note,
-                Tool::Stamp,
-            ];
-            for t in &review {
-                if tool_button(ui, active, *t, t.label()) {
-                    *hint = format!("Using {}", t.label());
+        // Single source of truth: TOOL_FAMILIES drives both this panel
+        // and the top bar dropdown (`draw_tool_dropdown`). Calibrate is
+        // included via its own family in TOOL_FAMILIES.
+        for (family_name, tools) in TOOL_FAMILIES.iter() {
+            ui.collapsing(*family_name, |ui| {
+                for tool in tools.iter() {
+                    if tool_button(ui, active, *tool, tool.label()) {
+                        *hint = format!("Using {}", tool.label());
+                    }
                 }
-            }
-        });
-
-        // Shapes
-        ui.collapsing("Shapes", |ui| {
-            let shapes = [
-                Tool::Rectangle,
-                Tool::Ellipse,
-                Tool::Cloud,
-                Tool::Polygon,
-                Tool::Polyline,
-            ];
-            for t in &shapes {
-                if tool_button(ui, active, *t, t.label()) {
-                    *hint = format!("Using {}", t.label());
-                }
-            }
-        });
-
-        // Paths
-        ui.collapsing("Paths", |ui| {
-            let paths = [Tool::Line, Tool::Arrow, Tool::Ink];
-            for t in &paths {
-                if tool_button(ui, active, *t, t.label()) {
-                    *hint = format!("Using {}", t.label());
-                }
-            }
-        });
-
-        // Measure
-        ui.collapsing("Measure", |ui| {
-            let meas = [
-                Tool::MeasureLength,
-                Tool::MeasurePerimeter,
-                Tool::MeasureArea,
-                Tool::MeasureAngle,
-                Tool::MeasureDiameter,
-                Tool::MeasureRadius,
-                Tool::MeasureCount,
-            ];
-            for t in &meas {
-                if tool_button(ui, active, *t, t.label()) {
-                    *hint = format!("Measurement: {}", t.label());
-                }
-            }
-        });
+            });
+        }
 
         ui.separator();
         ui.small("Click canvas to place shapes; drag to move selection.");
@@ -224,5 +171,80 @@ fn tools_for_group(g: ToolGroup) -> Vec<MarkupKind> {
         ToolGroup::Shapes => ToolSet::default_shapes().tools,
         ToolGroup::Paths => vec![MarkupKind::Line, MarkupKind::Arrow, MarkupKind::Ink],
         ToolGroup::Measure => ToolSet::default_measure().tools,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every `Tool` variant must appear exactly once in `TOOL_FAMILIES`,
+    /// including `Tool::Calibrate` which was previously missing from both
+    /// pickers. This is the single source of truth for both the top bar
+    /// dropdown and the left panel Toolbox.
+    #[test]
+    fn tool_families_contains_all_25_tools_including_calibrate() {
+        let mut found: Vec<Tool> = Vec::new();
+        for (_family, tools) in TOOL_FAMILIES.iter() {
+            for tool in tools.iter() {
+                found.push(*tool);
+            }
+        }
+
+        // All 25 variants must be present, each exactly once.
+        let expected: Vec<Tool> = vec![
+            Tool::Select,
+            Tool::Highlight,
+            Tool::Strikeout,
+            Tool::Underline,
+            Tool::Squiggly,
+            Tool::Text,
+            Tool::Callout,
+            Tool::Note,
+            Tool::Stamp,
+            Tool::Rectangle,
+            Tool::Ellipse,
+            Tool::Cloud,
+            Tool::Polygon,
+            Tool::Polyline,
+            Tool::Line,
+            Tool::Arrow,
+            Tool::Ink,
+            Tool::MeasureLength,
+            Tool::MeasurePerimeter,
+            Tool::MeasureArea,
+            Tool::MeasureAngle,
+            Tool::MeasureDiameter,
+            Tool::MeasureRadius,
+            Tool::MeasureCount,
+            Tool::Calibrate,
+        ];
+
+        assert_eq!(found.len(), expected.len(), "TOOL_FAMILIES must contain exactly 25 tools");
+
+        for tool in &expected {
+            assert!(
+                found.contains(tool),
+                "TOOL_FAMILIES is missing tool {:?}",
+                tool
+            );
+        }
+
+        // No duplicates: each tool appears exactly once.
+        for tool in &found {
+            let count = found.iter().filter(|t| *t == tool).count();
+            assert_eq!(
+                count,
+                1,
+                "tool {:?} appears {} times in TOOL_FAMILIES",
+                tool, count
+            );
+        }
+
+        // Calibrate must be present (regression: was missing from both pickers).
+        assert!(
+            found.contains(&Tool::Calibrate),
+            "Tool::Calibrate must be in TOOL_FAMILIES"
+        );
     }
 }
