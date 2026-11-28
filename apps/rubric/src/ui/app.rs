@@ -2775,7 +2775,7 @@ impl RubricApp {
                         }
                     }
                     // Some(false) => auto-save disabled, nothing to do
-                    Some(false) => {}
+                    Some(false) => { /* auto-save disabled, nothing to do */ }
                     None => {
                         crate::ui::auto_save_profile::prompt_on_close(ui.ctx());
                         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
