@@ -1,5 +1,41 @@
 # PROGRESS.md
 
+## 2026-11-29 — F-606 profile infrastructure complete (PR #264)
+
+**Status**: profile/workspace infrastructure implemented and merged to `main`
+via PR #264 (merge commit 72d7932). CI green: `check` (fmt + clippy `-D
+warnings`), tests, `snapshot`, a11y tests, secret + personal-data scans,
+`cargo deny`, SBOM, `pr-author-is-dev`.
+
+Built against the approved research (`docs/research/bluebeam-*.md`, approved
+2026-11-28). F-606's **spec** remains `Draft — Pending Review`, so the three
+readiness counts (18/18 requirement groups, 57/57 feature IDs) are unchanged;
+F-606 is not one of the 57 accepted F-IDs. This entry records shipped
+infrastructure, not a contract approval.
+
+- **Schema conflicts resolved** — `docs/profile-schema.md` now matches the
+  implementation: `schema_version = 1`, camelCase tokens, single theme-override
+  key, and migration numbering aligned with `domain/profile.rs`.
+- **Import UI wired** — `profile_manager_dialog.rs` gains an "Import…" button
+  bound to `ProfileStore.import_profile()` and a "Set Default" button bound to
+  `active_profile`; the stale "not wired yet" comment was removed so no comment
+  contradicts the code.
+- **Auto-save on close (F-606 FR-23)** — the close-request handler in
+  `app.rs::run_logic` saves the active profile when the auto-save preference is
+  enabled, prompts on first close (via `auto_save_profile::prompt_on_close`),
+  and preserves the unsaved-project veto underneath. The dead
+  `save_active_profile_on_close` placeholder stub was removed — the real path
+  lives in the close handler.
+- **Verification** — `ci.sh run` reported `=== CI RESULT: SUCCESS ===` on the
+  merged commit; the red-phase failures it fixed (unresolved `ui.ctx()` vs
+  `ctx`, unicode `\u2014`, missing `run_logic()` brace, match exhaustiveness,
+  fmt import ordering, unused imports) are recorded in `docs/tickets/T14-f606-profile-implementation.md`.
+
+Open before F-606 can be marked "done" as a contract:
+resolve the remaining spec/review conflicts and formally approve the spec; and
+replace `docs/user-guide/profiles.md` screenshot placeholders with reviewed
+evidence of the shipped UI.
+
 ## 2026-11-28 — P1 audit fixes complete (P1-9 through P1-12)
 
 **Status**: All P1 audit items addressed and merged to `main`. CI green on all checks.

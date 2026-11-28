@@ -2777,7 +2777,6 @@ impl RubricApp {
                 None => {
                     crate::ui::auto_save_profile::prompt_on_close(ctx);
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                    self.ui.quit_confirm = true;
                     self.set_status(
                         crate::ui::app::StatusKind::Info,
                         "Update active profile with current layout?",
