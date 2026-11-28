@@ -254,6 +254,50 @@ pub(crate) fn polyline_hit(p: Pt, points: &[Pt], closed: bool, tol: f32) -> bool
                 || (closed && distance_to_segment(p, points[n - 1], points[0]) <= tol)
         }
     }
+
+    /// Translate every point in this geometry by `(dx, dy)` page points.
+    pub fn translate(&mut self, dx: f32, dy: f32) {
+        let delta = Pt::new(dx, dy);
+        match self {
+            MarkupGeometry::Bounds(r) => {
+                *r = Rect::new(r.x + delta.x, r.y + delta.y, r.w, r.h);
+            }
+            MarkupGeometry::Segment { a, b } => {
+                *a = Pt::new(a.x + delta.x, a.y + delta.y);
+                *b = Pt::new(b.x + delta.x, b.y + delta.y);
+            }
+            MarkupGeometry::Path { points, .. } => {
+                for p in points.iter_mut() {
+                    *p = Pt::new(p.x + delta.x, p.y + delta.y);
+                }
+            }
+            MarkupGeometry::Ink { strokes } => {
+                for stroke in strokes.iter_mut() {
+                    for p in stroke.iter_mut() {
+                        *p = Pt::new(p.x + delta.x, p.y + delta.y);
+                    }
+                }
+            }
+            MarkupGeometry::Text { at, .. } => {
+                *at = Pt::new(at.x + delta.x, at.y + delta.y);
+            }
+            MarkupGeometry::Callout { rect, tail, .. } => {
+                *rect = Rect::new(rect.x + delta.x, rect.y + delta.y, rect.w, rect.h);
+                *tail = Pt::new(tail.x + delta.x, tail.y + delta.y);
+            }
+            MarkupGeometry::TextAnchor { at, .. } => {
+                *at = Pt::new(at.x + delta.x, at.y + delta.y);
+            }
+            MarkupGeometry::Angle { a, vertex, b } => {
+                *a = Pt::new(a.x + delta.x, a.y + delta.y);
+                *vertex = Pt::new(vertex.x + delta.x, vertex.y + delta.y);
+                *b = Pt::new(b.x + delta.x, b.y + delta.y);
+            }
+            MarkupGeometry::Count { at, .. } => {
+                *at = Pt::new(at.x + delta.x, at.y + delta.y);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -449,50 +493,6 @@ mod tests {
             let json = serde_json::to_string(&geom).expect("serialize");
             let back: MarkupGeometry = serde_json::from_str(&json).expect("deserialize");
             assert_eq!(geom, back);
-        }
-    }
-
-    /// Translate every point in this geometry by `(dx, dy)` page points.
-    pub fn translate(&mut self, dx: f32, dy: f32) {
-        let delta = Pt::new(dx, dy);
-        match self {
-            MarkupGeometry::Bounds(r) => {
-                *r = Rect::new(r.x + delta.x, r.y + delta.y, r.w, r.h);
-            }
-            MarkupGeometry::Segment { a, b } => {
-                *a = Pt::new(a.x + delta.x, a.y + delta.y);
-                *b = Pt::new(b.x + delta.x, b.y + delta.y);
-            }
-            MarkupGeometry::Path { points, .. } => {
-                for p in points.iter_mut() {
-                    *p = Pt::new(p.x + delta.x, p.y + delta.y);
-                }
-            }
-            MarkupGeometry::Ink { strokes } => {
-                for stroke in strokes.iter_mut() {
-                    for p in stroke.iter_mut() {
-                        *p = Pt::new(p.x + delta.x, p.y + delta.y);
-                    }
-                }
-            }
-            MarkupGeometry::Text { at, .. } => {
-                *at = Pt::new(at.x + delta.x, at.y + delta.y);
-            }
-            MarkupGeometry::Callout { rect, tail, .. } => {
-                *rect = Rect::new(rect.x + delta.x, rect.y + delta.y, rect.w, rect.h);
-                *tail = Pt::new(tail.x + delta.x, tail.y + delta.y);
-            }
-            MarkupGeometry::TextAnchor { at, .. } => {
-                *at = Pt::new(at.x + delta.x, at.y + delta.y);
-            }
-            MarkupGeometry::Angle { a, vertex, b } => {
-                *a = Pt::new(a.x + delta.x, a.y + delta.y);
-                *vertex = Pt::new(vertex.x + delta.x, vertex.y + delta.y);
-                *b = Pt::new(b.x + delta.x, b.y + delta.y);
-            }
-            MarkupGeometry::Count { at, .. } => {
-                *at = Pt::new(at.x + delta.x, at.y + delta.y);
-            }
         }
     }
 }
