@@ -243,61 +243,64 @@ pub(crate) fn point_in_polygon(points: &[Pt], p: Pt) -> bool {
 ///
 /// A closed path also tests the closing segment; a single-point stroke acts as
 /// a dot. Used by ink, polyline and closed path hit testing.
+        /// Translate every point in this geometry by `(dx, dy)` page points.
+        pub fn translate(&mut self, dx: f32, dy: f32) {
+            let delta = Pt::new(dx, dy);
+            match self {
+                MarkupGeometry::Bounds(r) => {
+                    *r = Rect::new(r.x + delta.x, r.y + delta.y, r.w, r.h);
+                }
+                MarkupGeometry::Segment { a, b } => {
+                    *a = Pt::new(a.x + delta.x, a.y + delta.y);
+                    *b = Pt::new(b.x + delta.x, b.y + delta.y);
+                }
+                MarkupGeometry::Path { points, .. } => {
+                    for p in points.iter_mut() {
+                        *p = Pt::new(p.x + delta.x, p.y + delta.y);
+                    }
+                }
+                MarkupGeometry::Ink { strokes } => {
+                    for stroke in strokes.iter_mut() {
+                        for p in stroke.iter_mut() {
+                            *p = Pt::new(p.x + delta.x, p.y + delta.y);
+                        }
+                    }
+                }
+                MarkupGeometry::Text { at, .. } => {
+                    *at = Pt::new(at.x + delta.x, at.y + delta.y);
+                }
+                MarkupGeometry::Callout { rect, tail, .. } => {
+                    *rect = Rect::new(rect.x + delta.x, rect.y + delta.y, rect.w, rect.h);
+                    *tail = Pt::new(tail.x + delta.x, tail.y + delta.y);
+                }
+                MarkupGeometry::TextAnchor { at, .. } => {
+                    *at = Pt::new(at.x + delta.x, at.y + delta.y);
+                }
+                MarkupGeometry::Angle { a, vertex, b } => {
+                    *a = Pt::new(a.x + delta.x, a.y + delta.y);
+                    *vertex = Pt::new(vertex.x + delta.x, vertex.y + delta.y);
+                    *b = Pt::new(b.x + delta.x, b.y + delta.y);
+                }
+                MarkupGeometry::Count { at, .. } => {
+                    *at = Pt::new(at.x + delta.x, at.y + delta.y);
+                }
+            }
+        }
+
 pub(crate) fn polyline_hit(p: Pt, points: &[Pt], closed: bool, tol: f32) -> bool {
     match points.len() {
         0 => false,
         1 => p.distance(points[0]) <= tol,
         n => {
-            points
+            let on_segment = points
                 .windows(2)
-                .any(|w| distance_to_segment(p, w[0], w[1]) <= tol)
-                || (closed && distance_to_segment(p, points[n - 1], points[0]) <= tol)
+                .any(|w| distance_to_segment(p, w[0], w[1]) <= tol);
+            let on_closing = closed && distance_to_segment(p, points[n - 1], points[0]) <= tol;
+            on_segment || on_closing
         }
     }
 
-    /// Translate every point in this geometry by `(dx, dy)` page points.
-    pub fn translate(&mut self, dx: f32, dy: f32) {
-        let delta = Pt::new(dx, dy);
-        match self {
-            MarkupGeometry::Bounds(r) => {
-                *r = Rect::new(r.x + delta.x, r.y + delta.y, r.w, r.h);
-            }
-            MarkupGeometry::Segment { a, b } => {
-                *a = Pt::new(a.x + delta.x, a.y + delta.y);
-                *b = Pt::new(b.x + delta.x, b.y + delta.y);
-            }
-            MarkupGeometry::Path { points, .. } => {
-                for p in points.iter_mut() {
-                    *p = Pt::new(p.x + delta.x, p.y + delta.y);
-                }
-            }
-            MarkupGeometry::Ink { strokes } => {
-                for stroke in strokes.iter_mut() {
-                    for p in stroke.iter_mut() {
-                        *p = Pt::new(p.x + delta.x, p.y + delta.y);
-                    }
-                }
-            }
-            MarkupGeometry::Text { at, .. } => {
-                *at = Pt::new(at.x + delta.x, at.y + delta.y);
-            }
-            MarkupGeometry::Callout { rect, tail, .. } => {
-                *rect = Rect::new(rect.x + delta.x, rect.y + delta.y, rect.w, rect.h);
-                *tail = Pt::new(tail.x + delta.x, tail.y + delta.y);
-            }
-            MarkupGeometry::TextAnchor { at, .. } => {
-                *at = Pt::new(at.x + delta.x, at.y + delta.y);
-            }
-            MarkupGeometry::Angle { a, vertex, b } => {
-                *a = Pt::new(a.x + delta.x, a.y + delta.y);
-                *vertex = Pt::new(vertex.x + delta.x, vertex.y + delta.y);
-                *b = Pt::new(b.x + delta.x, b.y + delta.y);
-            }
-            MarkupGeometry::Count { at, .. } => {
-                *at = Pt::new(at.x + delta.x, at.y + delta.y);
-            }
-        }
-    }
+
 }
 
 #[cfg(test)]
