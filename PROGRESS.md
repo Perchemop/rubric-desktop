@@ -2715,3 +2715,55 @@ Both notes are in `docs/research/` with status **"Proposed — pending human gat
   duplicate validation, success/error status); delete/duplicate now report
   success. (Impeccable polish pass + 4-partition subagent audit, 2026-11-28.)
 - CI evidence: <to be filled by the merge session with the green run ID>.
+
+## 2026-11-29 — v0.6.0 release corrected (packaging integrity fixes)
+
+**Status**: the original v0.6.0 release (tagged earlier today) was found to ship
+three real packaging defects through an audit of its eleven assets against the
+published `SHA256SUMS.txt`:
+
+1. **Duplicate checksum for `rubric-windows-x86_64.zip`** — the glob in the
+   "Collect artifacts" step swept in both the release-build zip and the package
+   zip (same basename). `SHA256SUMS.txt` carried two conflicting lines; the
+   published asset matched one and the other would have caused `sha256sum -c`
+   to fail against the file users actually download, aborting every Windows
+   in-app update (guide §7.2).
+2. **Linux portable tarball missing PDFium** — `rubric-linux-x86_64.tar.gz`
+   contained only the binary + docs, no `libpdfium.so`. PDF import silently
+   failed on that artefact, violating "release artifacts must just work".
+3. **macOS bundle reported version `0.1.0`** — `Info.plist` hard-coded
+   `0.1.0`, so the 0.6.0 DMG carried a bundle claiming 0.1.0 to Finder's Get
+   Info, `defaults read`, and install-type checks. Also the plist DOCTYPE was
+   invalid XML (literal `\` + newline inside a quoted heredoc).
+
+All three fixed in `.github/workflows/release.yml` and
+`.github/workflows/package.yml` via PR #267 + PR #268 (both merged, CI green):
+
+- Release artefacts are now **declared once** in an explicit list (`UPLOAD_FILES`);
+  the publish step reads that same list from the environment so manifest and
+  upload cannot drift; missing artefacts or duplicate basenames fail the job.
+- New gate: **`Verify PDFium is bundled in every published archive`** inspects
+  each archive the runner can read natively; fails when runtime is absent.
+- Linux tarball now bundles the same `libpdfium.so` as the AppImage; job fails
+  if the library is missing from the tarball.
+- macOS `Info.plist` version is resolved from `apps/rubric/Cargo.toml` (single
+  source of truth) and stamped into the bundle; job fails if placeholder
+  survives. DOCTYPE is now valid XML (one line).
+- Package workflow selector fixed to pick the **latest** completed run (not the
+  oldest) so re-tagged releases download corrected artefacts.
+
+**Verification** (no local cargo; `bash -n` + reproduction harnesses only):
+- Both workflows parse as valid YAML; every changed shell block passes `bash -n`.
+- Duplicate-basename bug reproduced exactly (9 lines, 1 duplicate) → new logic
+  produces 8 lines with 8 unique basenames; missing-artefact guard fails loudly.
+- Publish step run end-to-end against stub `gh`; uploads declared list +
+  checksums.
+- PDFium gate correctly fails the old shipped tarball and passes the corrected
+  zip + AppImage + Windows zip.
+- Plist stamping produces valid XML at 0.6.0 and fails when version is unset.
+
+**v0.6.0 re-cut from `b681809` (HEAD of main, both packaging fixes included).**
+Release published `2026-11-29T11:22:27Z`; all 11 assets uploaded; `SHA256SUMS.txt`
+has 8 lines, 8 unique basenames, every hash matches the published asset.
+Download-verified: tarball has `libpdfium.so`, Windows zip has `pdfium.dll`,
+macOS DMG `Info.plist` reports `0.6.0`, plist is valid XML.
