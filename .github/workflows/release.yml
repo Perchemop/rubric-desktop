@@ -173,6 +173,10 @@ jobs:
 
       # Wait for the sibling package.yml workflow (installers) for this tag,
       # then download its artefacts so they ship on the same release.
+      # CRITICAL: there may be multiple completed runs for the same tag (re-run,
+      # re-tag). The GH API returns them oldest-first, so [0] grabs the stale
+      # one. We MUST select the LATEST completed run (by createdAt descending)
+      # or the download step pulls the old broken artefacts.
       - name: Wait for package workflow (installers)
         id: package-wait
         shell: bash
@@ -181,11 +185,11 @@ jobs:
         run: |
           set -euo pipefail
           for i in $(seq 1 60); do
-            run_id=$(gh run list --workflow package.yml --branch ${{ github.ref_name }} --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed")] | .[0].databaseId // empty' 2>/dev/null || true)
+            run_id=$(gh run list --workflow package.yml --branch ${{ github.ref_name }} --json databaseId,status,conclusion,createdAt --jq 'map(select(.status == "completed")) | sort_by(.createdAt) | reverse | .[0].databaseId // empty' 2>/dev/null || true)
             if [ -n "$run_id" ]; then
               conclusion=$(gh run view "$run_id" --json conclusion --jq '.conclusion' 2>/dev/null || true)
               if [ "$conclusion" = "success" ]; then
-                echo "package workflow $run_id succeeded"
+                echo "package workflow $run_id succeeded (latest run)"
                 echo "package_run_id=$run_id" >> "$GITHUB_OUTPUT"
                 exit 0
               elif [ "$conclusion" = "failure" ] || [ "$conclusion" = "cancelled" ]; then
