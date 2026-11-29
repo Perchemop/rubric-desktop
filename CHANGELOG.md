@@ -6,7 +6,38 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ### Changed
 
-- (none yet)
+- **Release integrity: one source of truth for published artefacts**
+  (`.github/workflows/release.yml`): the "Collect artifacts" step globbed every
+  archive under `dist/`, so `SHA256SUMS.txt` carried two conflicting lines for
+  `rubric-windows-x86_64.zip` (the package zip and the release-build zip share a
+  basename) and `sha256sum -c` failed against the file users actually download.
+  The published set is now declared once and the upload reads that same list,
+  so the manifest and the release cannot drift; a declared-but-missing artefact
+  or a duplicate basename fails the job instead of shipping silently. The
+  previously unused `ARTEFACTS` plumbing is gone.
+- **Every published archive is verified to bundle the PDFium runtime**
+  (`.github/workflows/release.yml`): a new gate inspects each archive this Linux
+  runner can read natively and fails the release when the runtime is absent
+  (linux-arm64 is exempt — it uses the pure-Rust `hayro` engine).
+
+### Fixed
+
+- **The Linux portable tarball now ships PDFium**
+  (`.github/workflows/package.yml`): `rubric-linux-x86_64.tar.gz` contained only
+  the binary and documents, so importing a PDF silently failed on that artefact
+  — a violation of the "release artifacts must just work" rule. It now bundles
+  the same `libpdfium.so` as the AppImage, and the job fails loudly if the
+  library is missing from the tarball.
+- **The macOS bundle reports its real version** (`.github/workflows/package.yml`):
+  `Info.plist` hard-coded `0.1.0`, so a 0.6.0 binary shipped in a bundle that
+  Finder's Get Info, `defaults read`, and install-type checks all reported as
+  0.1.0. The version is now resolved from `apps/rubric/Cargo.toml` (single
+  source of truth) and stamped into the bundle, with the job failing if the
+  placeholder is left unsubstituted.
+- **`Info.plist` is well-formed XML** (`.github/workflows/package.yml`): the
+  DOCTYPE was written with a trailing `\` + newline inside a quoted heredoc,
+  which is invalid XML — macOS could not parse the bundle's plist. The DOCTYPE
+  is now on one line.
 
 ## [0.6.0] - 2026-11-29
 

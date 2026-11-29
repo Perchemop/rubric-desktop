@@ -1,5 +1,63 @@
 # PROGRESS.md
 
+## 2026-11-29 — v0.6.0 release-artefact integrity audit (three packaging defects fixed)
+
+**Status**: the v0.6.0 GitHub Release is published and verified, but the audit of
+its eleven assets found three real defects. All three are fixed in
+`.github/workflows/release.yml` and `.github/workflows/package.yml` on branch
+`fix/release-artifact-integrity`; the release must be re-cut from the merged
+commit so users download corrected artefacts.
+
+Release verified against the tag: `v0.6.0` → `0842041` (same SHA as `main` and
+`origin/main`), release `published`, not draft, not pre-release, latest release.
+All 11 assets uploaded (linux-arm64.zip, linux-x86_64.tar.gz,
+linux-x86_64.zip, macos-arm64.zip, macos.dmg, windows-x86_64.zip, x86_64.AppImage,
+rubric.msi, SHA256SUMS, SHA256SUMS.txt, SHA256SUMS.txt.minisig). Every published
+asset's SHA-256 was compared against `SHA256SUMS.txt` through the Releases API.
+
+Three defects found and fixed (none caused by this session's earlier tagging
+work):
+
+1. **`SHA256SUMS.txt` carried two conflicting lines for
+   `rubric-windows-x86_64.zip`.** The "Collect artifacts" step globbed every
+   archive under `dist/`, catching both the release-build zip and the
+   package-workflow zip, which share a basename. Only the package zip is
+   uploaded, so one line matched the published asset and the other never
+   matched anything. Because the in-app updater verifies against this manifest
+   (guide §7.2), `sha256sum -c` would have failed for exactly the Windows file
+   users download, aborting the update. Fixed by declaring the published set
+   once and reading that same list in the upload step, so manifest and release
+   cannot drift; a missing declared artefact or a duplicate basename now fails
+   the job.
+2. **`rubric-linux-x86_64.tar.gz` shipped without PDFium.** Verified by
+   downloading and listing the published asset: it contained the binary, the
+   docs and an empty `usr/`, no `libpdfium.so`. PDF import silently failed on
+   that artefact, violating the "release artifacts must just work" rule. Fixed:
+   the tarball now bundles the same runtime as the AppImage, and the job fails
+   loudly if it is missing from the archive. A new release gate verifies
+   PDFium in each archive the runner can inspect natively.
+3. **The macOS bundle reported version `0.1.0`.** `Info.plist`
+   hard-coded `CFBundleVersion`/`CFBundleShortVersionString` = `0.1.0`, so the
+   0.6.0 DMG carried a bundle claiming 0.1.0 to Finder's Get Info, `defaults
+   read` and install-type checks. Fixed: the version is resolved from
+   `apps/rubric/Cargo.toml` and stamped in, with a hard failure if the
+   placeholder survives.
+
+Also fixed while verifying #3: the plist's DOCTYPE was written with a trailing
+`\` + newline inside a quoted heredoc, which makes the file invalid XML — macOS
+could not parse the bundle's plist at all. The DOCTYPE is now on one line, and
+`plistlib` parses the result cleanly.
+
+**Verification (no local cargo; `bash -n` + reproduction harnesses only).**
+Both workflows parse as valid YAML; every changed shell block passes `bash -n`.
+The duplicate-basename bug was reproduced exactly in a `dist/` tree (9 lines, 1
+duplicate) and the new logic produces 8 lines with 8 unique basenames; the
+"artefact missing" guard fails loudly. The publish step was run end-to-end
+against a stub `gh` and uploads the declared list plus the checksum files. The
+PDFium gate correctly fails the shipped tarball and passes the bundled zip. The
+plist stamping produces valid XML at 0.6.0 and fails when the version is unset.
+Full verdicts come from CI on the PR.
+
 ## 2026-11-29 — F-606 profile infrastructure complete (PR #264)
 
 **Status**: profile/workspace infrastructure implemented and merged to `main`
