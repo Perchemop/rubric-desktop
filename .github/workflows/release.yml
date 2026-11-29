@@ -212,27 +212,100 @@ jobs:
           done
           ls -laR dist/packages/ 2>/dev/null || true
 
-      - name: Collect artifacts
+      # The exact artefact set published for the tag, declared ONCE so the
+      # checksum manifest and the upload below can never drift apart. A glob
+      # here previously caught the release-build windows zip *and* the
+      # package zip, which share a basename: SHA256SUMS.txt then carried two
+      # conflicting lines for `rubric-windows-x86_64.zip`, and `sha256sum -c`
+      # failed for the one file users actually download. Because the in-app
+      # updater verifies against this manifest (guide §7.2), that stale line
+      # would have aborted every Windows update, so the list is explicit and
+      # a declared-but-missing artefact fails the job instead.
+      - name: Declare published artefacts
         id: collect
+        shell: bash
         run: |
           set -euo pipefail
-          files=$(find dist -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.msi' \) | sort)
-          # Checksums (guide §4, §6.3): one SHA256SUMS file over every archive.
+          UPLOAD_FILES="
+          dist/packages/linux-packages/rubric-linux-x86_64.tar.gz
+          dist/packages/linux-packages/rubric-x86_64.AppImage
+          dist/packages/macos-packages/rubric-macos.dmg
+          dist/packages/windows-packages/rubric-windows-x86_64.zip
+          dist/packages/windows-packages/rubric.msi
+          dist/rubric-linux-arm64.zip
+          dist/rubric-linux-x86_64.zip
+          dist/rubric-macos-arm64.zip
+          "
+          for f in $UPLOAD_FILES; do
+            if [ ! -f "$f" ]; then
+              echo "declared artefact missing: $f" >&2
+              ls -laR dist >&2 || true
+              exit 1
+            fi
+          done
+          {
+            echo "files<<EOF"
+            for f in $UPLOAD_FILES; do echo "$f"; done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          # Checksums (guide §4, §6.3): one manifest over exactly the published
+          # archives, written with basenames only so `sha256sum -c` works from
+          # the directory a user extracts everything into.
           : > dist/SHA256SUMS
-          for f in $files; do
+          for f in $UPLOAD_FILES; do
             (cd "$(dirname "$f")" && sha256sum "$(basename "$f")") >> dist/SHA256SUMS
           done
+          # A basename may appear at most once (the windows duplicate above);
+          # fail the job rather than publish an ambiguous manifest.
+          if [ "$(awk '{print $2}' dist/SHA256SUMS | sort -u | wc -l)" -ne "$(wc -l < dist/SHA256SUMS)" ]; then
+            echo "SHA256SUMS contains duplicate basenames:" >&2
+            awk '{print $2}' dist/SHA256SUMS | sort | uniq -d >&2
+            exit 1
+          fi
           # SHA256SUMS.txt is a byte-identical copy under the guide §12.1
           # literal name; it is the file the minisign signature covers (see
           # docs/research/signed-releases.md). SHA256SUMS stays published for
           # backward compatibility.
           cp dist/SHA256SUMS dist/SHA256SUMS.txt
           cat dist/SHA256SUMS
-          {
-            echo "files<<EOF"
-            for f in $files dist/SHA256SUMS dist/SHA256SUMS.txt; do echo "$f"; done
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+
+      # PDFium must "just work" out of the box (AGENTS.md release-artefact
+      # rule): a release that cannot open a PDF is not a working release. Only
+      # archives this Linux runner can inspect natively are checked here —
+      # the AppImage (squashfs), the .dmg and the .msi need format-specific
+      # tooling — and each of those three already fails at build time in
+      # package.yml when the runtime is absent. linux-arm64 is built with the
+      # pure-Rust `hayro` engine and needs no PDFium, so it is excluded.
+      - name: Verify PDFium is bundled in every published archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          expect() {
+            local archive="$1" lib="$2" found
+            if [ ! -f "$archive" ]; then
+              echo "FAIL: artefact absent: $archive" >&2; failed=1; return
+            fi
+            case "$archive" in
+              *.zip)    found=$(unzip -l "$archive" | awk '{print $4}' | grep -i "$lib" || true) ;;
+              *.tar.gz) found=$(tar -tzf "$archive" | grep -i "$lib" || true) ;;
+              *)        echo "SKIP: unverifiable format on this runner: $archive"; return ;;
+            esac
+            if [ -z "$found" ]; then
+              echo "FAIL: $archive does not bundle $lib" >&2
+              failed=1
+            else
+              echo "ok: $archive bundles $lib"
+            fi
+          }
+          expect dist/rubric-linux-x86_64.zip                       'libpdfium'
+          expect dist/packages/linux-packages/rubric-linux-x86_64.tar.gz 'libpdfium'
+          expect dist/rubric-macos-arm64.zip                'libpdfium'
+          expect dist/packages/windows-packages/rubric-windows-x86_64.zip 'pdfium'
+          # Built with `--features hayro`; no PDFium prebuilt exists for aarch64.
+          echo "note: dist/rubric-linux-arm64.zip uses the pure-Rust hayro engine (no PDFium needed)"
+          test "$failed" -eq 0
 
       # Pinned by version only: upstream publishes no stable checksum file,
       # just .minisig files signed with the author's key, and fetching that
@@ -340,10 +413,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NOTES_BODY: ${{ steps.notes.outputs.body }}
-          # Newline-separated list of artefacts. Read into an array below rather
-          # than substituted straight into the shell: a multi-line value placed
-          # directly in a `run:` block is re-parsed as shell source, which makes
-          # the shell try to *execute* the path (exit 126, Permission denied).
+          # The declared artefact list, read from the environment rather than
+          # substituted into the shell: a multi-line value placed directly in a
+          # `run:` block is re-parsed as shell source, which makes the shell try
+          # to *execute* the paths (exit 126, Permission denied).
           ARTEFACTS: ${{ steps.collect.outputs.files }}
         shell: bash
         run: |
@@ -392,15 +465,15 @@ jobs:
           # zip) share the same basename. Uploading both would 422 on the
           # second one, so only the package zip is uploaded — it bundles
           # PDFium the same way and is the artifact users download.
+          #
+          # This upload set is the SAME list the "Declare published artefacts"
+          # step wrote into SHA256SUMS, read from the environment so the
+          # manifest and the upload cannot drift: a file on one and not the
+          # other would either ship unverifiable or fail this step.
+          mapfile -t artefacts < <(printf '%s\n' "$ARTEFACTS" | sed '/^[[:space:]]*$/d')
+          test "${#artefacts[@]}" -gt 0 || { echo "no artefacts declared" >&2; exit 1; }
           gh release upload "$tag" \
-            dist/packages/linux-packages/rubric-linux-x86_64.tar.gz \
-            dist/packages/linux-packages/rubric-x86_64.AppImage \
-            dist/packages/macos-packages/rubric-macos.dmg \
-            dist/packages/windows-packages/rubric-windows-x86_64.zip \
-            dist/packages/windows-packages/rubric.msi \
-            dist/rubric-linux-arm64.zip \
-            dist/rubric-linux-x86_64.zip \
-            dist/rubric-macos-arm64.zip \
+            "${artefacts[@]}" \
             dist/SHA256SUMS \
             dist/SHA256SUMS.txt \
             dist/SHA256SUMS.txt.minisig

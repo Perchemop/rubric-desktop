@@ -110,6 +110,11 @@ jobs:
           # is declared a library of the binary below. The library is fetched
           # by the pinned "Fetch PDFium runtime" step above; a missing library
           # fails the job — a PDF-less installer must never ship silently.
+          #
+          # Resolved ONCE here: the AppDir copy and the portable tarball must
+          # carry the same runtime, and the tarball previously shipped without
+          # it, so importing a PDF silently failed on that artefact
+          # (AGENTS.md "Release artifacts must just work").
           PDFIUM=$(find "$HOME/pdfium" /usr/lib -name 'libpdfium.so*' 2>/dev/null | head -1 || true)
           test -n "$PDFIUM" || {
             echo "PDFium library not found in $HOME/pdfium or /usr/lib" >&2
@@ -117,6 +122,7 @@ jobs:
           }
           mkdir -p "$APPDIR/usr/lib"
           cp "$PDFIUM" "$APPDIR/usr/lib/"
+          echo "bundling PDFium: $PDFIUM"
 
           OUTPUT=Rubric-x86_64.AppImage
           # Fail loudly rather than shipping a broken bundle.
@@ -125,12 +131,19 @@ jobs:
           test -f "$OUTPUT"
           mv "$OUTPUT" rubric-x86_64.AppImage || true
 
-          # Portable fallback for systems that cannot run AppImages.
+          # Portable fallback for systems that cannot run AppImages. Same
+          # runtime as the AppImage above, so this fallback opens PDFs too.
           mkdir -p dist-portable/usr
           cp target/release/rubric dist-portable/
+          cp "$PDFIUM" dist-portable/
           cp README.md LICENSE ATTRIBUTION.md docs/pdfium.md dist-portable/ 2>/dev/null || true
-          tar -czf rubric-linux-x86_64.tar.gz -C dist-portable .
           chmod +x dist-portable/rubric
+          tar -czf rubric-linux-x86_64.tar.gz -C dist-portable .
+          # Fail loudly if the runtime did not make it into the tarball.
+          tar -tzf rubric-linux-x86_64.tar.gz | grep -q 'libpdfium\.so' || {
+            echo "portable tarball is missing libpdfium.so" >&2
+            exit 1
+          }
 
       - name: Upload artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -150,6 +163,17 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Build release binary
         run: cargo build --release
+      - name: Resolve release version
+        shell: bash
+        run: |
+          set -eux
+          # Single source of truth for the version is apps/rubric/Cargo.toml.
+          # Hard-coding it here previously shipped a 0.6.0 binary in a bundle
+          # that reported 0.1.0, which is wrong in Finder's Get Info, in
+          # `defaults read`, and in any install-type/version check.
+          VER=$(python3 -c "import tomllib,sys;print(tomllib.load(open('apps/rubric/Cargo.toml','rb'))['package']['version'])")
+          test -n "$VER"
+          echo "RUBRIC_VERSION=$VER" >> "$GITHUB_ENV"
       - name: Fetch PDFium runtime (pinned; bundled into the DMG)
         shell: bash
         run: |
@@ -168,15 +192,14 @@ jobs:
 
           cat > "$APP/Contents/Info.plist" <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
-            "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>CFBundleName</key><string>Rubric</string>
             <key>CFBundleDisplayName</key><string>Rubric</string>
             <key>CFBundleIdentifier</key><string>dev.rubric.desktop</string>
-            <key>CFBundleVersion</key><string>0.1.0</string>
-            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>CFBundleVersion</key><string>0.0.0</string>
+            <key>CFBundleShortVersionString</key><string>0.0.0</string>
             <key>CFBundleExecutable</key><string>rubric</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>LSMinimumSystemVersion</key><string>10.15</string>
@@ -184,6 +207,29 @@ jobs:
           </dict>
           </plist>
           PLIST
+
+          # The plist above is written with a QUOTED heredoc, so the shell does
+          # not expand it (its DOCTYPE contains a line-continuation backslash an
+          # unquoted heredoc would swallow). Stamp the real release version,
+          # resolved from apps/rubric/Cargo.toml, over the 0.0.0 placeholder:
+          # a 0.6.0 binary in a bundle claiming 0.1.0 misreports the version to
+          # Finder's Get Info, `defaults read`, and install-type checks.
+          test -n "${RUBRIC_VERSION:-}" || {
+            echo "RUBRIC_VERSION is not set (Resolve release version step)" >&2
+            exit 1
+          }
+          python3 - "$APP/Contents/Info.plist" "$RUBRIC_VERSION" <<'PY'
+          import sys, pathlib
+          p, ver = pathlib.Path(sys.argv[1]), sys.argv[2]
+          text = p.read_text()
+          for key in ("CFBundleVersion", "CFBundleShortVersionString"):
+              text = text.replace(f"<key>{key}</key><string>0.0.0</string>",
+                                  f"<key>{key}</key><string>{ver}</string>")
+          p.write_text(text)
+          if "0.0.0" in text:
+              sys.exit("version placeholder was not substituted")
+          print(f"stamped bundle version: {ver}")
+          PY
 
           # macOS bundles want raster ICNS; the repo ships an SVG only today, so
           # record the gap instead of shipping a broken icon (see assumptions).

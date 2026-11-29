@@ -2,6 +2,25 @@
 
 Record significant architectural/implementation decisions.
 
+## 2026-11-29: Published artefacts are declared once, not globbed (release integrity)
+- **Decision**: `.github/workflows/release.yml` declares the exact set of files
+  published for a tag in one place, and the publish step reads that same list
+  instead of repeating a hand-maintained copy. The old "Collect artifacts" step
+  used `find dist -type f -name '*.zip' ...`, which swept in artefacts that are
+  never uploaded.
+- **Rationale**: the glob was the root cause of a real defect in the v0.6.0
+  release. The package workflow and the release build both produce a
+  `rubric-windows-x86_64.zip`, so `SHA256SUMS.txt` shipped two lines with the
+  same basename and different hashes. The published asset matched one line, so
+  `sha256sum -c` failed against the file users download — and because the
+  in-app updater verifies against that manifest (guide §7.2), every Windows
+  update would have been refused. A glob cannot express "publish these, not
+  those"; an explicit list can, and it fails loudly when a declared artefact is
+  missing or a basename repeats.
+- **Scope**: CI/packaging only. No application code, no dependency, no version
+  bump. The macOS bundle version is now derived from `apps/rubric/Cargo.toml`
+  (single source of truth) rather than a hard-coded `0.1.0`.
+
 ## 2026-11-22: PR-authorship required check (guide II.26.7 items 2 and 6)
 - **Decision**: A new required check `pr-author-is-dev`
   (`.github/workflows/pr-author.yml`) fails any pull request whose author is
