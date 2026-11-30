@@ -6,7 +6,6 @@
 //! flag so the app shell can debounce-save to the profile.
 
 use eframe::egui::Ui;
-use std::collections::HashMap;
 /// A single entry in a toolbar.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ToolbarItem {
@@ -47,19 +46,11 @@ pub enum ToolbarDock {
     Float,
 }
 
-/// Global lock state shared across all toolbars.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
-pub struct ToolbarLockState {
-    pub global_locked: bool,
-    /// Per-custom-toolbar overrides: true = unlocked even when global lock on.
-    pub custom_overrides: HashMap<String, bool>,
-}
-
 /// Runtime manager owning toolbar configs + lock state. Builds egui UI.
 #[derive(Debug, Clone, Default)]
 pub struct ToolbarManager {
     pub toolbars: Vec<ToolbarConfig>,
-    pub lock: ToolbarLockState,
+    pub lock: crate::domain::toolbar::ToolbarLockState,
     /// Set when config changed; app shell debounces save (500ms).
     pub dirty: bool,
     /// Last change instant for debounce.
