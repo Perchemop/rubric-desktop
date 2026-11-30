@@ -36,8 +36,9 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
     let mut open = true;
     let mut choice: Option<Option<bool>> = None;
 
+    let mut window_open = open;
     egui::Window::new("Update active profile?")
-        .open(&mut open)
+        .open(&mut window_open)
         .resizable(false)
         .show(ctx, |ui| {
             ui.label("Update active profile with current layout?");
@@ -53,9 +54,10 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
                 }
             });
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                open = false;
+                window_open = false;
             }
         });
+    open = window_open;
 
     if let Some(c) = choice {
         match c {
