@@ -22,7 +22,7 @@ use super::DataError;
 /// Created on first run if missing.
 pub fn profiles_dir() -> Option<PathBuf> {
     ProjectDirs::from("dev", "Rubric", "Rubric")
-        .map(|pd| pd.config_dir().to_path_buf())  // Use config_dir() for ~/.config/rubric
+        .map(|pd| pd.config_dir().to_path_buf()) // Use config_dir() for ~/.config/rubric
         .or_else(|| {
             std::env::var_os("HOME")
                 .map(PathBuf::from)
