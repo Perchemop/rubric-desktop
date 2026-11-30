@@ -4,7 +4,6 @@
 //! First close prompts with Yes / No / Don't Ask Again. Preference persisted in AppSettings.
 
 use crate::data::profile_store::build_profile_from_state;
-use crate::data::settings::Settings;
 use crate::domain::panel::PanelLayout;
 use crate::domain::profile::MeasurementDefaults;
 use crate::domain::CanvasSettings;
@@ -14,17 +13,17 @@ use eframe::egui;
 const AUTO_SAVE_KEY: &str = "auto_save_profile";
 
 /// Get the auto-save preference from settings.
-pub fn preference(settings: &Settings) -> Option<bool> {
+pub fn preference(settings: &crate::domain::project::Settings) -> Option<bool> {
     settings.auto_save_profile
 }
 
 /// Set the auto-save preference in settings.
-pub fn set_preference(settings: &mut Settings, value: Option<bool>) {
+pub fn set_preference(settings: &mut crate::domain::project::Settings, value: Option<bool>) {
     settings.auto_save_profile = value;
 }
 
 /// Trigger the auto-save prompt on next close.
-pub fn prompt_on_close(settings: &mut Settings) {
+pub fn prompt_on_close(settings: &mut crate::domain::project::Settings) {
     settings.show_auto_save_prompt = true;
 }
 

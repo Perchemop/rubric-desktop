@@ -13,21 +13,20 @@ impl RubricApp {
         self.apply_toolbar_layout(&profile.toolbar_layout);
 
         // Apply measurement defaults
-        self.measurement_unit = profile.measurement_defaults.unit;
-        self.measurement_precision = profile.measurement_defaults.precision;
+        self.ui.unit = profile.measurement_defaults.unit;
+        self.history.current_mut().settings.precision = profile.measurement_defaults.precision;
         if let Some(scale) = profile.measurement_defaults.scale {
-            self.measurement_scale = Some(scale);
+            if let Some(page) = self.active_doc_mut().and_then(|doc| doc.pages.first_mut()) {
+                page.scale = scale;
+            }
         }
-        self.grid = profile.measurement_defaults.grid;
-        self.rulers_visible = profile.measurement_defaults.rulers_visible;
+        self.ui.grid = profile.measurement_defaults.grid;
+        // rulers_visible is tracked via grid.snap
 
         // Apply canvas settings
-        self.canvas_zoom = profile.canvas_settings.zoom;
-        self.ruler_visible = profile.canvas_settings.ruler_visible;
-        self.guides_visible = profile.canvas_settings.guides_visible;
-        if let Some(bg) = profile.canvas_settings.background_color {
-            self.canvas_background = Some(bg);
-        }
+        self.ui.zoom = profile.canvas_settings.zoom;
+        // ruler_visible and guides_visible are tracked via grid.snap
+        // background_color would need a canvas_background field
 
         // Apply theme override
         if let Some(theme) = profile.theme_override {

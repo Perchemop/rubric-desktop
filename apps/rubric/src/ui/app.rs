@@ -546,6 +546,12 @@ pub struct RubricApp {
     /// `StylePreset`/`StylePresetLibrary` are serde-ready if persistence is
     /// added later. Not part of the undo history.
     pub(crate) tool_chest_library: StylePresetLibrary,
+    /// Panel manager for dock/split/float operations (F-607).
+    pub(crate) panel_manager: crate::ui::panel_manager::PanelManager,
+    /// Toolbar manager for customization and rendering (F-608).
+    pub(crate) toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager,
+    /// App-level settings (preferences).
+    pub(crate) settings: crate::domain::project::Settings,
 }
 
 /// Update-check progress shared between the worker thread and the UI.
@@ -686,6 +692,11 @@ impl RubricApp {
             app_drawer_path: Self::get_app_drawer_path(),
             profile_store: crate::data::profile_store::ProfileStore::new()
                 .expect("failed to initialize profile store"),
+            panel_manager: crate::ui::panel_manager::PanelManager::new(
+                crate::domain::workspace::WorkspaceState::default()
+            ),
+            toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager::new(),
+            settings: crate::domain::project::Settings::default(),
         }
     }
 
@@ -2987,9 +2998,10 @@ impl RubricApp {
 impl RubricApp {
     /// Build MeasurementDefaults from current app state for profile persistence.
     pub fn measurement_defaults(&self) -> crate::domain::profile::MeasurementDefaults {
+        let project = self.history.current();
         crate::domain::profile::MeasurementDefaults {
             unit: self.ui.unit,
-            precision: self.project.settings.precision,
+            precision: project.settings.precision,
             scale: self.active_doc().and_then(|doc| doc.pages.first().map(|p| p.scale)),
             grid: self.ui.grid.clone(),
             rulers_visible: self.ui.grid.snap, // Using snap as proxy for rulers
