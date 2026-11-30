@@ -6,6 +6,32 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ### Changed
 
+- (none yet)
+
+## [0.6.1] - 2026-11-30
+
+### Fixed
+
+- **Update download verifies the checksum manifest's signature before trusting
+  it** (`crates/update-check`): `download_and_verify_asset()` fetched
+  `SHA256SUMS.txt` again at download time and read its hashes without checking
+  the minisign signature, even though the check-time flow verifies it and the
+  UI only offers the update when that check-time state is `Verified`. A tampered
+  manifest served together with a tampered installer (TLS man-in-the-middle, or
+  compromised release assets) would therefore have passed the SHA-256 check.
+  The download now also fetches `SHA256SUMS.txt.minisig` from the same release,
+  verifies it against the embedded release key with the existing
+  `signature::verify_manifest()`, and aborts with a plain-language error before
+  reading any hash when the signature is missing or fails. Nothing is deleted
+  from the running install on failure.
+
+### Changed
+
+- Dependencies: `pdfium-render` 0.9.5 → 0.9.6, `anyhow` 1.0.104 → 1.0.105
+  (Dependabot, CI-verified).
+
+### Changed
+
 - **Release integrity: one source of truth for published artefacts**
   (`.github/workflows/release.yml`): the "Collect artifacts" step globbed every
   archive under `dist/`, so `SHA256SUMS.txt` carried two conflicting lines for

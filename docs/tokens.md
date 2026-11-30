@@ -27,6 +27,7 @@ marketing figures and estimated savings never appear here or in a release note
 | v0.5.0 | 2026-11-23 | 0 | 0 | Release published; metering not yet wired — honest zero |
 | v0.5.1 | 2026-11-28 | 0 | 0 | Release published; metering not yet wired — honest zero |
 | v0.6.0 | 2026-11-29 | 0 | 0 | P1-9–P1-12 audit fixes + F-606 profile infrastructure; metering not yet wired — honest zero |
+| v0.6.1 | 2026-11-30 | 0 | 0 | Update-download manifest-signature verification (security) + dependency bumps; metering not yet wired — honest zero |
 
 Ledger updated 2026-11-23 from `docs/tokens.json` and release notes
 (`total_tokens_since_start: 0`, and `release_tokens: 0` for both recorded
