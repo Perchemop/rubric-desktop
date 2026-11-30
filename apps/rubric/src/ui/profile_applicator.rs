@@ -91,8 +91,14 @@ impl RubricApp {
                 predefined: false,
                 dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
                 visible: custom.visible,
-                items: custom.tools.iter()
-                    .map(|cmd_id| crate::ui::toolbar_runtime::ToolbarItem::Tool(crate::domain::toolbar::CommandId::new(cmd_id.clone())))
+                items: custom
+                    .tools
+                    .iter()
+                    .map(|cmd_id| {
+                        crate::ui::toolbar_runtime::ToolbarItem::Tool(
+                            crate::domain::toolbar::CommandId::new(cmd_id.clone()),
+                        )
+                    })
                     .collect(),
                 locked_override: None,
             };

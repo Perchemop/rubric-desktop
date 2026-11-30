@@ -218,7 +218,11 @@ impl ToolbarManager {
 
     /// Convert current toolbar state to a ToolbarProfileConfig for profile persistence.
     pub fn to_profile_config(&self) -> crate::domain::toolbar::ToolbarProfileConfig {
-        let main_toolbar = self.toolbars.iter().find(|t| t.id == "main").cloned()
+        let main_toolbar = self
+            .toolbars
+            .iter()
+            .find(|t| t.id == "main")
+            .cloned()
             .unwrap_or_else(|| ToolbarConfig {
                 id: "main".to_string(),
                 name: "Main Toolbar".to_string(),
