@@ -352,10 +352,14 @@ pub fn download_and_verify_asset(
             log::debug!("manifest signature verified (key: {key_id})");
         }
         signature::SignatureState::Failed => {
-            return Err("manifest signature verification failed — manifest may be tampered".to_string());
+            return Err(
+                "manifest signature verification failed — manifest may be tampered".to_string(),
+            );
         }
         signature::SignatureState::Missing => {
-            return Err("manifest signature is missing — cannot verify checksum manifest".to_string());
+            return Err(
+                "manifest signature is missing — cannot verify checksum manifest".to_string(),
+            );
         }
     }
 
