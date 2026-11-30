@@ -2765,16 +2765,16 @@ impl RubricApp {
         // File ▸ Quit.
         let close_requested = ctx.input(|i| i.viewport().close_requested());
         if close_requested && !self.force_close {
-            match crate::ui::auto_save_profile::preference(ctx) {
+            match crate::ui::auto_save_profile::preference(&self.settings) {
                 Some(true) => {
                     let profile = crate::data::profile_store::build_profile_from_state(
                         self.active_profile.clone(),
                         "Auto-saved on close".to_string(),
-                        crate::domain::panel::PanelLayout::default(),
-                        None,
+                        self.panel_manager.serialize_layout(),
+                        Some(self.toolbar_manager.to_profile_config()),
                         self.theme,
-                        crate::domain::MeasurementDefaults::default(),
-                        crate::domain::CanvasSettings::default(),
+                        self.measurement_defaults(),
+                        self.canvas_settings(),
                     );
                     if let Err(e) = self.profile_store.save_profile(&profile) {
                         self.set_status(
@@ -2786,7 +2786,7 @@ impl RubricApp {
                 // Some(false) => auto-save disabled, nothing to do
                 Some(false) => { /* auto-save disabled, nothing to do */ }
                 None => {
-                    crate::ui::auto_save_profile::prompt_on_close(ctx);
+                    crate::ui::auto_save_profile::prompt_on_close(&mut self.settings);
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                     self.set_status(
                         crate::ui::app::StatusKind::Info,

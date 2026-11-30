@@ -155,6 +155,8 @@ impl Default for Settings {
             show_measurements: true,
             precision: default_precision(),
             bates: BatesConfig::default(),
+            auto_save_profile: None,
+            show_auto_save_prompt: false,
         }
     }
 }
