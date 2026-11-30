@@ -310,11 +310,13 @@ fn fetch_and_verify_signature(urls: Option<&(String, String)>) -> SignatureState
 /// release's `SHA256SUMS.txt` checksum manifest, and return the local path.
 ///
 /// Every failure is reported as an `Err(String)`: network problems, missing
-/// manifest, missing entry for the asset, or a checksum mismatch. Callers
-/// decide how to surface the error to the user (never a silent failure).
+/// manifest, missing signature, bad signature, missing entry for the asset,
+/// or a checksum mismatch. Callers decide how to surface the error to the
+/// user (never a silent failure).
 ///
 /// `tag` is the release tag (e.g. `"v0.4.4"`), used to construct the
-/// `SHA256SUMS.txt` download URL on GitHub Releases.
+/// `SHA256SUMS.txt` and `SHA256SUMS.txt.minisig` download URLs on GitHub
+/// Releases.
 pub fn download_and_verify_asset(
     repo: &str,
     tag: &str,
@@ -326,13 +328,40 @@ pub fn download_and_verify_asset(
         .and_then(|n| n.to_str())
         .ok_or_else(|| format!("cannot derive asset name from URL: {asset_url}"))?;
 
-    // Build the checksum-manifest URL on GitHub Releases.
+    // Build the checksum-manifest and signature URLs on GitHub Releases.
     let manifest_url =
         format!("https://github.com/{repo}/releases/download/{tag}/{MANIFEST_ASSET}");
+    let signature_url =
+        format!("https://github.com/{repo}/releases/download/{tag}/{SIGNATURE_ASSET}");
 
     // Fetch the manifest text.
     let manifest = fetch_text(&manifest_url)
         .ok_or_else(|| format!("could not fetch checksum manifest from {manifest_url}"))?;
+
+    // Fetch the manifest's minisign signature.
+    let signature = fetch_text(&signature_url)
+        .ok_or_else(|| format!("could not fetch manifest signature from {signature_url}"))?;
+
+    // Verify the manifest's signature against the embedded release key before
+    // trusting any hash from the manifest. A missing or bad signature means
+    // the manifest could be tampered; we refuse the download rather than
+    // installing a potentially compromised asset.
+    match signature::verify_manifest(&manifest, &signature) {
+        signature::SignatureState::Verified { key_id } => {
+            // Good: the manifest is signed by the trusted release key.
+            log::debug!("manifest signature verified (key: {key_id})");
+        }
+        signature::SignatureState::Failed => {
+            return Err(
+                "manifest signature verification failed — manifest may be tampered".to_string(),
+            );
+        }
+        signature::SignatureState::Missing => {
+            return Err(
+                "manifest signature is missing — cannot verify checksum manifest".to_string(),
+            );
+        }
+    }
 
     // Find the expected SHA-256 for this asset name in the manifest.
     // Lines look like: "<64 hex chars>  <asset name>"
