@@ -109,18 +109,6 @@ fn migrate_v1_to_v2(mut value: Value) -> Result<Value, DataError> {
     Ok(value)
 }
 
-/// Default v1 -> v2 migration: adds `is_predefined` field.
-#[allow(dead_code)]
-fn migrate_v1_to_v2(mut value: Value) -> Result<Value, DataError> {
-    if let Value::Object(ref mut obj) = value {
-        // Add missing fields with defaults
-        if !obj.contains_key("is_predefined") {
-            obj.insert("is_predefined".to_string(), Value::Bool(false));
-        }
-    }
-    Ok(value)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

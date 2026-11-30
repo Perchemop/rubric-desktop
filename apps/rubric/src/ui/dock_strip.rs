@@ -1,9 +1,9 @@
 //! Dock strips (left/right/bottom) with tab bars, split dividers, recursive splits.
 
-use crate::domain::panel::{DockedPanel, DockLocation, PanelId, PanelLayout, SplitOrientation, SplitTree};
+use crate::domain::panel::{DockedPanel, PanelId, SplitTree};
 use crate::domain::workspace::Region;
 use crate::ui::panel_manager::PanelManager;
-use egui::{Ui, Vec2, Sense, Response, Color32};
+use egui::{Ui, Vec2, Sense, Color32};
 
 /// Minimum panel sizes (NFR-08).
 pub const MIN_PANEL_WIDTH: f32 = 200.0;
@@ -201,10 +201,35 @@ fn render_split_tree(
 
 /// Draggable split divider helper. Returns new ratio if dragged.
 pub fn split_divider(ui: &mut Ui, vertical: bool, ratio: &mut f32) {
-    let id = ui.scope_id().with("split_divider");
+    let _id = ui.scope_id().with("split_divider");
     let (rect, response) = ui.allocate_exact_size(
         if vertical {
             Vec2::new(6.0, ui.available_height())
         } else {
             Vec2::new(ui.available_width(), 6.0)
-        },
+    ),
+        Sense::drag(),
+    );
+    if response.dragged() {
+        if let Some(pos) = response.interact_pointer_pos() {
+            let total = if vertical {
+                ui.available_width() + rect.width()
+            } else {
+                ui.available_height() + rect.height()
+            };
+            let progress = if vertical {
+                (pos.x - rect.min.x).max(0.0).min(total)
+            } else {
+                (pos.y - rect.min.y).max(0.0).min(total)
+            };
+            *ratio = (progress / total).clamp(0.05, 0.95);
+        }
+    }
+    // Visual feedback
+    let color = if response.hovered() || response.dragged() {
+        Color32::from_rgb(100, 150, 255)
+    } else {
+        Color32::from_gray(80)
+    };
+    ui.painter().rect_filled(rect, 0.0, color);
+}
