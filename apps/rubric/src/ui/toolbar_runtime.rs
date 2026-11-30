@@ -238,7 +238,11 @@ impl ToolbarManager {
                 locked_override: None,
             });
 
-        let quick_access = self.toolbars.iter().find(|t| t.id == "quick_access").cloned()
+        let quick_access = self
+            .toolbars
+            .iter()
+            .find(|t| t.id == "quick_access")
+            .cloned()
             .unwrap_or_else(|| ToolbarConfig {
                 id: "quick_access".to_string(),
                 name: "Quick Access Area".to_string(),
@@ -249,7 +253,11 @@ impl ToolbarManager {
                 locked_override: None,
             });
 
-        let properties = self.toolbars.iter().find(|t| t.id == "properties").cloned()
+        let properties = self
+            .toolbars
+            .iter()
+            .find(|t| t.id == "properties")
+            .cloned()
             .unwrap_or_else(|| ToolbarConfig {
                 id: "properties".to_string(),
                 name: "Properties Toolbar".to_string(),
@@ -270,10 +278,14 @@ impl ToolbarManager {
         crate::domain::toolbar::ToolbarProfileConfig {
             main_toolbar,
             quick_access: crate::domain::toolbar::QuickAccessConfig::new(
-                quick_access.items.iter().filter_map(|i| match i {
-                    ToolbarItem::Tool(id) => Some(id.clone()),
-                    _ => None,
-                }).collect()
+                quick_access
+                    .items
+                    .iter()
+                    .filter_map(|i| match i {
+                        ToolbarItem::Tool(id) => Some(id.clone()),
+                        _ => None,
+                    })
+                    .collect(),
             ),
             properties_toolbar: properties,
             custom_toolbars,
