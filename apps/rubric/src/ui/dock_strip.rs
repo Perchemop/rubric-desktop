@@ -207,7 +207,7 @@ pub fn split_divider(ui: &mut Ui, vertical: bool, ratio: &mut f32) {
             Vec2::new(6.0, ui.available_height())
         } else {
             Vec2::new(ui.available_width(), 6.0)
-    ),
+    },
         Sense::drag(),
     );
     if response.dragged() {
