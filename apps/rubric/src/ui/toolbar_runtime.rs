@@ -277,7 +277,7 @@ impl ToolbarManager {
                     .items
                     .iter()
                     .filter_map(|i| match i {
-                        ToolbarItem::Tool(id) => Some(id.clone()),
+                        ToolbarItem::Tool(id) => Some(id.to_string()),
                         _ => None,
                     })
                     .collect(),

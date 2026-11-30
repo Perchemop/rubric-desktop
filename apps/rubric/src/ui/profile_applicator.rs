@@ -96,7 +96,7 @@ impl RubricApp {
                     .iter()
                     .map(|cmd_id| {
                         crate::ui::toolbar_runtime::ToolbarItem::Tool(
-                            crate::domain::toolbar::CommandId::new(cmd_id.clone()),
+                            crate::domain::toolbar::CommandId::new(cmd_id.to_string()),
                         )
                     })
                     .collect(),
