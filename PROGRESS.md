@@ -394,7 +394,7 @@ run (PRs #235-#237, main through `233c2be`) keeps `snapshot` green.
 
 1. **`crates/update-check` integration** - Already existed with full functionality:
    - `UpdateChecker::check()` - background GitHub Releases API query
-   - `download_and_verify_asset()` - SHA-256 + minisign signature verification
+   - `download_and_verify_asset()` - fetches `SHA256SUMS.txt` and its minisign signature (`SHA256SUMS.txt.minisig`), verifies the signature against the embedded release key before reading any hash, then checks the asset's SHA-256
    - Platform asset selection via `preferred_asset_names()` (.deb, .dmg, .msi, AppImage, .zip)
 
 2. **Background check on startup** - `begin_update_check()` runs on worker thread, never blocks UI loop
@@ -403,7 +403,7 @@ run (PRs #235-#237, main through `233c2be`) keeps `snapshot` green.
 
 4. **One-click "Update & Restart"** - "Download & Install" button triggers download
 
-5. **SHA-256 + signature verification** - `download_and_verify_asset()` handles both
+5. **SHA-256 + signature verification** - `download_and_verify_asset()` now verifies the manifest's minisign signature before trusting its hashes
 
 6. **Stale-version remediation** - Removes old installers from app-drawer before new version activates
 
