@@ -22,7 +22,7 @@ use super::DataError;
 /// Created on first run if missing.
 pub fn profiles_dir() -> Option<PathBuf> {
     ProjectDirs::from("dev", "Rubric", "Rubric")
-        .map(|pd| pd.data_dir().to_path_buf())
+        .map(|pd| pd.config_dir().to_path_buf())  // Use config_dir() for ~/.config/rubric
         .or_else(|| {
             std::env::var_os("HOME")
                 .map(PathBuf::from)
@@ -114,19 +114,14 @@ pub struct ProfileStore {
 }
 
 impl ProfileStore {
-    /// Create a new ProfileStore, initializing the directory if needed.
+    /// Create a new ProfileStore, initializing the directory and writing predefined profiles if missing.
     pub fn new() -> Result<Self, DataError> {
         let dir = profiles_dir()
             .ok_or_else(|| DataError::Path("no config directory available for profiles".into()))?;
 
         fs::create_dir_all(&dir)?;
 
-        Ok(Self { profiles_dir: dir })
-    }
-
-    /// Initialize the profile directory and write predefined profiles if missing.
-    pub fn initialize() -> Result<Self, DataError> {
-        let store = Self::new()?;
+        let store = Self { profiles_dir: dir };
 
         // Write predefined profiles if they don't exist
         for profile in predefined_profiles().iter() {
@@ -138,6 +133,12 @@ impl ProfileStore {
         }
 
         Ok(store)
+    }
+
+    /// Initialize the profile directory and write predefined profiles if missing.
+    /// Kept for backward compatibility.
+    pub fn initialize() -> Result<Self, DataError> {
+        Self::new()
     }
 
     /// List all profiles (predefined and custom).

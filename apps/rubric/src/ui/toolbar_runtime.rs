@@ -224,4 +224,60 @@ impl ToolbarManager {
         });
         clicked
     }
+
+    /// Convert current toolbar state to a ToolbarProfileConfig for profile persistence.
+    pub fn to_profile_config(&self) -> crate::domain::toolbar::ToolbarProfileConfig {
+        let main_toolbar = self.toolbars.iter().find(|t| t.id == "main").cloned()
+            .unwrap_or_else(|| ToolbarConfig {
+                id: "main".to_string(),
+                name: "Main Toolbar".to_string(),
+                predefined: true,
+                dock: ToolbarDock::Top,
+                visible: true,
+                items: Vec::new(),
+                locked_override: None,
+            });
+
+        let quick_access = self.toolbars.iter().find(|t| t.id == "quick_access").cloned()
+            .unwrap_or_else(|| ToolbarConfig {
+                id: "quick_access".to_string(),
+                name: "Quick Access Area".to_string(),
+                predefined: true,
+                dock: ToolbarDock::Top,
+                visible: true,
+                items: Vec::new(),
+                locked_override: None,
+            });
+
+        let properties = self.toolbars.iter().find(|t| t.id == "properties").cloned()
+            .unwrap_or_else(|| ToolbarConfig {
+                id: "properties".to_string(),
+                name: "Properties Toolbar".to_string(),
+                predefined: true,
+                dock: ToolbarDock::Top,
+                visible: true,
+                items: Vec::new(),
+                locked_override: None,
+            });
+
+        let mut custom_toolbars = Vec::new();
+        for tb in &self.toolbars {
+            if !tb.predefined {
+                custom_toolbars.push(tb.clone());
+            }
+        }
+
+        crate::domain::toolbar::ToolbarProfileConfig {
+            main_toolbar,
+            quick_access: crate::domain::toolbar::QuickAccessConfig::new(
+                quick_access.items.iter().filter_map(|i| match i {
+                    ToolbarItem::Tool(id) => Some(id.clone()),
+                    _ => None,
+                }).collect()
+            ),
+            properties_toolbar: properties,
+            custom_toolbars,
+            lock_state: self.lock.clone(),
+        }
+    }
 }

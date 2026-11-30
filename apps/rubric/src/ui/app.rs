@@ -2983,6 +2983,30 @@ impl RubricApp {
     }
 }
 
+/// Methods for profile persistence.
+impl RubricApp {
+    /// Build MeasurementDefaults from current app state for profile persistence.
+    pub fn measurement_defaults(&self) -> crate::domain::profile::MeasurementDefaults {
+        crate::domain::profile::MeasurementDefaults {
+            unit: self.ui.unit,
+            precision: self.project.settings.precision,
+            scale: self.active_doc().and_then(|doc| doc.pages.first().map(|p| p.scale)),
+            grid: self.ui.grid.clone(),
+            rulers_visible: self.ui.grid.snap, // Using snap as proxy for rulers
+        }
+    }
+
+    /// Build CanvasSettings from current app state for profile persistence.
+    pub fn canvas_settings(&self) -> crate::domain::profile::CanvasSettings {
+        crate::domain::profile::CanvasSettings {
+            zoom: self.ui.zoom,
+            ruler_visible: self.ui.grid.snap, // Using grid snap as proxy
+            guides_visible: self.ui.grid.snap,
+            background_color: None,
+        }
+    }
+}
+
 impl App for RubricApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut Frame) {
         self.run_logic(ctx);

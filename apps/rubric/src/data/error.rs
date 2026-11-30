@@ -27,7 +27,7 @@ pub enum DataError {
     /// Refusing up front beats loading a newer file as if it were the current
     /// schema and silently dropping fields.
     #[error(
-        "project schema version {found} is not supported by this build (supported: 1..={supported})"
+        "profile schema version {found} is not supported by this build (supported: 1..={supported}). Please update Rubric to a newer version."
     )]
     UnsupportedSchema { found: u32, supported: u32 },
 
