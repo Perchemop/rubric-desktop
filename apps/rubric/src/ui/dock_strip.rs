@@ -18,11 +18,11 @@ pub fn render_vertical_strip(
     region: Region,
     _ctx: &egui::Context,
 ) {
-    let layout = &manager.panel_layout;
-    let strips = match region {
-        Region::Left => &layout.left,
-        Region::Right => &layout.right,
-        Region::Bottom => &layout.bottom,
+    // Clone the strips we need to avoid borrow conflicts in closures
+    let strips: Vec<crate::domain::panel::DockedPanel> = match region {
+        Region::Left => manager.panel_layout.left.clone(),
+        Region::Right => manager.panel_layout.right.clone(),
+        Region::Bottom => manager.panel_layout.bottom.clone(),
     };
 
     if strips.is_empty() {
@@ -35,15 +35,15 @@ pub fn render_vertical_strip(
             if !docked.visible {
                 continue;
             }
-            render_docked_panel(ui, manager, docked, true);
+            render_docked_panel(ui, manager, &docked, true);
         }
     });
 }
 
 /// Render the horizontal bottom strip using PanelLayout.
 pub fn render_bottom_strip(ui: &mut Ui, manager: &mut PanelManager) {
-    let layout = &manager.panel_layout;
-    let strips = &layout.bottom;
+    // Clone the strips we need to avoid borrow conflicts in closures
+    let strips = manager.panel_layout.bottom.clone();
 
     if strips.is_empty() {
         return;
@@ -54,7 +54,7 @@ pub fn render_bottom_strip(ui: &mut Ui, manager: &mut PanelManager) {
             if !docked.visible {
                 continue;
             }
-            render_docked_panel(ui, manager, docked, false);
+            render_docked_panel(ui, manager, &docked, false);
         }
     });
 }
@@ -75,7 +75,7 @@ fn render_docked_panel(
     // If this panel has tab_order, render tabs
     if docked.tab_order.len() > 1 {
         ui.horizontal(|ui| {
-            for (idx, panel_id) in docked.tab_order.iter().enumerate() {
+            for panel_id in &docked.tab_order {
                 let selected = manager.workspace.open.contains(panel_id)
                     && manager.focused_panel.as_ref() == Some(panel_id);
                 let label = panel_id.to_string();
@@ -139,45 +139,27 @@ fn render_split_tree(
             ratio,
             children,
         } => {
-            let child_orientation = match orientation {
-                SplitOrientation::Horizontal => true, // horizontal split = vertical layout
-                SplitOrientation::Vertical => false,  // vertical split = horizontal layout
-            };
-
-            // Ensure minimum sizes
-            let total_size = if is_vertical { ui.available_height() } else { ui.available_width() };
-            let min_size = MIN_PANEL_WIDTH.min(MIN_PANEL_HEIGHT);
-            let total_available = ui.available_width().max(ui.available_height());
-            let min_child = min_size.max(total_available * 0.05); // 5% minimum
-
             if is_vertical {
                 ui.vertical(|ui| {
                     let left_ratio = ratio.clamp(0.05, 0.95);
-                    let right_ratio = 1.0 - left_ratio;
 
                     // Render first child
-                    if let Some(rect) = ui.allocate_ui_with_layout(
-                        egui::Layout::top_down(egui::Align::LEFT),
-                        |ui| render_split_tree(ui, manager, &children[0], true, depth + 1),
-                    ).0.rect.clone() {
-                        // Draw divider
-                        let divider_rect = egui::Rect::from_min_size(
-                            egui::Pos2::new(rect.min.x, rect.max.y),
-                            egui::Vec2::new(ui.available_width(), 4.0),
-                        );
-                        let divider_response = ui.interact(
-                            divider_rect,
-                            ui.auto_id_with("split_divider"),
-                            Sense::drag(),
-                        );
-                        if divider_response.dragged() {
-                            // TODO: Update ratio based on drag
-                        }
-                        if divider_response.hovered() {
-                            ui.painter().rect_filled(divider_rect, 0.0, ui.style().visuals.widgets.hovered.bg_fill);
-                        } else {
-                            ui.painter().rect_filled(divider_rect, 0.0, ui.style().visuals.widgets.inactive.bg_fill);
-                        }
+                    render_split_tree(ui, manager, &children[0], true, depth + 1);
+
+                    // Draw divider
+                    let divider_rect = ui.allocate_space(egui::Vec2::new(ui.available_width(), 4.0));
+                    let divider_response = ui.interact(
+                        divider_rect,
+                        ui.auto_id_with("split_divider"),
+                        Sense::drag(),
+                    );
+                    if divider_response.dragged() {
+                        // TODO: Update ratio based on drag
+                    }
+                    if divider_response.hovered() {
+                        ui.painter().rect_filled(divider_rect, 0.0, ui.style().visuals.widgets.hovered.bg_fill);
+                    } else {
+                        ui.painter().rect_filled(divider_rect, 0.0, ui.style().visuals.widgets.inactive.bg_fill);
                     }
 
                     // Render second child
@@ -186,18 +168,15 @@ fn render_split_tree(
             } else {
                 ui.horizontal(|ui| {
                     let left_ratio = ratio.clamp(0.05, 0.95);
-                    let right_ratio = 1.0 - left_ratio;
+                    let left_width = (ui.available_width() * left_ratio).max(MIN_PANEL_WIDTH);
 
                     // Render first child
-                    let left_width = (ui.available_width() * left_ratio).max(MIN_PANEL_WIDTH);
                     ui.allocate_ui(egui::Vec2::new(left_width, ui.available_height()), |ui| {
                         render_split_tree(ui, manager, &children[0], false, depth + 1);
                     });
 
                     // Draw divider
-                    let divider_rect = ui.allocate_ui(egui::Vec2::new(4.0, ui.available_height()), |ui| {
-                        ui.allocate_space(ui.available_size());
-                    }).0.rect;
+                    let divider_rect = ui.allocate_space(egui::Vec2::new(4.0, ui.available_height()));
                     let divider_response = ui.interact(
                         divider_rect,
                         ui.auto_id_with("split_divider"),
