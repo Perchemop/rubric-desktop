@@ -159,17 +159,17 @@ fn render_split_tree(
                     }
                     if divider_response.hovered() {
                         ui.painter().rect_filled(
-                        divider_rect,
-                        0.0,
-                        ui.style().visuals.widgets.hovered.bg_fill,
-                    );
-                } else {
-                    ui.painter().rect_filled(
-                        divider_rect,
-                        0.0,
-                        ui.style().visuals.widgets.inactive.bg_fill,
-                    );
-                }
+                            divider_rect,
+                            0.0,
+                            ui.style().visuals.widgets.hovered.bg_fill,
+                        );
+                    } else {
+                        ui.painter().rect_filled(
+                            divider_rect,
+                            0.0,
+                            ui.style().visuals.widgets.inactive.bg_fill,
+                        );
+                    }
 
                     // Render second child
                     render_split_tree(ui, manager, &children[1], true, depth + 1);
@@ -196,17 +196,17 @@ fn render_split_tree(
                     }
                     if divider_response.hovered() {
                         ui.painter().rect_filled(
-                        divider_rect,
-                        0.0,
-                        ui.style().visuals.widgets.hovered.bg_fill,
-                    );
-                } else {
-                    ui.painter().rect_filled(
-                        divider_rect,
-                        0.0,
-                        ui.style().visuals.widgets.inactive.bg_fill,
-                    );
-                }
+                            divider_rect,
+                            0.0,
+                            ui.style().visuals.widgets.hovered.bg_fill,
+                        );
+                    } else {
+                        ui.painter().rect_filled(
+                            divider_rect,
+                            0.0,
+                            ui.style().visuals.widgets.inactive.bg_fill,
+                        );
+                    }
 
                     // Render second child
                     render_split_tree(ui, manager, &children[1], false, depth + 1);
