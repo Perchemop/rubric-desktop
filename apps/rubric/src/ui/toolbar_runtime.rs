@@ -228,9 +228,7 @@ impl ToolbarManager {
                 .iter()
                 .map(|i| match i {
                     ToolbarItem::Tool(id) => crate::domain::toolbar::ToolbarItem::tool(id.clone()),
-                    ToolbarItem::Divider => {
-                        crate::domain::toolbar::ToolbarItem::Divider
-                    }
+                    ToolbarItem::Divider => crate::domain::toolbar::ToolbarItem::Divider,
                     ToolbarItem::Spacer => crate::domain::toolbar::ToolbarItem::Spacer,
                 })
                 .collect(),
@@ -252,7 +250,9 @@ impl ToolbarManager {
                 tb.items
                     .iter()
                     .filter_map(|i| match i {
-                        ToolbarItem::Tool(id) => Some(crate::domain::toolbar::CommandId::new(id.clone())),
+                        ToolbarItem::Tool(id) => {
+                            Some(crate::domain::toolbar::CommandId::new(id.clone()))
+                        }
                         _ => None,
                     })
                     .collect()
