@@ -1,6 +1,7 @@
 //! Dock strips (left/right/bottom) with tab bars, split dividers, recursive splits.
 
-use crate::domain::panel::{DockedPanel, PanelId, SplitTree};
+use crate::domain::panel::{DockedPanel, SplitTree};
+use crate::domain::workspace::PanelId;
 use crate::domain::workspace::Region;
 use crate::ui::panel_manager::PanelManager;
 use egui::{Ui, Vec2, Sense, Color32};
