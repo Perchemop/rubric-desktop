@@ -45,6 +45,7 @@ impl Default for PanelManager {
             active_zone: None,
             access_bar_auto_hide: false,
             access_bar_expanded: true,
+            focused_panel: None,
         }
     }
 }

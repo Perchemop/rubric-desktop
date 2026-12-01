@@ -833,7 +833,7 @@ impl RubricApp {
         self.current_project().active()
     }
 
-    fn active_doc_mut(&mut self) -> Option<&mut Document> {
+    pub(crate) fn active_doc_mut(&mut self) -> Option<&mut Document> {
         self.history.current_mut().active_mut()
     }
 
