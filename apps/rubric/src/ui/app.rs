@@ -550,6 +550,13 @@ pub struct RubricApp {
     pub(crate) panel_manager: crate::ui::panel_manager::PanelManager,
     /// Toolbar manager for customization and rendering (F-608).
     pub(crate) toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager,
+    /// State for the 4-pane toolbar customization dialog (F-608).
+    pub(crate) toolbar_customize_state:
+        crate::ui::toolbar_customize_dialog::ToolbarCustomizeDialogState,
+    /// Panel keyboard shortcut registry (F-607): Ctrl+1..7 toggle panels.
+    pub(crate) panel_shortcuts: crate::ui::panel_shortcuts::PanelShortcutRegistry,
+    /// Split Wheel overlay shown while a panel drag targets a dock (F-607).
+    pub(crate) split_wheel: crate::ui::split_wheel::SplitWheelOverlay,
     /// App-level settings (preferences).
     pub(crate) settings: crate::domain::project::Settings,
 }
@@ -700,6 +707,10 @@ impl RubricApp {
                 crate::domain::workspace::WorkspaceState::default(),
             ),
             toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager::new(),
+            toolbar_customize_state:
+                crate::ui::toolbar_customize_dialog::ToolbarCustomizeDialogState::default(),
+            panel_shortcuts: crate::ui::panel_shortcuts::PanelShortcutRegistry::default(),
+            split_wheel: crate::ui::split_wheel::SplitWheelOverlay::default(),
             settings: crate::domain::project::Settings::default(),
         }
     }
@@ -2524,6 +2535,14 @@ impl RubricApp {
             self.import_pdf_from_path(file.path());
         }
 
+        // Panel keyboard shortcuts (F-607): Ctrl+1..7 toggle/focus/hide the
+        // matching docked panel. Runs every frame before rendering so the
+        // layout reflects the keypress in the same frame.
+        {
+            let focused = &mut self.panel_manager.focused_panel;
+            self.panel_shortcuts.handle(ctx, &mut self.panel_manager, focused);
+        }
+
         // Refresh the enablement snapshot the shared context menu reads, so
         // Undo/Redo are greyed out whenever the history stack cannot serve
         // them (audit M19).
@@ -2910,6 +2929,25 @@ impl RubricApp {
         crate::ui::profile_manager_dialog::draw(self, ui.ctx());
         crate::ui::save_profile_dialog::draw(self, ui.ctx());
         crate::ui::auto_save_profile::draw(self, ui.ctx());
+
+        // Toolbar customization dialog (F-608): 4-pane live-preview editor.
+        // Returns true when the config changed; the toolbar manager marks
+        // itself dirty so the app shell debounce-saves to the profile.
+        {
+            let commands = crate::ui::toolbar_customize_dialog::default_commands();
+            let state = &mut self.toolbar_customize_state;
+            let toolbars = &mut self.toolbar_manager.toolbars;
+            let lock = &mut self.toolbar_manager.lock;
+            if crate::ui::toolbar_customize_dialog::show(
+                ui.ctx(),
+                state,
+                &commands,
+                toolbars,
+                lock,
+            ) {
+                self.toolbar_manager.set_dirty();
+            }
+        }
 
         // Report export dialog (session state only).
         let mut do_export = false;
