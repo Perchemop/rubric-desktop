@@ -2538,10 +2538,7 @@ impl RubricApp {
         // Panel keyboard shortcuts (F-607): Ctrl+1..7 toggle/focus/hide the
         // matching docked panel. Runs every frame before rendering so the
         // layout reflects the keypress in the same frame.
-        {
-            let focused = &mut self.panel_manager.focused_panel;
-            self.panel_shortcuts.handle(ctx, &mut self.panel_manager, focused);
-        }
+        self.panel_shortcuts.handle(ctx, &mut self.panel_manager);
 
         // Refresh the enablement snapshot the shared context menu reads, so
         // Undo/Redo are greyed out whenever the history stack cannot serve
@@ -2938,13 +2935,8 @@ impl RubricApp {
             let state = &mut self.toolbar_customize_state;
             let toolbars = &mut self.toolbar_manager.toolbars;
             let lock = &mut self.toolbar_manager.lock;
-            if crate::ui::toolbar_customize_dialog::show(
-                ui.ctx(),
-                state,
-                &commands,
-                toolbars,
-                lock,
-            ) {
+            if crate::ui::toolbar_customize_dialog::show(ui.ctx(), state, &commands, toolbars, lock)
+            {
                 self.toolbar_manager.set_dirty();
             }
         }
