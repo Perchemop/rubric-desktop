@@ -46,7 +46,7 @@ impl RubricApp {
 
         // Main toolbar
         if toolbar_layout.visible {
-            let mut main_toolbar = crate::ui::toolbar_runtime::ToolbarConfig {
+            let main_toolbar = crate::ui::toolbar_runtime::ToolbarConfig {
                 id: "main".to_string(),
                 name: "Main Toolbar".to_string(),
                 predefined: true,
@@ -63,7 +63,7 @@ impl RubricApp {
         }
 
         // Quick Access Area
-        let mut quick_access = crate::ui::toolbar_runtime::ToolbarConfig {
+        let quick_access = crate::ui::toolbar_runtime::ToolbarConfig {
             id: "quick_access".to_string(),
             name: "Quick Access Area".to_string(),
             predefined: true,
@@ -75,7 +75,7 @@ impl RubricApp {
         self.toolbar_manager.toolbars.push(quick_access);
 
         // Properties Toolbar
-        let mut properties = crate::ui::toolbar_runtime::ToolbarConfig {
+        let properties = crate::ui::toolbar_runtime::ToolbarConfig {
             id: "properties".to_string(),
             name: "Properties Toolbar".to_string(),
             predefined: true,
@@ -88,7 +88,7 @@ impl RubricApp {
 
         // Custom toolbars
         for (id, custom) in &toolbar_layout.custom_toolbars {
-            let mut tb = crate::ui::toolbar_runtime::ToolbarConfig {
+            let tb = crate::ui::toolbar_runtime::ToolbarConfig {
                 id: id.clone(),
                 name: custom.name.clone(),
                 predefined: false,

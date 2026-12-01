@@ -6,9 +6,6 @@
 use crate::data::profile_store::build_profile_from_state;
 use eframe::egui;
 
-/// Key for auto-save preference in settings.
-const AUTO_SAVE_KEY: &str = "auto_save_profile";
-
 /// Get the auto-save preference from settings.
 pub fn preference(settings: &crate::domain::project::Settings) -> Option<bool> {
     settings.auto_save_profile

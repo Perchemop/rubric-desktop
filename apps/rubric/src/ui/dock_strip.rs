@@ -1,7 +1,6 @@
 //! Dock strips (left/right/bottom) with tab bars, split dividers, recursive splits.
 
 use crate::domain::panel::{DockedPanel, SplitTree};
-use crate::domain::workspace::PanelId;
 use crate::domain::workspace::Region;
 use crate::ui::panel_manager::PanelManager;
 use egui::{Color32, Sense, Ui, Vec2};
@@ -144,13 +143,13 @@ fn render_split_tree(
             }
         }
         SplitTree::Split {
-            orientation,
+            orientation: _,
             ratio,
             children,
         } => {
             if is_vertical {
                 ui.vertical(|ui| {
-                    let left_ratio = ratio.clamp(0.05, 0.95);
+                    let _left_ratio = ratio.clamp(0.05, 0.95);
 
                     // Render first child
                     render_split_tree(ui, manager, &children[0], true, depth + 1);

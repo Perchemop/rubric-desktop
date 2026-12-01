@@ -3009,7 +3009,7 @@ impl RubricApp {
             scale: self
                 .active_doc()
                 .and_then(|doc| doc.pages.first().map(|p| p.scale)),
-            grid: self.ui.grid.clone(),
+            grid: self.ui.grid,
             rulers_visible: self.ui.grid.snap, // Using snap as proxy for rulers
         }
     }
