@@ -218,71 +218,67 @@ impl ToolbarManager {
 
     /// Convert current toolbar state to a ToolbarProfileConfig for profile persistence.
     pub fn to_profile_config(&self) -> crate::domain::toolbar::ToolbarProfileConfig {
+        let domain_toolbar = |tb: &ToolbarConfig| crate::domain::toolbar::ToolbarConfig {
+            id: tb.id.clone(),
+            name: tb.name.clone(),
+            predefined: tb.predefined,
+            visible: tb.visible,
+            items: tb
+                .items
+                .iter()
+                .map(|i| match i {
+                    ToolbarItem::Tool(id) => crate::domain::toolbar::ToolbarItem::tool(id.clone()),
+                    ToolbarItem::Divider => {
+                        crate::domain::toolbar::ToolbarItem::Divider
+                    }
+                    ToolbarItem::Spacer => crate::domain::toolbar::ToolbarItem::Spacer,
+                })
+                .collect(),
+            lock_state: tb.locked_override,
+        };
+
         let main_toolbar = self
             .toolbars
             .iter()
             .find(|t| t.id == "main")
-            .cloned()
-            .unwrap_or_else(|| ToolbarConfig {
-                id: "main".to_string(),
-                name: "Main Toolbar".to_string(),
-                predefined: true,
-                dock: ToolbarDock::Top,
-                visible: true,
-                items: Vec::new(),
-                locked_override: None,
-            });
+            .map(|tb| domain_toolbar(tb))
+            .unwrap_or_else(|| crate::domain::toolbar::ToolbarConfig::main());
 
-        let quick_access = self
+        let quick_access_items: Vec<crate::domain::toolbar::CommandId> = self
             .toolbars
             .iter()
             .find(|t| t.id == "quick_access")
-            .cloned()
-            .unwrap_or_else(|| ToolbarConfig {
-                id: "quick_access".to_string(),
-                name: "Quick Access Area".to_string(),
-                predefined: true,
-                dock: ToolbarDock::Top,
-                visible: true,
-                items: Vec::new(),
-                locked_override: None,
-            });
+            .map(|tb| {
+                tb.items
+                    .iter()
+                    .filter_map(|i| match i {
+                        ToolbarItem::Tool(id) => Some(crate::domain::toolbar::CommandId::new(id.clone())),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
 
-        let properties = self
+        let quick_access = crate::domain::toolbar::QuickAccessConfig::new(quick_access_items);
+
+        let properties_toolbar = self
             .toolbars
             .iter()
             .find(|t| t.id == "properties")
-            .cloned()
-            .unwrap_or_else(|| ToolbarConfig {
-                id: "properties".to_string(),
-                name: "Properties Toolbar".to_string(),
-                predefined: true,
-                dock: ToolbarDock::Top,
-                visible: true,
-                items: Vec::new(),
-                locked_override: None,
-            });
+            .map(|tb| domain_toolbar(tb))
+            .unwrap_or_else(|| crate::domain::toolbar::ToolbarConfig::properties());
 
-        let mut custom_toolbars = Vec::new();
-        for tb in &self.toolbars {
-            if !tb.predefined {
-                custom_toolbars.push(tb.clone());
-            }
-        }
+        let custom_toolbars: Vec<crate::domain::toolbar::ToolbarConfig> = self
+            .toolbars
+            .iter()
+            .filter(|tb| !tb.predefined)
+            .map(domain_toolbar)
+            .collect();
 
         crate::domain::toolbar::ToolbarProfileConfig {
             main_toolbar,
-            quick_access: crate::domain::toolbar::QuickAccessConfig::new(
-                quick_access
-                    .items
-                    .iter()
-                    .filter_map(|i| match i {
-                        ToolbarItem::Tool(id) => Some((*id).clone()),
-                        _ => None,
-                    })
-                    .collect(),
-            ),
-            properties_toolbar: properties,
+            quick_access,
+            properties_toolbar,
             custom_toolbars,
             lock_state: self.lock.clone(),
         }
