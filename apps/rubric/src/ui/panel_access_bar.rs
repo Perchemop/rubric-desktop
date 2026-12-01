@@ -1,10 +1,37 @@
-//! Panel Access Bar — left-edge vertical icon strip with auto-hide.
+//! Panel Access Bar (F-607-T4) — left-edge vertical strip with auto-hide.
+//!
+//! The bar lists the app's panel groups as entries; clicking toggles the
+//! panel, dragging starts a dock drag that the Split Wheel overlay
+//! (`split_wheel.rs`) turns into a drop. Auto-hide collapses the bar to its
+//! narrow form and expands it after a hover dwell.
 
-use crate::domain::workspace::PanelId;
-use crate::ui::panel_manager::PanelManager;
-use egui::Ui;
+use egui::{Sense, Ui};
 use std::time::{Duration, Instant};
 
+/// One entry rendered in the access bar.
+#[derive(Debug, Clone)]
+pub struct AccessBarEntry {
+    /// Display name (expanded state).
+    pub label: String,
+    /// Compact form (collapsed state).
+    pub short: String,
+    /// Whether the panel is currently visible.
+    pub visible: bool,
+    /// Keyboard shortcut hint, e.g. "Ctrl+1".
+    pub hint: String,
+}
+
+/// What the user did with the bar this frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AccessBarAction {
+    None,
+    /// Entry `i` was clicked — toggle its panel.
+    Toggled(usize),
+    /// Entry `i` drag started — begin a dock drag for its panel.
+    DragStarted(usize),
+}
+
+/// Auto-hide state and animation timing for the access bar.
 pub struct PanelAccessBar {
     pub auto_hide: bool,
     pub expanded: bool,
@@ -20,7 +47,7 @@ impl Default for PanelAccessBar {
             auto_hide: false,
             expanded: true,
             collapsed_width: 32.0,
-            expanded_width: 48.0,
+            expanded_width: 124.0,
             anim_duration: Duration::from_millis(150),
             hover_since: None,
         }
@@ -28,6 +55,7 @@ impl Default for PanelAccessBar {
 }
 
 impl PanelAccessBar {
+    /// Width the bar wants this frame (drives the `Panel::left` reservation).
     pub fn width(&self) -> f32 {
         if self.auto_hide && !self.expanded {
             self.collapsed_width
@@ -36,22 +64,17 @@ impl PanelAccessBar {
         }
     }
 
-    /// Render the access bar. `panels` is the list of dockable panels.
-    pub fn show(&mut self, ui: &mut Ui, manager: &mut PanelManager, panels: &[PanelId]) {
-        // Right-click toggles auto-hide.
-        let resp = ui.interact(
-            ui.available_rect_before_wrap(),
-            ui.scope_id().with("access_bar"),
-            egui::Sense::click(),
-        );
-        if resp.secondary_clicked() {
-            self.auto_hide = !self.auto_hide;
-            manager.access_bar_auto_hide = self.auto_hide;
-        }
+    /// Render the bar. Returns what the user did; the caller applies it to the
+    /// real panels (the bar itself holds no app state).
+    pub fn show(&mut self, ui: &mut Ui, entries: &[AccessBarEntry]) -> AccessBarAction {
+        let mut action = AccessBarAction::None;
 
-        // Hover expand for auto-hide.
+        // Hover dwell expands the bar while auto-hide is on; moving the
+        // pointer away collapses it again. The dwell is the 150 ms ease-out
+        // window from the spec (AC-15).
         if self.auto_hide {
-            if resp.hovered() {
+            let hovered = ui.ui_contains_pointer();
+            if hovered {
                 if self.hover_since.is_none() {
                     self.hover_since = Some(Instant::now());
                 }
@@ -65,24 +88,46 @@ impl PanelAccessBar {
                 self.expanded = false;
             }
         } else {
+            self.hover_since = None;
             self.expanded = true;
         }
-        manager.access_bar_expanded = self.expanded;
 
         ui.vertical(|ui| {
-            for p in panels {
-                let visible = manager.is_visible(p.clone());
+            for (i, entry) in entries.iter().enumerate() {
                 let label = if self.expanded {
-                    p.to_string()
+                    entry.label.clone()
                 } else {
-                    p.to_string().chars().next().unwrap_or('?').to_string()
+                    entry.short.clone()
                 };
-                let btn = ui.selectable_label(visible, label);
+                let btn = ui.add_sized(
+                    [ui.available_width(), 26.0],
+                    egui::Button::selectable(entry.visible, label),
+                );
                 if btn.clicked() {
-                    manager.toggle_panel(p.clone());
+                    action = AccessBarAction::Toggled(i);
                 }
-                btn.on_hover_text(format!("{} (toggle)", p));
+                if btn.drag_started() {
+                    action = AccessBarAction::DragStarted(i);
+                }
+                if self.expanded {
+                    btn.on_hover_text(format!("{} ({})", entry.label, entry.hint));
+                } else {
+                    btn.on_hover_text(format!(
+                        "{} — {} ({})",
+                        entry.label, entry.hint, "click to toggle, drag to dock"
+                    ));
+                }
             }
         });
+
+        // Right-click anywhere on the bar toggles auto-hide (AC-16).
+        if ui
+            .interact(ui.min_rect(), ui.id().with("access_bar_bg"), Sense::click())
+            .secondary_clicked()
+        {
+            self.auto_hide = !self.auto_hide;
+        }
+
+        action
     }
 }

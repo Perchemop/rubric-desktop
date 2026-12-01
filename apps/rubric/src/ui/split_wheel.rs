@@ -1,8 +1,8 @@
 //! Split Wheel overlay — 4-zone drop indicator shown when dragging a panel
 //! over an existing docked panel.
 
-use crate::ui::panel_manager::{PanelManager, SplitZone};
-use egui::{Context, Pos2, Rect, Ui, Vec2};
+use crate::ui::panel_manager::SplitZone;
+use egui::{FontId, Pos2, Rect, Ui, Vec2};
 use std::time::{Duration, Instant};
 
 /// Animated 4-zone split wheel overlay.
@@ -55,7 +55,6 @@ impl SplitWheelOverlay {
         if !self.visible {
             return None;
         }
-        let half = self.size * 0.5;
         let rect = Rect::from_center_size(self.center, Vec2::splat(self.size));
         if !rect.contains(pos) {
             return None;
@@ -69,48 +68,65 @@ impl SplitWheelOverlay {
             } else {
                 SplitZone::Right
             }
+        } else if dy < 0.0 {
+            SplitZone::Top
         } else {
-            if dy < 0.0 {
-                SplitZone::Top
-            } else {
-                SplitZone::Bottom
-            }
+            SplitZone::Bottom
         };
-        let _ = half;
         Some(zone)
     }
 
-    pub fn render(&self, ctx: &Context, manager: &mut PanelManager) {
+    /// Paint the wheel into the root `Ui`. `active` is the zone currently
+    /// under the pointer (highlighted); the whole wheel fades in over
+    /// `duration` (100 ms, AC-05).
+    pub fn render_in_ui(&self, ui: &mut Ui, active: Option<SplitZone>) {
         if !self.visible {
             return;
-        }
-        // Escape cancels.
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            manager.cancel_drag();
-            // cannot mutate self here easily; caller handles hide
         }
         let alpha = self.alpha();
-        let _ = (ctx, manager, alpha);
-    }
-
-    pub fn render_in_ui(&self, ui: &mut Ui) {
-        if !self.visible {
+        if alpha <= 0.0 {
             return;
         }
+        let fade = |c: egui::Color32| -> egui::Color32 {
+            egui::Color32::from_rgba_unmultiplied(
+                c.r(),
+                c.g(),
+                c.b(),
+                (c.a() as f32 * alpha).round() as u8,
+            )
+        };
+        let accent = egui::Color32::from_rgb(80, 140, 220);
+        let ink = egui::Color32::WHITE;
+        let hot = egui::Color32::from_rgb(255, 200, 90);
+
         let rect = Rect::from_center_size(self.center, Vec2::splat(self.size));
-        ui.painter().rect_stroke(
-            rect,
-            4.0,
-            (1.0, egui::Color32::from_rgb(80, 140, 220)),
-            egui::StrokeKind::Inside,
-        );
-        // zone labels
-        ui.painter().text(
-            rect.left_center(),
-            egui::Align2::LEFT_CENTER,
-            "◀",
-            egui::FontId::default(),
-            egui::Color32::WHITE,
-        );
+        ui.painter()
+            .circle_filled(self.center, self.size * 0.62, fade(accent.gamma_multiply(0.25)));
+        ui.painter().rect_stroke(rect, 6.0, (1.5, fade(accent)), egui::StrokeKind::Inside);
+
+        // One arrow per zone; the active zone draws hotter and larger so the
+        // drop target is unmistakable (AC-04 zone highlight).
+        let arrows: [(SplitZone, Pos2, egui::Align2, f32); 4] = [
+            (SplitZone::Left, rect.left_center(), egui::Align2::RIGHT_CENTER, 14.0),
+            (SplitZone::Right, rect.right_center(), egui::Align2::LEFT_CENTER, 14.0),
+            (SplitZone::Top, rect.top_center(), egui::Align2::CENTER_BOTTOM, 14.0),
+            (SplitZone::Bottom, rect.bottom_center(), egui::Align2::CENTER_TOP, 14.0),
+        ];
+        for (zone, pos, anchor, size) in arrows {
+            let is_active = active == Some(zone);
+            let glyph = match zone {
+                SplitZone::Left => "\u{25c0}",
+                SplitZone::Right => "\u{25b6}",
+                SplitZone::Top => "\u{25b2}",
+                SplitZone::Bottom => "\u{25bc}",
+            };
+            ui.painter().text(
+                pos,
+                anchor,
+                glyph,
+                FontId::proportional(if is_active { size * 1.3 } else { size }),
+                fade(if is_active { hot } else { ink }),
+            );
+        }
     }
 }
