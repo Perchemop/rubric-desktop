@@ -158,10 +158,18 @@ fn render_split_tree(
                         // TODO: Update ratio based on drag
                     }
                     if divider_response.hovered() {
-                        ui.painter().rect_filled(divider_rect, 0.0, ui.style().visuals.widgets.hovered.bg_fill);
-                    } else {
-                        ui.painter().rect_filled(divider_rect, 0.0, ui.style().visuals.widgets.inactive.bg_fill);
-                    }
+                        ui.painter().rect_filled(
+                        divider_rect,
+                        0.0,
+                        ui.style().visuals.widgets.hovered.bg_fill,
+                    );
+                } else {
+                    ui.painter().rect_filled(
+                        divider_rect,
+                        0.0,
+                        ui.style().visuals.widgets.inactive.bg_fill,
+                    );
+                }
 
                     // Render second child
                     render_split_tree(ui, manager, &children[1], true, depth + 1);
@@ -187,10 +195,18 @@ fn render_split_tree(
                         // TODO: Update ratio based on drag
                     }
                     if divider_response.hovered() {
-                        ui.painter().rect_filled(divider_rect, 0.0, ui.style().visuals.widgets.hovered.bg_fill);
-                    } else {
-                        ui.painter().rect_filled(divider_rect, 0.0, ui.style().visuals.widgets.inactive.bg_fill);
-                    }
+                        ui.painter().rect_filled(
+                        divider_rect,
+                        0.0,
+                        ui.style().visuals.widgets.hovered.bg_fill,
+                    );
+                } else {
+                    ui.painter().rect_filled(
+                        divider_rect,
+                        0.0,
+                        ui.style().visuals.widgets.inactive.bg_fill,
+                    );
+                }
 
                     // Render second child
                     render_split_tree(ui, manager, &children[1], false, depth + 1);
@@ -208,7 +224,7 @@ pub fn split_divider(ui: &mut Ui, vertical: bool, ratio: &mut f32) {
             Vec2::new(6.0, ui.available_height())
         } else {
             Vec2::new(ui.available_width(), 6.0)
-    },
+        },
         Sense::drag(),
     );
     if response.dragged() {
