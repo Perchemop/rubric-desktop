@@ -1,5 +1,34 @@
 # PROGRESS.md
 
+## 2026-12-01 — F-606 persistence wiring fixed (PR #276)
+
+**Status**: merged to main as commit cbbe6df (merge of PR #276). CI run
+46611649555-adjacent green run recorded: all required checks SUCCESS
+(check, snapshot, snapshot-ubuntu-lavapipe, a11y suite, security scans,
+SBOM, cargo-deny, packaging-plan, pr-author-is-dev).
+
+Work completed in this slice:
+
+1. **Auto-save on close (F-606 §6.9)**: `auto_save_profile::draw` borrow
+   fix (egui Window owns `&mut open`; Escape handled by the window
+   itself, not the closure). Close handler now serialises the real state
+   (panel layout, toolbar config, theme, measurement defaults, canvas
+   settings) into the active profile when the preference is `Some(true)`.
+2. **Settings persistence**: `Settings.auto_save_profile: Option<bool>`
+   and `Settings.show_auto_save_prompt: bool` added with serde defaults.
+3. **ProfileStore resilience**: `new()` no longer panics when the
+   profiles directory cannot be created (restricted environments);
+   app falls back to a temp-directory store via `ProfileStore::with_dir`.
+4. **Type unification**: `toolbar_runtime::ToolbarLockState` duplicate
+   removed — the manager now holds the domain type; `to_profile_config`
+   converts runtime toolbars to `domain::toolbar` types correctly.
+5. **Panel focus state**: `PanelManager.focused_panel` added (keyboard
+   shortcuts groundwork).
+6. **profile_migration**: duplicate `migrate_v1_to_v2` removed; single
+   registry entry v1→v2 (adds is_predefined/toolbar_layout/theme_override).
+7. **dock_strip**: duplicate functions removed (file was truncated with
+   two copies), split_divider restored, unused imports pruned.
+
 ## 2026-11-29 — v0.6.0 release-artefact integrity audit (three packaging defects fixed)
 
 **Status**: the v0.6.0 GitHub Release is published and verified, but the audit of
