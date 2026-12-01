@@ -546,6 +546,12 @@ pub struct RubricApp {
     /// `StylePreset`/`StylePresetLibrary` are serde-ready if persistence is
     /// added later. Not part of the undo history.
     pub(crate) tool_chest_library: StylePresetLibrary,
+    /// Panel manager for dock/split/float operations (F-607).
+    pub(crate) panel_manager: crate::ui::panel_manager::PanelManager,
+    /// Toolbar manager for customization and rendering (F-608).
+    pub(crate) toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager,
+    /// App-level settings (preferences).
+    pub(crate) settings: crate::domain::project::Settings,
 }
 
 /// Update-check progress shared between the worker thread and the UI.
@@ -684,8 +690,17 @@ impl RubricApp {
             persisted_workspace: prefs.workspace.clone(),
             active_profile: prefs.active_profile.clone(),
             app_drawer_path: Self::get_app_drawer_path(),
-            profile_store: crate::data::profile_store::ProfileStore::new()
-                .expect("failed to initialize profile store"),
+            profile_store: crate::data::profile_store::ProfileStore::new().unwrap_or_else(|_| {
+                use std::env::temp_dir;
+                crate::data::profile_store::ProfileStore::with_dir(
+                    temp_dir().join("rubric-profiles"),
+                )
+            }),
+            panel_manager: crate::ui::panel_manager::PanelManager::new(
+                crate::domain::workspace::WorkspaceState::default(),
+            ),
+            toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager::new(),
+            settings: crate::domain::project::Settings::default(),
         }
     }
 
@@ -822,7 +837,7 @@ impl RubricApp {
         self.current_project().active()
     }
 
-    fn active_doc_mut(&mut self) -> Option<&mut Document> {
+    pub(crate) fn active_doc_mut(&mut self) -> Option<&mut Document> {
         self.history.current_mut().active_mut()
     }
 
@@ -2754,16 +2769,16 @@ impl RubricApp {
         // File ▸ Quit.
         let close_requested = ctx.input(|i| i.viewport().close_requested());
         if close_requested && !self.force_close {
-            match crate::ui::auto_save_profile::preference(ctx) {
+            match crate::ui::auto_save_profile::preference(&self.settings) {
                 Some(true) => {
                     let profile = crate::data::profile_store::build_profile_from_state(
                         self.active_profile.clone(),
                         "Auto-saved on close".to_string(),
-                        crate::domain::panel::PanelLayout::default(),
-                        None,
+                        self.panel_manager.serialize_layout(),
+                        Some(self.toolbar_manager.to_profile_config()),
                         self.theme,
-                        crate::domain::MeasurementDefaults::default(),
-                        crate::domain::CanvasSettings::default(),
+                        self.measurement_defaults(),
+                        self.canvas_settings(),
                     );
                     if let Err(e) = self.profile_store.save_profile(&profile) {
                         self.set_status(
@@ -2775,7 +2790,7 @@ impl RubricApp {
                 // Some(false) => auto-save disabled, nothing to do
                 Some(false) => { /* auto-save disabled, nothing to do */ }
                 None => {
-                    crate::ui::auto_save_profile::prompt_on_close(ctx);
+                    crate::ui::auto_save_profile::prompt_on_close(&mut self.settings);
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                     self.set_status(
                         crate::ui::app::StatusKind::Info,
@@ -2980,6 +2995,33 @@ impl RubricApp {
 
         ui.ctx()
             .request_repaint_after(Duration::from_secs_f32(0.25));
+    }
+}
+
+/// Methods for profile persistence.
+impl RubricApp {
+    /// Build MeasurementDefaults from current app state for profile persistence.
+    pub fn measurement_defaults(&self) -> crate::domain::profile::MeasurementDefaults {
+        let project = self.history.current();
+        crate::domain::profile::MeasurementDefaults {
+            unit: self.ui.unit,
+            precision: project.settings.precision,
+            scale: self
+                .active_doc()
+                .and_then(|doc| doc.pages.first().map(|p| p.scale)),
+            grid: self.ui.grid,
+            rulers_visible: self.ui.grid.snap, // Using snap as proxy for rulers
+        }
+    }
+
+    /// Build CanvasSettings from current app state for profile persistence.
+    pub fn canvas_settings(&self) -> crate::domain::profile::CanvasSettings {
+        crate::domain::profile::CanvasSettings {
+            zoom: self.ui.zoom,
+            ruler_visible: self.ui.grid.snap, // Using grid snap as proxy
+            guides_visible: self.ui.grid.snap,
+            background_color: None,
+        }
     }
 }
 

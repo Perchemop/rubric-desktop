@@ -31,6 +31,8 @@ pub struct PanelManager {
     pub access_bar_auto_hide: bool,
     /// Access bar expanded (hover) state.
     pub access_bar_expanded: bool,
+    /// Currently focused panel (for keyboard shortcuts).
+    pub focused_panel: Option<PanelId>,
 }
 
 impl Default for PanelManager {
@@ -43,6 +45,7 @@ impl Default for PanelManager {
             active_zone: None,
             access_bar_auto_hide: false,
             access_bar_expanded: true,
+            focused_panel: None,
         }
     }
 }

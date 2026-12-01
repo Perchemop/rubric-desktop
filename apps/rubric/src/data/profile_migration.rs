@@ -16,10 +16,7 @@ pub type MigrationFn = fn(Value) -> Result<Value, DataError>;
 
 /// Migration registry: maps (from_version, to_version) to migration function.
 /// We store migrations as adjacent version pairs and chain them as needed.
-static MIGRATIONS: &[(u32, MigrationFn)] = &[
-    // v1 -> v2: Add new fields with defaults
-    // This is a placeholder - add actual migrations here as the schema evolves
-];
+static MIGRATIONS: &[(u32, MigrationFn)] = &[(1, migrate_v1_to_v2)];
 
 /// Get the migration function from `from_version` to `from_version + 1`.
 pub fn get_migration(from_version: u32) -> Option<MigrationFn> {
@@ -94,12 +91,20 @@ pub fn migrate_profile(value: Value) -> Result<Value, DataError> {
 }
 
 /// Default v1 -> v2 migration: adds `is_predefined` field.
-#[allow(dead_code)]
 fn migrate_v1_to_v2(mut value: Value) -> Result<Value, DataError> {
     if let Value::Object(ref mut obj) = value {
         // Add missing fields with defaults
         if !obj.contains_key("is_predefined") {
             obj.insert("is_predefined".to_string(), Value::Bool(false));
+        }
+        if !obj.contains_key("toolbar_layout") {
+            obj.insert(
+                "toolbar_layout".to_string(),
+                Value::Object(Default::default()),
+            );
+        }
+        if !obj.contains_key("theme_override") {
+            obj.insert("theme_override".to_string(), Value::Null);
         }
     }
     Ok(value)

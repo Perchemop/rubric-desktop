@@ -317,7 +317,7 @@ pub fn show(
     state: &mut ToolbarCustomizeDialogState,
     commands: &[CommandEntry],
     toolbars: &mut Vec<crate::ui::toolbar_runtime::ToolbarConfig>,
-    lock: &mut crate::ui::toolbar_runtime::ToolbarLockState,
+    lock: &mut crate::domain::toolbar::ToolbarLockState,
 ) -> bool {
     if !state.open {
         return false;

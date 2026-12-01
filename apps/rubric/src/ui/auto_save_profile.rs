@@ -1,52 +1,34 @@
 //! Auto-save on close logic (spec F-606, section 6.9).
 //!
-//! Setting: `auto_save_profile: Option<bool>` (None = unprompted). First close
-//! prompts with Yes / No / Don't Ask Again. Preference persisted in AppSettings.
+//! Setting: `auto_save_profile: Option<bool>` (None = unprompted, Some(true) = yes, Some(false) = no).
+//! First close prompts with Yes / No / Don't Ask Again. Preference persisted in AppSettings.
 
 use crate::data::profile_store::build_profile_from_state;
-use crate::domain::panel::PanelLayout;
-use crate::domain::profile::MeasurementDefaults;
-use crate::domain::CanvasSettings;
 use eframe::egui;
 
-#[allow(deprecated)]
-pub fn preference(ctx: &egui::Context) -> Option<bool> {
-    match ctx.data(|d| {
-        d.get_temp::<i32>(egui::Id::new("auto_save_pref"))
-            .unwrap_or(0)
-    }) {
-        1 => Some(true),
-        2 => Some(false),
-        _ => None,
-    }
+/// Get the auto-save preference from settings.
+pub fn preference(settings: &crate::domain::project::Settings) -> Option<bool> {
+    settings.auto_save_profile
 }
 
-#[allow(deprecated)]
-pub fn set_preference(ctx: &egui::Context, value: Option<bool>) {
-    let v = match value {
-        Some(true) => 1,
-        Some(false) => 2,
-        None => 0,
-    };
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("auto_save_pref"), v));
+/// Set the auto-save preference in settings.
+pub fn set_preference(settings: &mut crate::domain::project::Settings, value: Option<bool>) {
+    settings.auto_save_profile = value;
 }
 
-#[allow(deprecated)]
-pub fn prompt_on_close(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("auto_save_prompt"), true));
+/// Trigger the auto-save prompt on next close.
+pub fn prompt_on_close(settings: &mut crate::domain::project::Settings) {
+    settings.show_auto_save_prompt = true;
 }
 
-#[allow(deprecated)]
+/// Draw the auto-save prompt dialog.
 pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
-    let mut open = ctx
-        .data(|d| d.get_temp::<bool>(egui::Id::new("auto_save_prompt")))
-        .unwrap_or(false);
-    if !open {
+    if !app.settings.show_auto_save_prompt {
         return;
     }
 
-    let mut close = false;
-    let mut choice: Option<Option<bool>> = None; // Some(Some(true))=yes, Some(Some(false))=no, Some(None)=don't ask? handled below
+    let mut open = true;
+    let mut choice: Option<Option<bool>> = None;
 
     egui::Window::new("Update active profile?")
         .open(&mut open)
@@ -64,24 +46,23 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
                     choice = Some(None);
                 }
             });
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                close = true;
-            }
         });
+    if !open {
+        app.settings.show_auto_save_prompt = false;
+    }
 
     if let Some(c) = choice {
         match c {
             Some(true) => {
-                set_preference(ctx, Some(true));
                 // Auto-save enabled: serialize current UI state to active profile
                 let profile = build_profile_from_state(
                     app.active_profile.clone(),
                     "Auto-saved on close".to_string(),
-                    PanelLayout::default(), // Panel layout (not yet integrated)
-                    None,                   // Toolbar profile config (not yet integrated)
+                    app.panel_manager.serialize_layout(),
+                    Some(app.toolbar_manager.to_profile_config()),
                     app.theme,
-                    MeasurementDefaults::default(),
-                    CanvasSettings::default(),
+                    app.measurement_defaults(),
+                    app.canvas_settings(),
                 );
                 if let Err(e) = app.profile_store.save_profile(&profile) {
                     app.set_status(
@@ -89,19 +70,16 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
                         format!("Auto-save failed: {}", e),
                     );
                 }
+                set_preference(&mut app.settings, Some(true));
             }
             Some(false) => {
-                set_preference(ctx, Some(false));
+                set_preference(&mut app.settings, Some(false));
             }
             None => {
                 // "Don't Ask Again" => remember preference disabled.
-                set_preference(ctx, Some(false));
+                set_preference(&mut app.settings, Some(false));
             }
         }
-        close = true;
-    }
-
-    if close || !open {
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("auto_save_prompt"), false));
+        app.settings.show_auto_save_prompt = false;
     }
 }

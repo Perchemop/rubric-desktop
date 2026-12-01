@@ -74,6 +74,13 @@ pub struct Settings {
     /// without this field default to disabled.
     #[serde(default)]
     pub bates: BatesConfig,
+    /// Auto-save active profile on close: None = unprompted (prompt on first close),
+    /// Some(true) = auto-save, Some(false) = don't auto-save (and don't prompt).
+    #[serde(default)]
+    pub auto_save_profile: Option<bool>,
+    /// Whether to show the auto-save prompt on next close (reset after prompt).
+    #[serde(default)]
+    pub show_auto_save_prompt: bool,
 }
 
 /// Maximum number of entries retained in [`RecentList`].
@@ -148,6 +155,8 @@ impl Default for Settings {
             show_measurements: true,
             precision: default_precision(),
             bates: BatesConfig::default(),
+            auto_save_profile: None,
+            show_auto_save_prompt: false,
         }
     }
 }
