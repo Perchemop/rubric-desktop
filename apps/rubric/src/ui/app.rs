@@ -3007,7 +3007,9 @@ impl RubricApp {
         crate::domain::profile::MeasurementDefaults {
             unit: self.ui.unit,
             precision: project.settings.precision,
-            scale: self.active_doc().and_then(|doc| doc.pages.first().map(|p| p.scale)),
+            scale: self
+                .active_doc()
+                .and_then(|doc| doc.pages.first().map(|p| p.scale)),
             grid: self.ui.grid.clone(),
             rulers_visible: self.ui.grid.snap, // Using snap as proxy for rulers
         }
