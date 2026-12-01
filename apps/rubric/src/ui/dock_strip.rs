@@ -94,8 +94,16 @@ fn render_docked_panel(
     if let Some(panel_id) = active_panel {
         if manager.workspace.open.contains(panel_id) {
             ui.group(|ui| {
-                ui.set_min_width(if is_vertical { MIN_PANEL_WIDTH } else { ui.available_width() });
-                ui.set_min_height(if is_vertical { MIN_PANEL_HEIGHT } else { ui.available_height() });
+                ui.set_min_width(if is_vertical {
+                    MIN_PANEL_WIDTH
+                } else {
+                    ui.available_width()
+                });
+                ui.set_min_height(if is_vertical {
+                    MIN_PANEL_HEIGHT
+                } else {
+                    ui.available_height()
+                });
                 ui.label(panel_id.to_string());
                 // Actual panel content rendering would go here
             });
