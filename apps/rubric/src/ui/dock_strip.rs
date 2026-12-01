@@ -147,7 +147,7 @@ fn render_split_tree(
                     render_split_tree(ui, manager, &children[0], true, depth + 1);
 
                     // Draw divider
-                    let divider_rect = ui.allocate_space(egui::Vec2::new(ui.available_width(), 4.0));
+                    let (_divider_id, divider_rect) = ui.allocate_space(egui::Vec2::new(ui.available_width(), 4.0));
                     let divider_response = ui.interact(
                         divider_rect,
                         ui.auto_id_with("split_divider"),
@@ -176,7 +176,7 @@ fn render_split_tree(
                     });
 
                     // Draw divider
-                    let divider_rect = ui.allocate_space(egui::Vec2::new(4.0, ui.available_height()));
+                    let (_divider_id, divider_rect) = ui.allocate_space(egui::Vec2::new(4.0, ui.available_height()));
                     let divider_response = ui.interact(
                         divider_rect,
                         ui.auto_id_with("split_divider"),
