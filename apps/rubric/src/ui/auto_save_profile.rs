@@ -33,7 +33,6 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
     let mut open = true;
     let mut choice: Option<Option<bool>> = None;
 
-
     egui::Window::new("Update active profile?")
         .open(&mut open)
         .resizable(false)
@@ -51,11 +50,9 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
                 }
             });
         });
-
     if !open {
         app.settings.show_auto_save_prompt = false;
     }
-
 
 
     if let Some(c) = choice {
