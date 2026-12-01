@@ -7,7 +7,8 @@ impl RubricApp {
     /// Apply a complete profile to the application state.
     pub fn apply_profile(&mut self, ctx: &egui::Context, profile: &Profile) -> anyhow::Result<()> {
         // Apply panel layout
-        self.panel_manager.apply_layout(profile.panel_layout.clone());
+        self.panel_manager
+            .apply_layout(profile.panel_layout.clone());
 
         // Apply toolbar layout
         self.apply_toolbar_layout(&profile.toolbar_layout);
@@ -42,7 +43,7 @@ impl RubricApp {
     fn apply_toolbar_layout(&mut self, toolbar_layout: &crate::domain::profile::ToolbarLayout) {
         // Apply toolbar visibility and tool order
         self.toolbar_manager.toolbars.clear();
-        
+
         // Main toolbar
         if toolbar_layout.visible {
             let mut main_toolbar = crate::ui::toolbar_runtime::ToolbarConfig {
@@ -51,7 +52,9 @@ impl RubricApp {
                 predefined: true,
                 dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
                 visible: true,
-                items: toolbar_layout.tool_order.iter()
+                items: toolbar_layout
+                    .tool_order
+                    .iter()
                     .map(|id| crate::ui::toolbar_runtime::ToolbarItem::Tool(id.clone()))
                     .collect(),
                 locked_override: None,
