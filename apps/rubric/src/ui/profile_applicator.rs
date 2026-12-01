@@ -52,7 +52,7 @@ impl RubricApp {
                 dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
                 visible: true,
                 items: toolbar_layout.tool_order.iter()
-                    .map(|id| crate::ui::toolbar_runtime::ToolbarItem::Tool(crate::domain::toolbar::CommandId::new(id.clone())))
+                    .map(|id| crate::ui::toolbar_runtime::ToolbarItem::Tool(id.clone()))
                     .collect(),
                 locked_override: None,
             };
