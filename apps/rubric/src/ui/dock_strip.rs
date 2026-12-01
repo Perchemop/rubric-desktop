@@ -4,7 +4,7 @@ use crate::domain::panel::{DockedPanel, SplitTree};
 use crate::domain::workspace::PanelId;
 use crate::domain::workspace::Region;
 use crate::ui::panel_manager::PanelManager;
-use egui::{Ui, Vec2, Sense, Color32};
+use egui::{Color32, Sense, Ui, Vec2};
 
 /// Minimum panel sizes (NFR-08).
 pub const MIN_PANEL_WIDTH: f32 = 200.0;

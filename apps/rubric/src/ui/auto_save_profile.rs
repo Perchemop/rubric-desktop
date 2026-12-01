@@ -89,6 +89,4 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
         }
         app.settings.show_auto_save_prompt = false;
     }
-
-
 }
