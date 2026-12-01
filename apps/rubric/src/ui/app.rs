@@ -691,7 +691,12 @@ impl RubricApp {
             active_profile: prefs.active_profile.clone(),
             app_drawer_path: Self::get_app_drawer_path(),
             profile_store: crate::data::profile_store::ProfileStore::new()
-                .expect("failed to initialize profile store"),
+                .unwrap_or_else(|_| {
+                    use std::env::temp_dir;
+                    crate::data::profile_store::ProfileStore::with_dir(
+                        temp_dir().join("rubric-profiles"),
+                    )
+                }),
             panel_manager: crate::ui::panel_manager::PanelManager::new(
                 crate::domain::workspace::WorkspaceState::default()
             ),
