@@ -239,8 +239,8 @@ impl ToolbarManager {
             .toolbars
             .iter()
             .find(|t| t.id == "main")
-            .map(|tb| domain_toolbar(tb))
-            .unwrap_or_else(|| crate::domain::toolbar::ToolbarConfig::main());
+            .map(domain_toolbar)
+            .unwrap_or_else(crate::domain::toolbar::ToolbarConfig::main);
 
         let quick_access_items: Vec<crate::domain::toolbar::CommandId> = self
             .toolbars
@@ -265,8 +265,8 @@ impl ToolbarManager {
             .toolbars
             .iter()
             .find(|t| t.id == "properties")
-            .map(|tb| domain_toolbar(tb))
-            .unwrap_or_else(|| crate::domain::toolbar::ToolbarConfig::properties());
+            .map(domain_toolbar)
+            .unwrap_or_else(crate::domain::toolbar::ToolbarConfig::properties);
 
         let custom_toolbars: Vec<crate::domain::toolbar::ToolbarConfig> = self
             .toolbars
