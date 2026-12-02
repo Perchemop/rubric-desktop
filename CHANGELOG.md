@@ -6,6 +6,11 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ### Added
 
+- **Off-thread bug-report submit (UI audit P1-2 part 2)**: the Report a Bug
+  dialog's HTTP submit runs on a background thread. The Send button shows
+  "Sending…" (disabled) while in flight; success closes the dialog, failure
+  keeps it open with your notes intact. The app stays responsive during
+  submission; the token still lives only in memory.
 - **Off-thread export/print (UI audit P1-2 part 1)**: page-image export and
   print rasterization run on a dedicated background worker. File ▸ Export
   Page Image… and Print… (and Ctrl+P) return immediately with an
