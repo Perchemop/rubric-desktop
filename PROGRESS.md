@@ -1,3 +1,37 @@
+## P1-2 Part 1 — Export/Print Off-Thread Worker (CI green, PR #279 merged)
+
+UI/UX audit P1-2 ("move heavy work off the UI thread"): page-image export and
+print rasterization now run on a dedicated background worker — the UI thread
+only enqueues a snapshot request and drains outcomes each frame.
+
+### Shipped (PR #279, commit 2293f4c, CI run 46843660928 SUCCESS)
+- **Domain** (`domain/export_print.rs`): `ExportPrintJob` (job_id, page_index,
+  kind, output_path), `ExportPrintKind`, `ExportPrintOutcome`,
+  `ExportPrintSuccess`, `ExportPrintError` — pure, serde roundtrip tested.
+- **Worker** (`data/export_print_worker.rs`): `ExportPrintWorker` mirroring
+  `RenderWorker` (spawn/submit/try_drain, repaint wake). The request envelope
+  `ExportPrintRequest` carries a cloned project + UiState + DrawState
+  snapshot, so the worker never touches live UI state and stays long-lived
+  across project switches. `pub(crate)` types (envelope carries
+  `pub(crate)` UI types).
+- **Wiring** (`ui/app.rs`): `export_page_image(ctx, path)` and
+  `print_page(ctx)` enqueue snapshot requests and return immediately; the
+  drain in `run_logic` posts success/error toasts. Ctrl+P and the File menu
+  route through the worker. Status shows "Exporting page image…" /
+  "Sending print job…" while the job runs.
+- **Latent bug fixed** (`data/render.rs`): the export renderer never cleared
+  `full_output.textures_delta`, tripping epaint's debug drop-assert
+  ("Dropped TexturesDelta with 1 unapplied deltas") the first time the path
+  ran under a debug-build test. Cleared after texture collection.
+- **Headless test**: `export_request_writes_png_to_output_path` — real
+  end-to-end export (blank A4 page → PNG at the requested path, magic bytes
+  asserted).
+
+### Out of scope (next slices)
+- P1-2 Part 2: bug-report HTTP submit off the UI thread.
+
+---
+
 ## F-607/F-608 Wiring — Complete (CI green, PR #277 merged)
 
 All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customization) are now implemented, wired, CI-verified, and merged to `main` via PR #277 (commit 56cc495).

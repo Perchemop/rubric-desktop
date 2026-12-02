@@ -6,6 +6,12 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ### Added
 
+- **Off-thread export/print (UI audit P1-2 part 1)**: page-image export and
+  print rasterization run on a dedicated background worker. File ▸ Export
+  Page Image… and Print… (and Ctrl+P) return immediately with an
+  "Exporting…" / "Sending print job…" status; a toast reports the outcome
+  (written path or honest error) when the job completes. The app stays
+  responsive during rasterization.
 - **F-607 Panel Docking & Splitting**: Split Wheel overlay (4-zone animated dock target, 100ms fade, Escape cancel), Panel Access Bar (auto-hide 150ms dwell, click-to-toggle, drag-to-dock, right-click auto-hide toggle, keyboard navigation), unified panel toggle helpers shared by Ctrl+1..3 shortcuts and Access Bar, headless tests for Escape cancel and drop commit.
 - **F-608 Toolbar Customization**: 4-pane live-preview editor wired into app shell with profile integration.
 
