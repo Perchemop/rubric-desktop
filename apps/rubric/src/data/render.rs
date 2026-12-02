@@ -316,7 +316,7 @@ pub(crate) fn render_page_to_png_bytes(
     ui_state.pan = Vec2::ZERO;
     ui_state.page_origin = Pos2::ZERO;
     let mut draw_state = draw_state.clone();
-    let full_output = ctx.run_ui(raw_input, |ui| {
+    let mut full_output = ctx.run_ui(raw_input, |ui| {
         egui::CentralPanel::default().show(ui, |ui| {
             let _ = canvas::draw_canvas(
                 ui,
