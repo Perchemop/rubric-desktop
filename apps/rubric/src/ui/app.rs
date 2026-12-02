@@ -534,6 +534,10 @@ pub struct RubricApp {
     pub(crate) export_print_worker: Option<crate::data::export_print_worker::ExportPrintWorker>,
     /// Next export/print job ID (monotonically increasing).
     pub(crate) export_print_next_job_id: u64,
+    /// Shared bug-report submit state (UI audit P1-2 part 2): the worker
+    /// thread writes the outcome, the UI drains it each frame so the HTTP
+    /// POST never blocks the UI thread.
+    pub(crate) bug_report_submit: Arc<Mutex<BugReportSubmitState>>,
     /// Repository used for issue URLs and release checks.
     pub(crate) repo: String,
     /// The persisted workspace layout (docking/split state) loaded from prefs.
@@ -611,6 +615,17 @@ pub(crate) struct BugReportUi {
     pub(crate) token: String,
     /// Use the browser fallback instead of a token submission.
     pub(crate) open_in_browser: bool,
+}
+
+/// Shared submit-state for the bug-report HTTP send (UI audit P1-2 part 2):
+/// the worker thread writes the outcome, the UI drains it each frame. The
+/// token travels only in the thread closure (in memory, never on disk).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct BugReportSubmitState {
+    /// A submit is in flight; the Send button is disabled meanwhile.
+    pub(crate) running: bool,
+    /// Outcome of the most recent submit, drained once by the UI.
+    pub(crate) outcome: Option<Result<(), String>>,
 }
 
 impl BugReportUi {
@@ -699,6 +714,7 @@ impl RubricApp {
             render_worker: None,
             export_print_worker: None,
             export_print_next_job_id: 0,
+            bug_report_submit: Arc::new(Mutex::new(BugReportSubmitState::default())),
             repo: "Perchemop/rubric-desktop".to_string(),
             update_check_tag: None,
             tool_chest_library: prefs.tool_chest_library.clone(),
@@ -1663,6 +1679,34 @@ impl RubricApp {
     /// then choose how it is delivered. Nothing is sent without consent, and a
     /// privileged token is never embedded in the app.
     fn draw_bug_report(&mut self, ctx: &egui::Context) {
+        // Drain the off-thread submit outcome first (UI audit P1-2 part 2):
+        // success closes the dialog, failure keeps it open with the user's
+        // notes intact. Drained before the open-guard so an outcome that
+        // lands after a manual cancel is still consumed cleanly.
+        {
+            let mut submit = self
+                .bug_report_submit
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            if let Some(outcome) = submit.outcome.take() {
+                submit.running = false;
+                match outcome {
+                    Ok(()) => {
+                        self.set_status(StatusKind::Success, "Bug report sent — thank you");
+                        self.report = None;
+                    }
+                    Err(e) => {
+                        self.set_status(StatusKind::Error, format!("Could not send: {e}"));
+                    }
+                }
+            }
+        }
+        let submit_running = {
+            self.bug_report_submit
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .running
+        };
         let Some(report_ui) = self.report.as_mut() else {
             return;
         };
@@ -1717,7 +1761,14 @@ impl RubricApp {
                     if ui.button("Cancel").clicked() {
                         action = Some(BugReportAction::Cancel);
                     }
-                    if ui.button("Send").clicked() {
+                    let send = ui.add_enabled(
+                        !submit_running,
+                        egui::Button::new(if submit_running { "Sending…" } else { "Send" }),
+                    );
+                    if submit_running {
+                        send.on_disabled_hover_text("Bug report is being sent…");
+                    }
+                    if send.clicked() {
                         action = Some(BugReportAction::Send);
                     }
                 });
@@ -1744,18 +1795,28 @@ impl RubricApp {
                     );
                     self.report = None;
                 } else {
+                    // Off-thread submit (UI audit P1-2 part 2): the blocking
+                    // HTTP POST runs on a worker thread; the dialog stays open
+                    // with a "Sending…" indicator until the outcome is
+                    // drained at the top of this function next frame(s).
                     let token = report_ui.token.clone();
                     let repo = self.repo.clone();
-                    match crash_report::submit(&repo, &issue, Some(&token)) {
-                        Ok(()) => {
-                            self.set_status(StatusKind::Success, "Bug report sent — thank you");
-                            self.report = None;
-                        }
-                        Err(e) => {
-                            self.set_status(StatusKind::Error, format!("Could not send: {e}"));
-                            // Keep the dialog open so nothing the user typed is lost.
-                        }
+                    let shared = Arc::clone(&self.bug_report_submit);
+                    let ctx = ctx.clone();
+                    {
+                        let mut submit = shared.lock().unwrap_or_else(|p| p.into_inner());
+                        submit.running = true;
+                        submit.outcome = None;
                     }
+                    std::thread::spawn(move || {
+                        let outcome = crash_report::submit(&repo, &issue, Some(&token));
+                        if let Ok(mut submit) = shared.lock() {
+                            submit.running = false;
+                            submit.outcome = Some(outcome);
+                        }
+                        ctx.request_repaint();
+                    });
+                    self.set_status(StatusKind::Info, "Sending bug report…");
                 }
             }
             None => {}
@@ -3334,6 +3395,59 @@ mod headless_tests {
         );
         assert!(app.panel_manager.dragging.is_none(), "drag ends on drop");
         assert!(!app.split_wheel.visible, "wheel hides after commit");
+    }
+
+    /// Bug-report submit drain (UI audit P1-2 part 2): an outcome parked by
+    /// the worker thread is consumed at the top of `draw_bug_report` —
+    /// success closes the dialog, failure keeps it open with the notes.
+    #[test]
+    fn bug_report_outcome_drain_closes_on_success_keeps_on_failure() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        app.report = Some(BugReportUi::new(
+            crash_report::Environment::capture("test"),
+            "test summary",
+        ));
+        // Worker wrote a success outcome.
+        {
+            let mut submit = app
+                .bug_report_submit
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            submit.running = false;
+            submit.outcome = Some(Ok(()));
+        }
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        output.textures_delta.clear();
+        assert!(app.report.is_none(), "success closes the dialog");
+
+        // Failure keeps the dialog open (notes preserved for retry).
+        app.report = Some(BugReportUi::new(
+            crash_report::Environment::capture("test"),
+            "test summary",
+        ));
+        app.report.as_mut().unwrap().notes = "my notes".into();
+        {
+            let mut submit = app
+                .bug_report_submit
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            submit.outcome = Some(Err("network down".into()));
+        }
+        let mut second = ctx.run_ui(RawInput::default(), |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        second.textures_delta.clear();
+        assert!(
+            app.report.is_some(),
+            "failure keeps the dialog open so notes are not lost"
+        );
+        assert_eq!(app.report.as_ref().unwrap().notes, "my notes");
     }
 }
 
