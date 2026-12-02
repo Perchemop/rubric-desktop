@@ -4,9 +4,9 @@
 //! and print rasterization so the UI thread never blocks on PNG generation
 //! or print spooling.
 
+use crate::{Markup, Pt};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use crate::{Pt, Markup};
 
 /// A request to export one page as an image (PNG) or send one page to the
 /// system print dialog. The UI enqueues this and the worker runs on a
@@ -155,7 +155,10 @@ mod tests {
         assert_eq!(pending.len(), 2);
         q.push_outcome(ExportPrintOutcome {
             job_id: 0,
-            result: Ok(ExportPrintSuccess { png_bytes: Some(vec![]), page_index: 0 }),
+            result: Ok(ExportPrintSuccess {
+                png_bytes: Some(vec![]),
+                page_index: 0,
+            }),
         });
         let ready = q.drain_ready();
         assert_eq!(ready.len(), 1);

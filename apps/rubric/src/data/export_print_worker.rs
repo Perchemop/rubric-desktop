@@ -1,11 +1,13 @@
 //! Export/Print worker — background thread for page-image export and print
 //! rasterization. Mirrors the `RenderWorker` pattern.
 
+use crate::data::{print_image, render_page_to_png_bytes};
+use crate::domain::export_print::{
+    ExportPrintError, ExportPrintJob, ExportPrintOutcome, ExportPrintSuccess,
+};
+use crate::domain::Project;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
-use crate::domain::export_print::{ExportPrintJob, ExportPrintOutcome, ExportPrintSuccess, ExportPrintError};
-use crate::data::{render_page_to_png_bytes, print_image};
-use crate::domain::Project;
 
 /// Opaque handle the UI owns; it can submit jobs and drain outcomes.
 pub struct ExportPrintWorker {

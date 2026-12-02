@@ -533,7 +533,8 @@ pub struct RubricApp {
     /// Lazily spawned on first use; long-lived across project switches.
     pub(crate) export_print_worker: Option<crate::data::export_print_worker::ExportPrintWorker>,
     /// Receiver for export/print worker outcomes.
-    pub(crate) export_print_rx: Option<std::sync::mpsc::Receiver<crate::domain::export_print::ExportPrintOutcome>>,
+    pub(crate) export_print_rx:
+        Option<std::sync::mpsc::Receiver<crate::domain::export_print::ExportPrintOutcome>>,
     /// Next export/print job ID (monotonically increasing).
     pub(crate) export_print_next_job_id: u64,
     /// Repository used for issue URLs and release checks.
@@ -744,16 +745,21 @@ impl RubricApp {
     /// Lazily spawns on first use; long-lived across project switches.
     pub(crate) fn ensure_export_print_worker<'a>(
         worker_slot: &'a mut Option<crate::data::export_print_worker::ExportPrintWorker>,
-        rx_slot: &'a mut Option<std::sync::mpsc::Receiver<crate::domain::export_print::ExportPrintOutcome>>,
+        rx_slot: &'a mut Option<
+            std::sync::mpsc::Receiver<crate::domain::export_print::ExportPrintOutcome>,
+        >,
         ctx: &'a egui::Context,
     ) -> &'a crate::data::export_print_worker::ExportPrintWorker {
         if worker_slot.is_none() {
             let project = crate::domain::Project::default(); // placeholder; real project wired at submit
-            let (worker, rx) = crate::data::export_print_worker::ExportPrintWorker::spawn(project, ctx);
+            let (worker, rx) =
+                crate::data::export_print_worker::ExportPrintWorker::spawn(project, ctx);
             *worker_slot = Some(worker);
             *rx_slot = Some(rx);
         }
-        worker_slot.as_ref().expect("export/print worker just spawned")
+        worker_slot
+            .as_ref()
+            .expect("export/print worker just spawned")
     }
 
     /// Width the pages sidebar rasterises thumbnails at. Drained worker
@@ -2644,20 +2650,39 @@ impl RubricApp {
                         if let Some(png) = success.png_bytes {
                             // Write PNG to a user-chosen path (simplified: use temp for now)
                             use std::fs;
-                            let path = std::env::temp_dir().join(format!("rubric-export-page-{}.png", success.page_index));
+                            let path = std::env::temp_dir()
+                                .join(format!("rubric-export-page-{}.png", success.page_index));
                             if fs::write(&path, png).is_ok() {
-                                self.set_toast(StatusKind::Success, format!("Exported page {} to {}", success.page_index + 1, path.display()));
+                                self.set_toast(
+                                    StatusKind::Success,
+                                    format!(
+                                        "Exported page {} to {}",
+                                        success.page_index + 1,
+                                        path.display()
+                                    ),
+                                );
                             }
                         } else {
-                            self.set_toast(StatusKind::Success, format!("Page {} exported", success.page_index + 1));
+                            self.set_toast(
+                                StatusKind::Success,
+                                format!("Page {} exported", success.page_index + 1),
+                            );
                         }
                     }
                     Err(e) => {
                         let msg = match e {
-                            crate::domain::export_print::ExportPrintError::RasterizationFailed(s) => format!("Export failed: {}", s),
-                            crate::domain::export_print::ExportPrintError::PrintDialogFailed(s) => format!("Print failed: {}", s),
-                            crate::domain::export_print::ExportPrintError::PageNotFound => "Export failed: page not found".into(),
-                            crate::domain::export_print::ExportPrintError::Cancelled => "Export cancelled".into(),
+                            crate::domain::export_print::ExportPrintError::RasterizationFailed(
+                                s,
+                            ) => format!("Export failed: {}", s),
+                            crate::domain::export_print::ExportPrintError::PrintDialogFailed(s) => {
+                                format!("Print failed: {}", s)
+                            }
+                            crate::domain::export_print::ExportPrintError::PageNotFound => {
+                                "Export failed: page not found".into()
+                            }
+                            crate::domain::export_print::ExportPrintError::Cancelled => {
+                                "Export cancelled".into()
+                            }
                         };
                         self.set_toast(StatusKind::Error, msg);
                     }
