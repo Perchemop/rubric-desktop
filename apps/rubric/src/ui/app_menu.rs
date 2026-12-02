@@ -76,7 +76,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     .add_filter("PNG image", &["png"])
                     .save_file()
                 {
-                    app.export_page_image(ui.ctx());
+                    app.export_page_image(ui.ctx(), path);
                 }
                 ui.close();
             }

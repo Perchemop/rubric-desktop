@@ -1,53 +1,69 @@
 //! Export/Print worker — background thread for page-image export and print
-//! rasterization. Mirrors the `RenderWorker` pattern.
+//! rasterization (UI audit P1-2: move heavy work off the UI thread).
+//!
+//! Pattern mirrors `RenderWorker`: one long-lived thread, the UI submits
+//! requests and drains outcomes each frame. The heavy state (project
+//! snapshot + UI state) is cloned into the request envelope at submit time,
+//! so the worker never touches live UI state and the UI never blocks.
 
-use crate::data::{print_image, render_page_to_png_bytes};
-use crate::domain::export_print::{
-    ExportPrintError, ExportPrintJob, ExportPrintOutcome, ExportPrintSuccess,
-};
-use crate::domain::Project;
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::collections::{HashMap, HashSet};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-/// Opaque handle the UI owns; it can submit jobs and drain outcomes.
+use eframe::egui::TextureHandle;
+
+use crate::data::print::print_image;
+use crate::data::render::render_page_to_png_bytes;
+use crate::domain::export_print::{
+    ExportPrintError, ExportPrintJob, ExportPrintKind, ExportPrintOutcome, ExportPrintSuccess,
+};
+use crate::domain::geom::Pt;
+use crate::domain::Project;
+use crate::ui::app::{DrawState, UiState};
+
+/// Everything the worker needs to rasterize one page: the small job plus a
+/// cloned snapshot of the state `render_page_to_png_bytes` reads. Cloning at
+/// submit keeps the worker off live UI state entirely.
+pub struct ExportPrintRequest {
+    pub job: ExportPrintJob,
+    pub project: Project,
+    pub ui_state: UiState,
+    pub draw_state: DrawState,
+}
+
+/// Worker handle the UI owns: submit requests, drain outcomes each frame.
 pub struct ExportPrintWorker {
-    sender: Sender<ExportPrintJob>,
+    jobs: Sender<ExportPrintRequest>,
     results: Receiver<ExportPrintOutcome>,
-    // The worker thread is joined on drop.
-    _handle: Option<thread::JoinHandle<()>>,
 }
 
 impl ExportPrintWorker {
-    /// Spawn the worker. `project` is cloned for the worker thread; the UI
-    /// must keep it in sync (the worker only reads it).
-    /// Returns the worker and a receiver for outcomes.
-    pub fn spawn(project: Project, ctx: &egui::Context) -> (Self, Receiver<ExportPrintOutcome>) {
-        let (tx_job, rx_job) = mpsc::channel();
-        let (tx_out, rx_out) = mpsc::channel();
-
-        let project_clone = project.clone();
+    /// Spawn the worker thread. `ctx` is cloned for repaint wakes.
+    pub fn spawn(ctx: &egui::Context) -> Self {
         let ctx = ctx.clone();
-        let handle = thread::spawn(move || {
-            Self::run_loop(project_clone, rx_job, tx_out, ctx);
+        let (jobs, job_rx) = mpsc::channel::<ExportPrintRequest>();
+        let (result_tx, results) = mpsc::channel::<ExportPrintOutcome>();
+
+        thread::spawn(move || {
+            // Blocking receive; when every sender drops the channel
+            // disconnects and the loop ends instead of busy-spinning.
+            while let Ok(req) = job_rx.recv() {
+                let outcome = run_request(&req);
+                let _ = result_tx.send(outcome);
+                // Wake the UI so it picks up the result on the next frame.
+                ctx.request_repaint();
+            }
         });
 
-        let worker = Self {
-            sender: tx_job,
-            results: rx_out, // keep a clone for the UI to drain
-            _handle: Some(handle),
-        };
-        (worker, rx_out)
+        Self { jobs, results }
     }
 
-    /// Submit a job to the worker. Returns the assigned job_id.
-    pub fn submit(&self, job: ExportPrintJob) -> u64 {
-        let job_id = job.job_id;
-        let _ = self.sender.send(job);
-        job_id
+    /// UI -> worker: enqueue an export/print request.
+    pub fn submit(&self, request: ExportPrintRequest) {
+        let _ = self.jobs.send(request);
     }
 
-    /// Non-blocking drain: returns any completed outcomes since last call.
-    /// The UI typically calls this each frame after enqueuing jobs.
+    /// Non-blocking drain: completed outcomes since the last call.
     pub fn try_drain(&self) -> Vec<ExportPrintOutcome> {
         let mut collected = Vec::new();
         while let Ok(outcome) = self.results.try_recv() {
@@ -55,76 +71,123 @@ impl ExportPrintWorker {
         }
         collected
     }
+}
 
-    fn run_loop(
-        project: Project,
-        rx: Receiver<ExportPrintJob>,
-        tx_out: Sender<ExportPrintOutcome>,
-        ctx: egui::Context,
-    ) {
-        while let Ok(job) = rx.recv() {
-            let outcome = match job.kind {
-                crate::domain::export_print::ExportPrintKind::ExportPng => {
-                    Self::do_export_png(&project, &job)
-                }
-                crate::domain::export_print::ExportPrintKind::Print => {
-                    Self::do_print(&project, &job)
-                }
-            };
-            let _ = tx_out.send(ExportPrintOutcome {
-                job_id: job.job_id,
-                result: outcome,
-            });
-            // Wake the UI so it picks up the result on the next frame.
-            ctx.request_repaint();
-        }
+/// Process one request end to end on the worker thread, mapping every
+/// failure to an honest `ExportPrintError` so the UI can report it.
+fn run_request(req: &ExportPrintRequest) -> ExportPrintOutcome {
+    let result = match req.job.kind {
+        ExportPrintKind::ExportPng => export_png(req),
+        ExportPrintKind::Print => print(req),
+    };
+    ExportPrintOutcome {
+        job_id: req.job.job_id,
+        result,
     }
+}
 
-    fn do_export_png(
-        project: &Project,
-        job: &crate::domain::export_print::ExportPrintJob,
-    ) -> Result<ExportPrintSuccess, ExportPrintError> {
-        use crate::data::render_page_to_png_bytes;
-        let bytes = render_page_to_png_bytes(project, job.page_index, job.dpi)
-            .map_err(|e| ExportPrintError::RasterizationFailed(e.to_string()))?;
-        Ok(ExportPrintSuccess {
-            png_bytes: Some(bytes),
-            page_index: job.page_index,
-        })
-    }
+/// Rasterize the requested page and write the PNG to the job's output path.
+fn export_png(req: &ExportPrintRequest) -> Result<ExportPrintSuccess, ExportPrintError> {
+    let mut project = req.project.clone();
+    let mut page_textures: HashMap<String, TextureHandle> = HashMap::new();
+    let mut failed_page_textures: HashSet<String> = HashSet::new();
+    let mut bg_error: Option<String> = None;
+    let mut last_page_pos: Option<Pt> = None;
 
-    fn do_print(
-        _project: &Project,
-        _job: &crate::domain::export_print::ExportPrintJob,
-    ) -> Result<ExportPrintSuccess, ExportPrintError> {
-        // Print path: for now return an error (not yet implemented).
-        // The UI will show "Print not yet supported" toast.
-        Err(ExportPrintError::PrintDialogFailed(
-            "Print worker not yet implemented".into(),
-        ))
-    }
+    // The rasterizer pins its own DPI and draws `ui_state.current_page`, so
+    // point the snapshot at the job's page before rendering.
+    let mut ui_state = req.ui_state.clone();
+    ui_state.current_page = req.job.page_index;
+
+    let bytes = render_page_to_png_bytes(
+        &mut project,
+        &ui_state,
+        &req.draw_state,
+        &mut page_textures,
+        &mut failed_page_textures,
+        &mut bg_error,
+        &mut last_page_pos,
+    )
+    .map_err(|e| ExportPrintError::RasterizationFailed(e.to_string()))?;
+
+    let path = if req.job.output_path.is_empty() {
+        std::env::temp_dir().join(format!("rubric-export-page-{}.png", req.job.page_index))
+    } else {
+        std::path::PathBuf::from(&req.job.output_path)
+    };
+    std::fs::write(&path, &bytes).map_err(|e| ExportPrintError::WriteFailed(e.to_string()))?;
+
+    Ok(ExportPrintSuccess {
+        path: path.display().to_string(),
+        page_index: req.job.page_index,
+    })
+}
+
+/// Rasterize the requested page, spool it through the platform print
+/// command, then remove the temporary PNG regardless of the outcome.
+fn print(req: &ExportPrintRequest) -> Result<ExportPrintSuccess, ExportPrintError> {
+    let mut project = req.project.clone();
+    let mut page_textures: HashMap<String, TextureHandle> = HashMap::new();
+    let mut failed_page_textures: HashSet<String> = HashSet::new();
+    let mut bg_error: Option<String> = None;
+    let mut last_page_pos: Option<Pt> = None;
+
+    let mut ui_state = req.ui_state.clone();
+    ui_state.current_page = req.job.page_index;
+
+    let bytes = render_page_to_png_bytes(
+        &mut project,
+        &ui_state,
+        &req.draw_state,
+        &mut page_textures,
+        &mut failed_page_textures,
+        &mut bg_error,
+        &mut last_page_pos,
+    )
+    .map_err(|e| ExportPrintError::RasterizationFailed(e.to_string()))?;
+
+    let temp_path = std::env::temp_dir().join(format!("rubric_print_{}.png", uuid::Uuid::new_v4()));
+    std::fs::write(&temp_path, &bytes).map_err(|e| ExportPrintError::WriteFailed(e.to_string()))?;
+    let result = print_image(&temp_path);
+    // Don't leak the temporary PNG, regardless of print outcome.
+    let _ = std::fs::remove_file(&temp_path);
+    result.map_err(|e| ExportPrintError::PrintDialogFailed(e.to_string()))?;
+
+    Ok(ExportPrintSuccess {
+        path: temp_path.display().to_string(),
+        page_index: req.job.page_index,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::export_print::{ExportPrintJob, ExportPrintQueueState};
-    use crate::domain::Project;
 
+    /// The worker handle is Send + Sync (it only owns channel ends), which
+    /// is what lets the UI hold it in a field and call it from any frame.
     #[test]
-    fn worker_spawn_and_submit() {
-        let project = Project::default();
-        let (worker, _rx) = ExportPrintWorker::spawn(project);
-        let mut q = ExportPrintQueueState::default();
-        let id = q.push(ExportPrintJob::export_png(0, 0, 150));
-        let _ = worker.submit(q.take_pending().pop().unwrap());
-        assert_eq!(id, 0);
+    fn worker_handle_is_send() {
+        fn assert_send<T: Send>() {}
+        assert_send::<ExportPrintWorker>();
     }
 
+    /// An export request against a project with no document fails honestly
+    /// (headless, deterministic, no PDFium needed).
     #[test]
-    fn worker_serde_roundtrip() {
-        // Just ensure types are serializable
-        let job = ExportPrintJob::export_png(0, 0, 150);
-        let _ = serde_json::to_string(&job).unwrap();
+    fn empty_project_export_fails_honestly() {
+        let req = ExportPrintRequest {
+            job: ExportPrintJob::export_png(1, 0, ""),
+            project: crate::domain::Project::new("Worker test"),
+            ui_state: UiState::default(),
+            draw_state: DrawState::Idle,
+        };
+        let outcome = run_request(&req);
+        assert!(
+            matches!(
+                outcome.result,
+                Err(ExportPrintError::RasterizationFailed(_))
+            ),
+            "no document must surface as an honest rasterization failure"
+        );
     }
 }
