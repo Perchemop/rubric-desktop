@@ -1682,24 +1682,28 @@ impl RubricApp {
         // Drain the off-thread submit outcome first (UI audit P1-2 part 2):
         // success closes the dialog, failure keeps it open with the user's
         // notes intact. Drained before the open-guard so an outcome that
-        // lands after a manual cancel is still consumed cleanly.
-        {
+        // lands after a manual cancel is still consumed cleanly. The guard
+        // is scoped tightly so `self` is free again before we mutate it.
+        let drained = {
             let mut submit = self
                 .bug_report_submit
                 .lock()
                 .unwrap_or_else(|p| p.into_inner());
-            if let Some(outcome) = submit.outcome.take() {
+            let outcome = submit.outcome.take();
+            if outcome.is_some() {
                 submit.running = false;
-                match outcome {
-                    Ok(()) => {
-                        self.set_status(StatusKind::Success, "Bug report sent — thank you");
-                        self.report = None;
-                    }
-                    Err(e) => {
-                        self.set_status(StatusKind::Error, format!("Could not send: {e}"));
-                    }
-                }
             }
+            outcome
+        };
+        match drained {
+            Some(Ok(())) => {
+                self.set_status(StatusKind::Success, "Bug report sent — thank you");
+                self.report = None;
+            }
+            Some(Err(e)) => {
+                self.set_status(StatusKind::Error, format!("Could not send: {e}"));
+            }
+            None => {}
         }
         let submit_running = {
             self.bug_report_submit
@@ -1765,10 +1769,12 @@ impl RubricApp {
                         !submit_running,
                         egui::Button::new(if submit_running { "Sending…" } else { "Send" }),
                     );
+                    let send_clicked = send.clicked();
                     if submit_running {
+                        // Consumes the response; last use of `send`.
                         send.on_disabled_hover_text("Bug report is being sent…");
                     }
-                    if send.clicked() {
+                    if send_clicked {
                         action = Some(BugReportAction::Send);
                     }
                 });
