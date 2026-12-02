@@ -173,23 +173,43 @@ mod tests {
         assert_send::<ExportPrintWorker>();
     }
 
-    /// An export request against a project with no document fails honestly
-    /// (headless, deterministic, no PDFium needed).
+    /// End-to-end headless export: a blank one-page project rasterizes and
+    /// the PNG lands at the requested output path with non-zero bytes.
+    /// (`Project::new` creates one blank A4 page — no PDFium needed.)
     #[test]
-    fn empty_project_export_fails_honestly() {
+    fn export_request_writes_png_to_output_path() {
+        // Unique per-run scratch dir (std-only; no tempfile dev-dep needed).
+        let dir = std::env::temp_dir().join(format!("rubric-worker-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let out_path = dir.join("page.png");
+
         let req = ExportPrintRequest {
-            job: ExportPrintJob::export_png(1, 0, ""),
+            job: ExportPrintJob::export_png(1, 0, out_path.display().to_string()),
             project: crate::domain::Project::new("Worker test"),
             ui_state: UiState::default(),
             draw_state: DrawState::Idle,
         };
         let outcome = run_request(&req);
-        assert!(
-            matches!(
-                outcome.result,
-                Err(ExportPrintError::RasterizationFailed(_))
-            ),
-            "no document must surface as an honest rasterization failure"
+
+        let success = outcome
+            .result
+            .expect("blank-page export must succeed headlessly");
+        assert_eq!(success.page_index, 0);
+        assert_eq!(
+            std::path::Path::new(&success.path),
+            out_path.as_path(),
+            "the artefact lands at the requested output path"
         );
+        let bytes = std::fs::read(&out_path).expect("exported PNG exists");
+        assert!(!bytes.is_empty(), "the exported PNG is non-empty");
+        assert_eq!(
+            &bytes[..8],
+            b"\x89PNG\r\n\x1a\n",
+            "the artefact is a real PNG (magic bytes)"
+        );
+
+        // Clean the scratch dir regardless of assertion outcome above
+        // (best-effort; a leftover only pollutes the OS temp dir).
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
