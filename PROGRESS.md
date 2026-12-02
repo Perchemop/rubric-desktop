@@ -1,6 +1,6 @@
-## F-607/F-608 Wiring — Complete (CI running)
+## F-607/F-608 Wiring — Complete (CI green, PR #277 merged)
 
-All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customization) are now implemented and wired into the Rubric app shell.
+All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customization) are now implemented, wired, CI-verified, and merged to `main` via PR #277 (commit 56cc495).
 
 ### F-607 — Panel Docking & Splitting (new code)
 - **Split Wheel overlay**: 4-zone animated appear (100ms fade), Escape cancel, zone highlight rendering, pointer-aware hit testing. Integrated into `run_logic` and `draw_ui` end of app.rs.
@@ -20,9 +20,10 @@ All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customizat
 - Fixed API compatibility: `exact_size` instead of removed `exact_width` (egui 0.37)
 - Added headless test module entries for split wheel lifecycle
 
-### Pending
-- CI verification — new green run needed with all feature code
-- 200ms profile application animation — separate slice after v0.1.0
-- Profile import/export UI — separate slice after v0.1.0
+### CI Verification
+- All required checks green: check (fmt + clippy + tests), snapshot, a11y-contrast, a11y-focus-ring, a11y-density, a11y-harness, a11y-target-size, Secret scan, Personal data scan, Dependency review, Cargo deny, SBOM, packaging-plan, pr-author-is-dev.
+- PR #277 merged to `main` (commit 56cc495913c9439e8a658db202ef908e3c5e500a).
 
-All feature code for F-607 and F-608 is now wired and functional. The session can proceed to CI verification and v0.1.0 gate.
+### Pending (separate slices, after v0.1.0)
+- 200ms profile application animation
+- Profile import/export UI

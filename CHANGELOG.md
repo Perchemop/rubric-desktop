@@ -4,6 +4,11 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ## [Unreleased]
 
+### Added
+
+- **F-607 Panel Docking & Splitting**: Split Wheel overlay (4-zone animated dock target, 100ms fade, Escape cancel), Panel Access Bar (auto-hide 150ms dwell, click-to-toggle, drag-to-dock, right-click auto-hide toggle, keyboard navigation), unified panel toggle helpers shared by Ctrl+1..3 shortcuts and Access Bar, headless tests for Escape cancel and drop commit.
+- **F-608 Toolbar Customization**: 4-pane live-preview editor wired into app shell with profile integration.
+
 ### Changed
 
 - (none yet)

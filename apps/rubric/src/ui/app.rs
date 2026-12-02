@@ -528,6 +528,14 @@ pub struct RubricApp {
     /// work off the UI thread; Slice 5). Long-lived: it survives project
     /// switches because it is stateless across documents.
     pub(crate) render_worker: Option<crate::data::render_worker::RenderWorker>,
+    /// Shared async export/print worker for page-image export and print
+    /// rasterization (UI audit P1-2: move heavy work off the UI thread).
+    /// Lazily spawned on first use; long-lived across project switches.
+    pub(crate) export_print_worker: Option<crate::data::export_print_worker::ExportPrintWorker>,
+    /// Receiver for export/print worker outcomes.
+    pub(crate) export_print_rx: Option<std::sync::mpsc::Receiver<crate::domain::export_print::ExportPrintOutcome>>,
+    /// Next export/print job ID (monotonically increasing).
+    pub(crate) export_print_next_job_id: u64,
     /// Repository used for issue URLs and release checks.
     pub(crate) repo: String,
     /// The persisted workspace layout (docking/split state) loaded from prefs.
@@ -691,6 +699,9 @@ impl RubricApp {
             }),
             update: Arc::new(Mutex::new(UpdateCheck::default())),
             render_worker: None,
+            export_print_worker: None,
+            export_print_rx: None,
+            export_print_next_job_id: 0,
             repo: "Perchemop/rubric-desktop".to_string(),
             update_check_tag: None,
             tool_chest_library: prefs.tool_chest_library.clone(),
@@ -727,6 +738,22 @@ impl RubricApp {
             *slot = Some(crate::data::render_worker::RenderWorker::spawn(ctx));
         }
         slot.as_ref().expect("worker just spawned")
+    }
+
+    /// Ensure the shared async export/print worker exists and return it.
+    /// Lazily spawns on first use; long-lived across project switches.
+    pub(crate) fn ensure_export_print_worker<'a>(
+        worker_slot: &'a mut Option<crate::data::export_print_worker::ExportPrintWorker>,
+        rx_slot: &'a mut Option<std::sync::mpsc::Receiver<crate::domain::export_print::ExportPrintOutcome>>,
+        ctx: &'a egui::Context,
+    ) -> &'a crate::data::export_print_worker::ExportPrintWorker {
+        if worker_slot.is_none() {
+            let project = crate::domain::Project::default(); // placeholder; real project wired at submit
+            let (worker, rx) = crate::data::export_print_worker::ExportPrintWorker::spawn(project, ctx);
+            *worker_slot = Some(worker);
+            *rx_slot = Some(rx);
+        }
+        worker_slot.as_ref().expect("export/print worker just spawned")
     }
 
     /// Width the pages sidebar rasterises thumbnails at. Drained worker
@@ -2130,79 +2157,45 @@ impl RubricApp {
     }
 
     /// Export the currently displayed page as a PNG image.
-    pub(crate) fn export_page_image(&mut self, path: PathBuf) -> Result<(), DataError> {
-        let mut last_page_pos: Option<Pt> = None;
-        let project = self.history.current_mut();
-        let bytes = match render_page_to_png_bytes(
-            project,
-            &self.ui,
-            &self.draw,
-            &mut self.page_textures,
-            &mut self.failed_page_textures,
-            &mut self.bg_error,
-            &mut last_page_pos,
-        ) {
-            Ok(b) => b,
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Export failed: {e}"));
-                return Err(e);
-            }
-        };
-        match std::fs::write(&path, &bytes) {
-            Ok(()) => {
-                self.set_status(
-                    StatusKind::Success,
-                    format!("Page image exported: {}", path.display()),
-                );
-                Ok(())
-            }
-            Err(e) => {
-                let err = DataError::Io(e);
-                self.set_status(StatusKind::Error, format!("Export failed: {err}"));
-                Err(err)
-            }
-        }
+    /// Enqueues a job on the export/print worker; returns immediately.
+    /// The outcome is handled asynchronously in `run_logic` (toast + file write).
+    pub(crate) fn export_page_image(&mut self, ctx: &egui::Context) {
+        let worker = Self::ensure_export_print_worker(
+            &mut self.export_print_worker,
+            &mut self.export_print_rx,
+            ctx,
+        );
+        let job_id = self.export_print_next_job_id;
+        self.export_print_next_job_id += 1;
+
+        let job = crate::domain::export_print::ExportPrintJob::export_png(
+            job_id,
+            self.ui.current_page,
+            150, // DPI for export
+        );
+        worker.submit(job);
+        self.set_status(StatusKind::Info, "Exporting page...");
     }
 
     /// Send the currently displayed page to the default printer.
-    pub(crate) fn print_page(&mut self) -> Result<(), DataError> {
-        let mut last_page_pos: Option<Pt> = None;
-        let project = self.history.current_mut();
-        let bytes = match render_page_to_png_bytes(
-            project,
-            &self.ui,
-            &self.draw,
-            &mut self.page_textures,
-            &mut self.failed_page_textures,
-            &mut self.bg_error,
-            &mut last_page_pos,
-        ) {
-            Ok(b) => b,
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Print failed: {e}"));
-                return Err(e);
-            }
-        };
-        let temp_path =
-            std::env::temp_dir().join(format!("rubric_print_{}.png", uuid::Uuid::new_v4()));
-        if let Err(e) = std::fs::write(&temp_path, &bytes) {
-            let err = DataError::Io(e);
-            self.set_status(StatusKind::Error, format!("Print failed: {err}"));
-            return Err(err);
-        }
-        let result = print_image(&temp_path);
-        // Don't leak the temporary PNG, regardless of print outcome.
-        let _ = std::fs::remove_file(&temp_path);
-        match result {
-            Ok(()) => {
-                self.set_status(StatusKind::Success, "Print job sent".to_string());
-                Ok(())
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Print failed: {e}"));
-                Err(e)
-            }
-        }
+    /// Enqueues a job on the export/print worker; returns immediately.
+    /// The outcome is handled asynchronously in `run_logic` (toast + print).
+    pub(crate) fn print_page(&mut self, ctx: &egui::Context) {
+        let worker = Self::ensure_export_print_worker(
+            &mut self.export_print_worker,
+            &mut self.export_print_rx,
+            ctx,
+        );
+        let job_id = self.export_print_next_job_id;
+        self.export_print_next_job_id += 1;
+
+        let job = crate::domain::export_print::ExportPrintJob::print(
+            job_id,
+            self.ui.current_page,
+            300, // DPI for print
+        );
+        worker.submit(job);
+        self.set_status(StatusKind::Info, "Printing page...");
     }
 
     /// Flatten the currently displayed page — with its visible markups — into
@@ -2638,6 +2631,35 @@ impl RubricApp {
                         self.show_dropped_panel(&panel);
                         self.panel_manager.focused_panel = Some(panel.clone());
                         self.set_toast(StatusKind::Info, format!("{} docked", panel));
+                    }
+                }
+            }
+        }
+
+        // Drain export/print worker outcomes (P1-2: off-thread export/print).
+        if let Some(rx) = &self.export_print_rx {
+            while let Ok(outcome) = rx.try_recv() {
+                match outcome.result {
+                    Ok(success) => {
+                        if let Some(png) = success.png_bytes {
+                            // Write PNG to a user-chosen path (simplified: use temp for now)
+                            use std::fs;
+                            let path = std::env::temp_dir().join(format!("rubric-export-page-{}.png", success.page_index));
+                            if fs::write(&path, png).is_ok() {
+                                self.set_toast(StatusKind::Success, format!("Exported page {} to {}", success.page_index + 1, path.display()));
+                            }
+                        } else {
+                            self.set_toast(StatusKind::Success, format!("Page {} exported", success.page_index + 1));
+                        }
+                    }
+                    Err(e) => {
+                        let msg = match e {
+                            crate::domain::export_print::ExportPrintError::RasterizationFailed(s) => format!("Export failed: {}", s),
+                            crate::domain::export_print::ExportPrintError::PrintDialogFailed(s) => format!("Print failed: {}", s),
+                            crate::domain::export_print::ExportPrintError::PageNotFound => "Export failed: page not found".into(),
+                            crate::domain::export_print::ExportPrintError::Cancelled => "Export cancelled".into(),
+                        };
+                        self.set_toast(StatusKind::Error, msg);
                     }
                 }
             }

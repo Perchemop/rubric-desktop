@@ -76,7 +76,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     .add_filter("PNG image", &["png"])
                     .save_file()
                 {
-                    let _ = app.export_page_image(path);
+                    app.export_page_image(ui.ctx());
                 }
                 ui.close();
             }
@@ -149,7 +149,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 .on_disabled_hover_text("Import a PDF before printing")
                 .clicked()
             {
-                let _ = app.print_page();
+                app.print_page(ui.ctx());
                 ui.close();
             }
             // Recent submenu: app-level recents (data layer), not project

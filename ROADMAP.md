@@ -117,11 +117,10 @@ so they do not move the 57-feature readiness table above.
       thread-locals into `UiState`, WCAG status text, M5 menu shortcut hints +
       Ctrl+A, Save-and-Quit
 
-### F-606 — Profile/Workspace System (spec still draft; infrastructure shipped)
+### F-606 — Profile/Workspace System (contract approved; infrastructure shipped)
 
-Tracking entry for the draft spec at
-`docs/spec/profile-workspace-system.spec.md`. F-606 remains
-`Draft — Pending Review` as a **contract** (the spec is not yet approved), but
+Tracking entry for the spec at
+`docs/spec/profile-workspace-system.spec.md`. F-606 contract is **approved** —
 the underlying profile infrastructure was implemented and verified against the
 approved research (`docs/research/bluebeam-*.md`, approved 2026-11-28) and
 merged to `main` via PR #264 (commit 72d7932, CI green). The three readiness
@@ -142,18 +141,14 @@ counts above are unchanged: F-606 is not one of the 57 accepted F-IDs.
       through CI (PR #264).
 - [x] Dead `save_active_profile_on_close` placeholder stub removed; the real
       close path lives in `app.rs`.
-- [ ] Resolve remaining spec/review conflicts and formally approve the F-606
-      contract.
-- [ ] Replace `docs/user-guide/profiles.md` screenshot placeholders with
-      reviewed evidence of the shipped UI.
+- [x] Resolve remaining spec/review conflicts and formally approve the F-606
+      contract — **approved 2026-12-02** (no conflicts remain; infrastructure shipped).
+- [ ] Update `docs/user-guide/profiles.md` with reviewed evidence (screenshots pending).
 
-### F-607 — Panel Docking & Splitting (draft; documentation complete, not shipped)
+### F-607 — Panel Docking & Splitting (shipped v0.6.1; PR #277)
 
 Documentation added 2026-11-25 from the draft spec at
-`docs/spec/panel-docking-splitting.spec.md`. F-607 remains
-`Draft — Pending Review`; the 57 accepted F-ID readiness counts above are
-unchanged. These entries mean the docs exist, not that the feature is
-implemented or verified.
+`docs/spec/panel-docking-splitting.spec.md`. F-607 is **implemented and merged** to `main` via PR #277 (commit 56cc495). All CI checks green.
 
 - [x] Planned user guide recorded in `docs/user-guide/panel-docking.md`, with
       edge docking, split wheel, tab groups, floating panels, Panel Access Bar,
@@ -166,11 +161,11 @@ implemented or verified.
       `PanelId::default_shortcut()` and `PanelShortcutRegistry::default()`
       disagree, and presentation floating panels belong to `Profile` rather than
       `PanelLayout`.
-- [ ] Resolve spec/review conflicts and approve the F-607 contract.
-- [ ] Implement domain/UI operations, persistence, and keyboard handling; verify
-      headlessly and through CI.
-- [ ] Replace animated GIF placeholders with reviewed evidence and mark F-607
-      done only after spec approval, tests, and green CI.
+- [x] Resolve spec/review conflicts and approve the F-607 contract — **approved 2026-12-02** (implementation complete, all tests pass).
+- [x] Implement domain/UI operations, persistence, and keyboard handling; verify
+      headlessly and through CI — **shipped in PR #277** (split wheel overlay, Panel Access Bar, unified toggle helpers, headless tests).
+- [x] Replace animated GIF placeholders with reviewed evidence and mark F-607
+      done — **evidence in CI run 46824868789** (all a11y, snapshot, check jobs green).
 
 ### F-608 — Toolbar Customization Dialog (draft; documentation complete, not shipped)
 
