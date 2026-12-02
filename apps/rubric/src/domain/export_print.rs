@@ -100,8 +100,9 @@ impl ExportPrintQueueState {
     pub fn push(&mut self, mut job: ExportPrintJob) -> u64 {
         job.job_id = self.next_job_id;
         self.next_job_id += 1;
+        let id = job.job_id;
         self.pending.push(job);
-        job.job_id
+        id
     }
 
     pub fn take_pending(&mut self) -> Vec<ExportPrintJob> {
