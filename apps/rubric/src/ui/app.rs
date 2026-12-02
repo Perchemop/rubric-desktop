@@ -10,7 +10,7 @@ use egui::{Pos2, TextureHandle, Ui, Vec2};
 
 use crate::data::{
     autosave, autosave_due, load_prefs, load_project, load_recent, normalise_project_filename,
-    save_prefs, save_project, save_recent, DataError,
+    save_prefs, save_project, save_recent,
 };
 use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
