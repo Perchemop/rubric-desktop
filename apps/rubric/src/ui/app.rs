@@ -1852,7 +1852,8 @@ impl RubricApp {
     }
 
     /// Set status text with visual severity (UI audit P1-1).
-    pub(crate) fn set_status(&mut self, kind: StatusKind, msg: impl Into<String>) {        self.ui.set_status(kind, msg);
+    pub(crate) fn set_status(&mut self, kind: StatusKind, msg: impl Into<String>) {
+        self.ui.set_status(kind, msg);
     }
 
     /// Single source of truth for how long a toast stays visible (UI audit
@@ -1931,10 +1932,8 @@ impl RubricApp {
         }
         // Keep the workspace model in sync so profiles persist the drop.
         if !self.panel_manager.workspace.open.contains(panel) {
-            self.panel_manager.dock_panel(
-                panel.clone(),
-                crate::domain::workspace::Region::Left,
-            );
+            self.panel_manager
+                .dock_panel(panel.clone(), crate::domain::workspace::Region::Left);
         }
     }
 
@@ -2629,8 +2628,7 @@ impl RubricApp {
                         self.split_wheel.show(pos);
                     }
                 }
-                self.panel_manager.active_zone =
-                    pointer.and_then(|p| self.split_wheel.hit_zone(p));
+                self.panel_manager.active_zone = pointer.and_then(|p| self.split_wheel.hit_zone(p));
                 if ctx.input(|i| i.pointer.any_released()) {
                     let zone = self.panel_manager.active_zone;
                     let dragged = self.panel_manager.dragging.clone();
@@ -3268,10 +3266,7 @@ mod headless_tests {
             app.panel_manager.dragging.is_none(),
             "Escape must cancel the drag"
         );
-        assert!(
-            !app.split_wheel.visible,
-            "the wheel must hide after cancel"
-        );
+        assert!(!app.split_wheel.visible, "the wheel must hide after cancel");
         assert!(
             app.panel_manager.active_zone.is_none(),
             "no zone stays highlighted after cancel"
@@ -3309,8 +3304,7 @@ mod headless_tests {
 
         assert!(app.ui.inspector_visible, "the dropped panel must show");
         assert!(
-            app.panel_manager.focused_panel
-                == Some(crate::domain::workspace::PanelId::Properties),
+            app.panel_manager.focused_panel == Some(crate::domain::workspace::PanelId::Properties),
             "the dropped panel must be focused"
         );
         assert!(app.panel_manager.dragging.is_none(), "drag ends on drop");

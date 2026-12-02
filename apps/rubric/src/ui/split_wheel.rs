@@ -100,17 +100,41 @@ impl SplitWheelOverlay {
         let hot = egui::Color32::from_rgb(255, 200, 90);
 
         let rect = Rect::from_center_size(self.center, Vec2::splat(self.size));
+        ui.painter().circle_filled(
+            self.center,
+            self.size * 0.62,
+            fade(accent.gamma_multiply(0.25)),
+        );
         ui.painter()
-            .circle_filled(self.center, self.size * 0.62, fade(accent.gamma_multiply(0.25)));
-        ui.painter().rect_stroke(rect, 6.0, (1.5, fade(accent)), egui::StrokeKind::Inside);
+            .rect_stroke(rect, 6.0, (1.5, fade(accent)), egui::StrokeKind::Inside);
 
         // One arrow per zone; the active zone draws hotter and larger so the
         // drop target is unmistakable (AC-04 zone highlight).
         let arrows: [(SplitZone, Pos2, egui::Align2, f32); 4] = [
-            (SplitZone::Left, rect.left_center(), egui::Align2::RIGHT_CENTER, 14.0),
-            (SplitZone::Right, rect.right_center(), egui::Align2::LEFT_CENTER, 14.0),
-            (SplitZone::Top, rect.top_center(), egui::Align2::CENTER_BOTTOM, 14.0),
-            (SplitZone::Bottom, rect.bottom_center(), egui::Align2::CENTER_TOP, 14.0),
+            (
+                SplitZone::Left,
+                rect.left_center(),
+                egui::Align2::RIGHT_CENTER,
+                14.0,
+            ),
+            (
+                SplitZone::Right,
+                rect.right_center(),
+                egui::Align2::LEFT_CENTER,
+                14.0,
+            ),
+            (
+                SplitZone::Top,
+                rect.top_center(),
+                egui::Align2::CENTER_BOTTOM,
+                14.0,
+            ),
+            (
+                SplitZone::Bottom,
+                rect.bottom_center(),
+                egui::Align2::CENTER_TOP,
+                14.0,
+            ),
         ];
         for (zone, pos, anchor, size) in arrows {
             let is_active = active == Some(zone);
