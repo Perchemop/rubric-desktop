@@ -23,23 +23,25 @@ use crate::ui::app::{DrawState, UiState};
 
 /// Everything the worker needs to rasterize one page: the small job plus a
 /// cloned snapshot of the state `render_page_to_png_bytes` reads. Cloning at
-/// submit keeps the worker off live UI state entirely.
-pub struct ExportPrintRequest {
-    pub job: ExportPrintJob,
-    pub project: Project,
-    pub ui_state: UiState,
-    pub draw_state: DrawState,
+/// submit keeps the worker off live UI state entirely. `pub(crate)`: the
+/// envelope carries `pub(crate)` UI types (`UiState`, `DrawState`), so it
+/// must not be reachable at the crate's public surface.
+pub(crate) struct ExportPrintRequest {
+    pub(crate) job: ExportPrintJob,
+    pub(crate) project: Project,
+    pub(crate) ui_state: UiState,
+    pub(crate) draw_state: DrawState,
 }
 
 /// Worker handle the UI owns: submit requests, drain outcomes each frame.
-pub struct ExportPrintWorker {
+pub(crate) struct ExportPrintWorker {
     jobs: Sender<ExportPrintRequest>,
     results: Receiver<ExportPrintOutcome>,
 }
 
 impl ExportPrintWorker {
     /// Spawn the worker thread. `ctx` is cloned for repaint wakes.
-    pub fn spawn(ctx: &egui::Context) -> Self {
+    pub(crate) fn spawn(ctx: &egui::Context) -> Self {
         let ctx = ctx.clone();
         let (jobs, job_rx) = mpsc::channel::<ExportPrintRequest>();
         let (result_tx, results) = mpsc::channel::<ExportPrintOutcome>();
@@ -59,12 +61,12 @@ impl ExportPrintWorker {
     }
 
     /// UI -> worker: enqueue an export/print request.
-    pub fn submit(&self, request: ExportPrintRequest) {
+    pub(crate) fn submit(&self, request: ExportPrintRequest) {
         let _ = self.jobs.send(request);
     }
 
     /// Non-blocking drain: completed outcomes since the last call.
-    pub fn try_drain(&self) -> Vec<ExportPrintOutcome> {
+    pub(crate) fn try_drain(&self) -> Vec<ExportPrintOutcome> {
         let mut collected = Vec::new();
         while let Ok(outcome) = self.results.try_recv() {
             collected.push(outcome);

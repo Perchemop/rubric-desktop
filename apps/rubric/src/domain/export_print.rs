@@ -52,13 +52,13 @@ impl ExportPrintJob {
 }
 
 /// Result of an export/print job.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExportPrintOutcome {
     pub job_id: u64,
     pub result: Result<ExportPrintSuccess, ExportPrintError>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExportPrintSuccess {
     /// Destination the artefact landed at (export path, or the temp PNG for
     /// print — removed after spooling).
@@ -66,7 +66,7 @@ pub struct ExportPrintSuccess {
     pub page_index: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExportPrintError {
     PageNotFound,
     RasterizationFailed(String),
