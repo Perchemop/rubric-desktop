@@ -122,7 +122,7 @@ impl PanelAccessBar {
 
         // Right-click anywhere on the bar toggles auto-hide (AC-16).
         if ui
-            .interact(ui.min_rect(), ui.id().with("access_bar_bg"), Sense::click())
+            .interact(ui.min_rect(), ui.scope_id().with("access_bar_bg"), Sense::click())
             .secondary_clicked()
         {
             self.auto_hide = !self.auto_hide;
