@@ -113,25 +113,25 @@ impl SplitWheelOverlay {
         let arrows: [(SplitZone, Pos2, egui::Align2, f32); 4] = [
             (
                 SplitZone::Left,
-                rect.left_center(),
+                egui::pos2(rect.min.x, rect.center().y),
                 egui::Align2::RIGHT_CENTER,
                 14.0,
             ),
             (
                 SplitZone::Right,
-                rect.right_center(),
+                egui::pos2(rect.max.x, rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 14.0,
             ),
             (
                 SplitZone::Top,
-                rect.top_center(),
+                egui::pos2(rect.center().x, rect.min.y),
                 egui::Align2::CENTER_BOTTOM,
                 14.0,
             ),
             (
                 SplitZone::Bottom,
-                rect.bottom_center(),
+                egui::pos2(rect.center().x, rect.max.y),
                 egui::Align2::CENTER_TOP,
                 14.0,
             ),
