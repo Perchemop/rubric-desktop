@@ -316,7 +316,7 @@ pub(crate) fn render_page_to_png_bytes(
     ui_state.pan = Vec2::ZERO;
     ui_state.page_origin = Pos2::ZERO;
     let mut draw_state = draw_state.clone();
-    let full_output = ctx.run_ui(raw_input, |ui| {
+    let mut full_output = ctx.run_ui(raw_input, |ui| {
         egui::CentralPanel::default().show(ui, |ui| {
             let _ = canvas::draw_canvas(
                 ui,
@@ -368,6 +368,11 @@ pub(crate) fn render_page_to_png_bytes(
     }
     let texture_lookup = |id: TextureId| -> Option<ColorImage> { texture_images.get(&id).cloned() };
     let img = rasterize_primitives(&clipped, size, texture_lookup);
+
+    // The texture images were collected above; drop the deltas cleanly so the
+    // headless context's drop check (debug builds) does not fire on the
+    // unapplied font-atlas delta (epaint `TexturesDelta::drop` debug_assert).
+    full_output.textures_delta.clear();
 
     // Encode PNG.
     let mut rgba = image::RgbaImage::new(img.size[0] as u32, img.size[1] as u32);

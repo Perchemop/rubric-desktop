@@ -10,7 +10,7 @@ use egui::{Pos2, TextureHandle, Ui, Vec2};
 
 use crate::data::{
     autosave, autosave_due, load_prefs, load_project, load_recent, normalise_project_filename,
-    print_image, render_page_to_png_bytes, save_prefs, save_project, save_recent, DataError,
+    save_prefs, save_project, save_recent,
 };
 use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
@@ -528,6 +528,12 @@ pub struct RubricApp {
     /// work off the UI thread; Slice 5). Long-lived: it survives project
     /// switches because it is stateless across documents.
     pub(crate) render_worker: Option<crate::data::render_worker::RenderWorker>,
+    /// Shared async export/print worker for page-image export and print
+    /// rasterization (UI audit P1-2: move heavy work off the UI thread).
+    /// Lazily spawned on first use; long-lived across project switches.
+    pub(crate) export_print_worker: Option<crate::data::export_print_worker::ExportPrintWorker>,
+    /// Next export/print job ID (monotonically increasing).
+    pub(crate) export_print_next_job_id: u64,
     /// Repository used for issue URLs and release checks.
     pub(crate) repo: String,
     /// The persisted workspace layout (docking/split state) loaded from prefs.
@@ -691,6 +697,8 @@ impl RubricApp {
             }),
             update: Arc::new(Mutex::new(UpdateCheck::default())),
             render_worker: None,
+            export_print_worker: None,
+            export_print_next_job_id: 0,
             repo: "Perchemop/rubric-desktop".to_string(),
             update_check_tag: None,
             tool_chest_library: prefs.tool_chest_library.clone(),
@@ -727,6 +735,24 @@ impl RubricApp {
             *slot = Some(crate::data::render_worker::RenderWorker::spawn(ctx));
         }
         slot.as_ref().expect("worker just spawned")
+    }
+
+    /// Ensure the shared async export/print worker exists and return it.
+    /// Lazily spawns on first use; long-lived across project switches (the
+    /// per-job project snapshot travels in the request envelope, so the
+    /// worker itself is stateless across documents).
+    pub(crate) fn ensure_export_print_worker<'a>(
+        worker_slot: &'a mut Option<crate::data::export_print_worker::ExportPrintWorker>,
+        ctx: &'a egui::Context,
+    ) -> &'a crate::data::export_print_worker::ExportPrintWorker {
+        if worker_slot.is_none() {
+            *worker_slot = Some(crate::data::export_print_worker::ExportPrintWorker::spawn(
+                ctx,
+            ));
+        }
+        worker_slot
+            .as_ref()
+            .expect("export/print worker just spawned")
     }
 
     /// Width the pages sidebar rasterises thumbnails at. Drained worker
@@ -2129,80 +2155,46 @@ impl RubricApp {
         }
     }
 
-    /// Export the currently displayed page as a PNG image.
-    pub(crate) fn export_page_image(&mut self, path: PathBuf) -> Result<(), DataError> {
-        let mut last_page_pos: Option<Pt> = None;
-        let project = self.history.current_mut();
-        let bytes = match render_page_to_png_bytes(
-            project,
-            &self.ui,
-            &self.draw,
-            &mut self.page_textures,
-            &mut self.failed_page_textures,
-            &mut self.bg_error,
-            &mut last_page_pos,
-        ) {
-            Ok(b) => b,
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Export failed: {e}"));
-                return Err(e);
-            }
+    /// Export the currently displayed page as a PNG image (UI audit P1-2).
+    /// Enqueues a snapshot request on the export/print worker and returns
+    /// immediately; the outcome is handled asynchronously in `run_logic`
+    /// (success/error toast with the written path).
+    pub(crate) fn export_page_image(&mut self, ctx: &egui::Context, path: PathBuf) {
+        let worker = Self::ensure_export_print_worker(&mut self.export_print_worker, ctx);
+        let job_id = self.export_print_next_job_id;
+        self.export_print_next_job_id += 1;
+
+        let request = crate::data::export_print_worker::ExportPrintRequest {
+            job: crate::domain::export_print::ExportPrintJob::export_png(
+                job_id,
+                self.ui.current_page,
+                path.display().to_string(),
+            ),
+            project: self.history.current().clone(),
+            ui_state: self.ui.clone(),
+            draw_state: self.draw.clone(),
         };
-        match std::fs::write(&path, &bytes) {
-            Ok(()) => {
-                self.set_status(
-                    StatusKind::Success,
-                    format!("Page image exported: {}", path.display()),
-                );
-                Ok(())
-            }
-            Err(e) => {
-                let err = DataError::Io(e);
-                self.set_status(StatusKind::Error, format!("Export failed: {err}"));
-                Err(err)
-            }
-        }
+        worker.submit(request);
+        self.set_status(StatusKind::Info, "Exporting page image…");
     }
 
-    /// Send the currently displayed page to the default printer.
-    pub(crate) fn print_page(&mut self) -> Result<(), DataError> {
-        let mut last_page_pos: Option<Pt> = None;
-        let project = self.history.current_mut();
-        let bytes = match render_page_to_png_bytes(
-            project,
-            &self.ui,
-            &self.draw,
-            &mut self.page_textures,
-            &mut self.failed_page_textures,
-            &mut self.bg_error,
-            &mut last_page_pos,
-        ) {
-            Ok(b) => b,
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Print failed: {e}"));
-                return Err(e);
-            }
+    /// Send the currently displayed page to the default printer (UI audit
+    /// P1-2). Enqueues a snapshot request on the export/print worker and
+    /// returns immediately; the outcome is handled asynchronously in
+    /// `run_logic` (success/error toast).
+    pub(crate) fn print_page(&mut self, ctx: &egui::Context) {
+        let worker = Self::ensure_export_print_worker(&mut self.export_print_worker, ctx);
+        let job_id = self.export_print_next_job_id;
+        self.export_print_next_job_id += 1;
+
+        let request = crate::data::export_print_worker::ExportPrintRequest {
+            job: crate::domain::export_print::ExportPrintJob::print(job_id, self.ui.current_page),
+            project: self.history.current().clone(),
+            ui_state: self.ui.clone(),
+            draw_state: self.draw.clone(),
         };
-        let temp_path =
-            std::env::temp_dir().join(format!("rubric_print_{}.png", uuid::Uuid::new_v4()));
-        if let Err(e) = std::fs::write(&temp_path, &bytes) {
-            let err = DataError::Io(e);
-            self.set_status(StatusKind::Error, format!("Print failed: {err}"));
-            return Err(err);
-        }
-        let result = print_image(&temp_path);
-        // Don't leak the temporary PNG, regardless of print outcome.
-        let _ = std::fs::remove_file(&temp_path);
-        match result {
-            Ok(()) => {
-                self.set_status(StatusKind::Success, "Print job sent".to_string());
-                Ok(())
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Print failed: {e}"));
-                Err(e)
-            }
-        }
+        worker.submit(request);
+        self.set_status(StatusKind::Info, "Sending print job…");
     }
 
     /// Flatten the currently displayed page — with its visible markups — into
@@ -2643,6 +2635,37 @@ impl RubricApp {
             }
         }
 
+        // Drain export/print worker outcomes (P1-2: off-thread export/print).
+        if let Some(worker) = &self.export_print_worker {
+            for outcome in worker.try_drain() {
+                match outcome.result {
+                    Ok(success) => {
+                        self.set_toast(
+                            StatusKind::Success,
+                            format!("Page {} exported: {}", success.page_index + 1, success.path),
+                        );
+                    }
+                    Err(e) => {
+                        let msg = match e {
+                            crate::domain::export_print::ExportPrintError::RasterizationFailed(
+                                s,
+                            ) => format!("Export failed: {s}"),
+                            crate::domain::export_print::ExportPrintError::PrintDialogFailed(s) => {
+                                format!("Print failed: {s}")
+                            }
+                            crate::domain::export_print::ExportPrintError::WriteFailed(s) => {
+                                format!("Export failed: could not write file: {s}")
+                            }
+                            crate::domain::export_print::ExportPrintError::PageNotFound => {
+                                "Export failed: page not found".into()
+                            }
+                        };
+                        self.set_toast(StatusKind::Error, msg);
+                    }
+                }
+            }
+        }
+
         // Refresh the enablement snapshot the shared context menu reads, so
         // Undo/Redo are greyed out whenever the history stack cannot serve
         // them (audit M19).
@@ -2734,7 +2757,7 @@ impl RubricApp {
                 self.import_pdf_dialog();
             }
             if i.modifiers.command && i.key_pressed(egui::Key::P) {
-                let _ = self.print_page();
+                self.print_page(ctx);
             }
             if i.modifiers.command && i.key_pressed(egui::Key::Plus) {
                 self.set_zoom_level(self.ui.zoom * 1.25);

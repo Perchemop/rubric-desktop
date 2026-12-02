@@ -6,6 +6,7 @@ pub mod bates;
 pub mod commands;
 pub mod diff;
 pub mod document;
+pub mod export_print;
 pub mod geom;
 pub mod grid;
 pub mod markup;
