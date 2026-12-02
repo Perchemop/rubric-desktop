@@ -3257,10 +3257,11 @@ mod headless_tests {
             ],
             ..RawInput::default()
         };
-        let _ = ctx.run_ui(input, |ui| {
+        let mut output = ctx.run_ui(input, |ui| {
             app.run_logic(ui.ctx());
             app.draw_ui(ui);
         });
+        output.textures_delta.clear();
 
         assert!(
             app.panel_manager.dragging.is_none(),
@@ -3297,10 +3298,11 @@ mod headless_tests {
             ],
             ..RawInput::default()
         };
-        let _ = ctx.run_ui(input, |ui| {
+        let mut output = ctx.run_ui(input, |ui| {
             app.run_logic(ui.ctx());
             app.draw_ui(ui);
         });
+        output.textures_delta.clear();
 
         assert!(app.ui.inspector_visible, "the dropped panel must show");
         assert!(
