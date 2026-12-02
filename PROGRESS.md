@@ -1,3 +1,32 @@
+## P1-2 Part 2 — Bug-Report Submit Off-Thread (CI green, PR #283 merged)
+
+UI/UX audit P1-2 final item: the blocking bug-report HTTP POST now runs on a
+worker thread. The dialog stays open with a disabled "Sending…" button while
+the submit is in flight; the outcome is drained each frame — success closes
+the dialog ("Bug report sent — thank you"), failure keeps it open with the
+user's notes intact for retry.
+
+### Shipped (PR #283, commit f97346e, CI SUCCESS)
+- **Shared state** (`ui/app.rs`): `BugReportSubmitState { running, outcome }`
+  in an `Arc<Mutex<…>>` on `RubricApp` — the worker thread writes the
+  outcome and requests a repaint; the UI drains it at the top of
+  `draw_bug_report` (guard scoped tightly to keep borrows disjoint).
+- **Send path**: `crash_report::submit` moved into a `std::thread::spawn`
+  closure owning `repo`/`issue`/`token` clones — the token still travels
+  only in memory, never to disk (guide §7.1 preserved).
+- **UI feedback**: Send button disabled with "Sending…" label while running;
+  success/error toasts on completion; notes never lost on failure.
+- **Headless test**: `bug_report_outcome_drain_closes_on_success_keeps_on_failure`
+  — verifies the drain closes the dialog on success and keeps it (with
+  notes) on failure.
+
+### P1-2 now fully closed
+All heavy work is off the UI thread: page backgrounds + thumbnails (render
+worker, PRs #160/#169/#167/#175), export/print rasterization
+(`ExportPrintWorker`, PR #279), and bug-report HTTP submit (this PR).
+
+---
+
 ## P1-2 Part 1 — Export/Print Off-Thread Worker (CI green, PR #279 merged)
 
 UI/UX audit P1-2 ("move heavy work off the UI thread"): page-image export and
