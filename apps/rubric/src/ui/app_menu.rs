@@ -570,6 +570,17 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     }
                 }
             });
+            ui.separator();
+            // Toolbar customization (F-608): opens the 4-pane customize
+            // dialog with live preview and drag-to-assign commands.
+            if ui.button("Customize Toolbars…").clicked() {
+                app.toolbar_customize_state.open = true;
+                app.set_status(
+                    crate::ui::app::StatusKind::Info,
+                    "Toolbar customization opened",
+                );
+                ui.close();
+            }
         });
         ui.menu_button("Profiles", |ui| {
             // Real saved profiles from the ProfileStore. Names only — no

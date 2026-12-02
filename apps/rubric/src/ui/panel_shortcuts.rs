@@ -72,21 +72,21 @@ impl PanelShortcutRegistry {
     }
 
     /// Handle keyboard input this frame. Toggles panel on matching shortcut.
-    pub fn handle(&self, ctx: &Context, manager: &mut PanelManager, focused: &mut Option<PanelId>) {
+    pub fn handle(&self, ctx: &Context, manager: &mut PanelManager) {
         ctx.input(|input| {
             for (panel, sc) in &self.shortcuts {
                 if input.key_pressed(sc.key) && input.modifiers == sc.modifiers {
                     // toggle behavior: hidden->show, visible->focus, focused->hide
                     if manager.is_visible(panel.clone()) {
-                        if focused.as_ref() == Some(panel) {
+                        if manager.focused_panel.as_ref() == Some(panel) {
                             manager.toggle_panel(panel.clone());
-                            *focused = None;
+                            manager.focused_panel = None;
                         } else {
-                            *focused = Some(panel.clone());
+                            manager.focused_panel = Some(panel.clone());
                         }
                     } else {
                         manager.toggle_panel(panel.clone());
-                        *focused = Some(panel.clone());
+                        manager.focused_panel = Some(panel.clone());
                     }
                 }
             }

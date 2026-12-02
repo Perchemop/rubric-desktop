@@ -550,6 +550,13 @@ pub struct RubricApp {
     pub(crate) panel_manager: crate::ui::panel_manager::PanelManager,
     /// Toolbar manager for customization and rendering (F-608).
     pub(crate) toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager,
+    /// State for the 4-pane toolbar customization dialog (F-608).
+    pub(crate) toolbar_customize_state:
+        crate::ui::toolbar_customize_dialog::ToolbarCustomizeDialogState,
+    /// Split Wheel overlay shown while a panel drag targets a dock (F-607).
+    pub(crate) split_wheel: crate::ui::split_wheel::SplitWheelOverlay,
+    /// Panel Access Bar (F-607): left-edge strip toggling/dragging panels.
+    pub(crate) access_bar: crate::ui::panel_access_bar::PanelAccessBar,
     /// App-level settings (preferences).
     pub(crate) settings: crate::domain::project::Settings,
 }
@@ -700,6 +707,10 @@ impl RubricApp {
                 crate::domain::workspace::WorkspaceState::default(),
             ),
             toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager::new(),
+            toolbar_customize_state:
+                crate::ui::toolbar_customize_dialog::ToolbarCustomizeDialogState::default(),
+            split_wheel: crate::ui::split_wheel::SplitWheelOverlay::default(),
+            access_bar: crate::ui::panel_access_bar::PanelAccessBar::default(),
             settings: crate::domain::project::Settings::default(),
         }
     }
@@ -1855,6 +1866,77 @@ impl RubricApp {
         self.toast = Some((kind, msg.into(), Instant::now()));
     }
 
+    /// Toggle the left panel group (Pages / Tools / Tool Chest). Shared by the
+    /// Ctrl+1 shortcut and the Panel Access Bar entry (F-607-T4).
+    pub(crate) fn toggle_left_panel(&mut self) {
+        self.ui.focus_mode = false;
+        self.ui.left_panel_visible = !self.ui.left_panel_visible;
+        self.set_toast(
+            StatusKind::Info,
+            if self.ui.left_panel_visible {
+                "Left panel shown"
+            } else {
+                "Left panel hidden"
+            },
+        );
+    }
+
+    /// Toggle the inspector (right) panel. Shared by Ctrl+2 and the access bar.
+    pub(crate) fn toggle_inspector(&mut self) {
+        self.ui.focus_mode = false;
+        self.ui.inspector_visible = !self.ui.inspector_visible;
+        self.set_toast(
+            StatusKind::Info,
+            if self.ui.inspector_visible {
+                "Inspector shown"
+            } else {
+                "Inspector hidden"
+            },
+        );
+    }
+
+    /// Toggle the bottom panel group (Markups List / Quantities). Shared by
+    /// Ctrl+3 and the access bar.
+    pub(crate) fn toggle_bottom_panel(&mut self) {
+        self.ui.focus_mode = false;
+        self.ui.bottom_panel_visible = !self.ui.bottom_panel_visible;
+        self.set_toast(
+            StatusKind::Info,
+            if self.ui.bottom_panel_visible {
+                "Bottom panel shown"
+            } else {
+                "Bottom panel hidden"
+            },
+        );
+    }
+
+    /// Make a panel dropped via the Split Wheel visible (F-607-T2 commit).
+    /// The panel groups map onto the app's real panels; unknown ids only
+    /// update the workspace model.
+    fn show_dropped_panel(&mut self, panel: &crate::domain::workspace::PanelId) {
+        use crate::domain::workspace::PanelId;
+        self.ui.focus_mode = false;
+        match panel {
+            PanelId::Thumbnails | PanelId::Layers | PanelId::ToolChest | PanelId::Stamps => {
+                self.ui.left_panel_visible = true;
+            }
+            PanelId::Properties | PanelId::Inspector => {
+                self.ui.inspector_visible = true;
+            }
+            PanelId::MarkupsList | PanelId::Measurements | PanelId::Quantities => {
+                self.ui.bottom_panel_visible = true;
+            }
+            PanelId::Pages | PanelId::Tools | PanelId::Other(_) => {
+                self.ui.left_panel_visible = true;
+            }
+        }
+        // Keep the workspace model in sync so profiles persist the drop.
+        if !self.panel_manager.workspace.open.contains(panel) {
+            self.panel_manager
+                .dock_panel(panel.clone(), crate::domain::workspace::Region::Left);
+        }
+    }
+
     /// Push a snapshot without touching the status bar. Used when the canvas
     /// already set a more specific status earlier in the same frame.
     pub(crate) fn push_snapshot_quiet(&mut self) {
@@ -2524,6 +2606,43 @@ impl RubricApp {
             self.import_pdf_from_path(file.path());
         }
 
+        // Split Wheel overlay (F-607-T2): while a panel is being dragged out
+        // of the access bar the wheel follows the pointer and highlights the
+        // zone under it (100 ms fade-in); Escape cancels the drag (AC-06) and
+        // releasing the pointer over a zone commits it — the dropped panel
+        // group becomes visible and focused.
+        if self.panel_manager.dragging.is_some() {
+            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.panel_manager.cancel_drag();
+                self.split_wheel.hide();
+                self.set_toast(StatusKind::Info, "Panel move cancelled");
+            } else {
+                let pointer = ctx.input(|i| i.pointer.hover_pos());
+                if let Some(pos) = pointer {
+                    // Only restart the fade-in on the first frame of the drag;
+                    // afterwards just track the pointer so the 100 ms
+                    // animation can complete.
+                    if self.split_wheel.visible {
+                        self.split_wheel.center = pos;
+                    } else {
+                        self.split_wheel.show(pos);
+                    }
+                }
+                self.panel_manager.active_zone = pointer.and_then(|p| self.split_wheel.hit_zone(p));
+                if ctx.input(|i| i.pointer.any_released()) {
+                    let zone = self.panel_manager.active_zone;
+                    let dragged = self.panel_manager.dragging.clone();
+                    self.panel_manager.cancel_drag();
+                    self.split_wheel.hide();
+                    if let (Some(_zone), Some(panel)) = (zone, dragged) {
+                        self.show_dropped_panel(&panel);
+                        self.panel_manager.focused_panel = Some(panel.clone());
+                        self.set_toast(StatusKind::Info, format!("{} docked", panel));
+                    }
+                }
+            }
+        }
+
         // Refresh the enablement snapshot the shared context menu reads, so
         // Undo/Redo are greyed out whenever the history stack cannot serve
         // them (audit M19).
@@ -2630,40 +2749,13 @@ impl RubricApp {
             // inspector, Ctrl+3 bottom panel. Focus mode hides everything, so
             // Ctrl+0 (or the View menu) leaves it.
             if i.modifiers.command && i.key_pressed(egui::Key::Num1) && !wants_kb {
-                self.ui.focus_mode = false;
-                self.ui.left_panel_visible = !self.ui.left_panel_visible;
-                self.set_toast(
-                    StatusKind::Info,
-                    if self.ui.left_panel_visible {
-                        "Left panel shown"
-                    } else {
-                        "Left panel hidden"
-                    },
-                );
+                self.toggle_left_panel();
             }
             if i.modifiers.command && i.key_pressed(egui::Key::Num2) && !wants_kb {
-                self.ui.focus_mode = false;
-                self.ui.inspector_visible = !self.ui.inspector_visible;
-                self.set_toast(
-                    StatusKind::Info,
-                    if self.ui.inspector_visible {
-                        "Inspector shown"
-                    } else {
-                        "Inspector hidden"
-                    },
-                );
+                self.toggle_inspector();
             }
             if i.modifiers.command && i.key_pressed(egui::Key::Num3) && !wants_kb {
-                self.ui.focus_mode = false;
-                self.ui.bottom_panel_visible = !self.ui.bottom_panel_visible;
-                self.set_toast(
-                    StatusKind::Info,
-                    if self.ui.bottom_panel_visible {
-                        "Bottom panel shown"
-                    } else {
-                        "Bottom panel hidden"
-                    },
-                );
+                self.toggle_bottom_panel();
             }
             if i.modifiers.command && i.key_pressed(egui::Key::A) && !wants_kb {
                 // Select All on the current page (full-app audit M5/M10); the
@@ -2838,6 +2930,55 @@ impl RubricApp {
         }
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("toolbar").show(ui, |ui| self.top_bar(ui));
+
+        // Panel Access Bar (F-607-T4): left-edge strip listing the app's
+        // panel groups. Click toggles the panel (same path as Ctrl+1..3);
+        // dragging starts a dock drag that the Split Wheel overlay completes;
+        // right-click on the bar toggles auto-hide.
+        let bar_action = {
+            let entries = [
+                crate::ui::panel_access_bar::AccessBarEntry {
+                    label: "Left Panel".into(),
+                    short: "\u{2630}".into(),
+                    visible: self.ui.left_panel_visible,
+                    hint: "Ctrl+1".into(),
+                },
+                crate::ui::panel_access_bar::AccessBarEntry {
+                    label: "Inspector".into(),
+                    short: "\u{2139}".into(),
+                    visible: self.ui.inspector_visible,
+                    hint: "Ctrl+2".into(),
+                },
+                crate::ui::panel_access_bar::AccessBarEntry {
+                    label: "Bottom Panel".into(),
+                    short: "\u{2261}".into(),
+                    visible: self.ui.bottom_panel_visible,
+                    hint: "Ctrl+3".into(),
+                },
+            ];
+            let bar = &mut self.access_bar;
+            let width = bar.width();
+            egui::Panel::left("panel_access_bar")
+                .resizable(false)
+                .exact_size(width)
+                .show(ui, |ui| bar.show(ui, &entries))
+                .inner
+        };
+        match bar_action {
+            crate::ui::panel_access_bar::AccessBarAction::Toggled(0) => self.toggle_left_panel(),
+            crate::ui::panel_access_bar::AccessBarAction::Toggled(1) => self.toggle_inspector(),
+            crate::ui::panel_access_bar::AccessBarAction::Toggled(2) => self.toggle_bottom_panel(),
+            crate::ui::panel_access_bar::AccessBarAction::Toggled(_) => {}
+            crate::ui::panel_access_bar::AccessBarAction::DragStarted(i) => {
+                let panel = match i {
+                    0 => crate::domain::workspace::PanelId::Thumbnails,
+                    1 => crate::domain::workspace::PanelId::Properties,
+                    _ => crate::domain::workspace::PanelId::MarkupsList,
+                };
+                self.panel_manager.begin_drag(panel);
+            }
+            crate::ui::panel_access_bar::AccessBarAction::None => {}
+        }
         // Consolidated left panel (UI redesign T1): Pages, Tools, and the
         // Tool Chest live in one tabbed container so the canvas keeps the
         // space the three stacked panels used to take. Ctrl+1 toggles (T5).
@@ -2910,6 +3051,26 @@ impl RubricApp {
         crate::ui::profile_manager_dialog::draw(self, ui.ctx());
         crate::ui::save_profile_dialog::draw(self, ui.ctx());
         crate::ui::auto_save_profile::draw(self, ui.ctx());
+
+        // Toolbar customization dialog (F-608): 4-pane live-preview editor.
+        // Returns true when the config changed; the toolbar manager marks
+        // itself dirty so the app shell debounce-saves to the profile.
+        {
+            let commands = crate::ui::toolbar_customize_dialog::default_commands();
+            let state = &mut self.toolbar_customize_state;
+            let toolbars = &mut self.toolbar_manager.toolbars;
+            let lock = &mut self.toolbar_manager.lock;
+            if crate::ui::toolbar_customize_dialog::show(ui.ctx(), state, &commands, toolbars, lock)
+            {
+                self.toolbar_manager.set_dirty();
+            }
+        }
+
+        // Split Wheel overlay paint (F-607-T2): 4-zone dock target following
+        // the pointer while a panel drag is active; the zone under the cursor
+        // is highlighted. Painted last so it sits above all panels.
+        let active_zone = self.panel_manager.active_zone;
+        self.split_wheel.render_in_ui(ui, active_zone);
 
         // Report export dialog (session state only).
         let mut do_export = false;
@@ -3072,6 +3233,84 @@ mod headless_tests {
             app.draw_ui(ui);
         });
         second.textures_delta.clear();
+    }
+
+    /// F-607-T2 AC-06: Escape cancels an active panel drag and hides the
+    /// Split Wheel; the cancelled drop shows nothing.
+    #[test]
+    fn split_wheel_escape_cancels_drag() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        app.panel_manager
+            .begin_drag(crate::domain::workspace::PanelId::Properties);
+        let input = RawInput {
+            events: vec![
+                egui::Event::PointerMoved(egui::Pos2::new(400.0, 300.0)),
+                egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            ..RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        output.textures_delta.clear();
+
+        assert!(
+            app.panel_manager.dragging.is_none(),
+            "Escape must cancel the drag"
+        );
+        assert!(!app.split_wheel.visible, "the wheel must hide after cancel");
+        assert!(
+            app.panel_manager.active_zone.is_none(),
+            "no zone stays highlighted after cancel"
+        );
+    }
+
+    /// F-607-T2: releasing the pointer over a zone commits the drop — the
+    /// dropped panel group becomes visible and focused.
+    #[test]
+    fn split_wheel_release_commits_drop() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        app.ui.inspector_visible = false;
+        app.panel_manager
+            .begin_drag(crate::domain::workspace::PanelId::Properties);
+        app.panel_manager.active_zone = Some(crate::ui::panel_manager::SplitZone::Left);
+
+        let input = RawInput {
+            events: vec![
+                egui::Event::PointerMoved(egui::Pos2::new(400.0, 300.0)),
+                egui::Event::PointerButton {
+                    pos: egui::Pos2::new(400.0, 300.0),
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            ..RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        output.textures_delta.clear();
+
+        assert!(app.ui.inspector_visible, "the dropped panel must show");
+        assert!(
+            app.panel_manager.focused_panel == Some(crate::domain::workspace::PanelId::Properties),
+            "the dropped panel must be focused"
+        );
+        assert!(app.panel_manager.dragging.is_none(), "drag ends on drop");
+        assert!(!app.split_wheel.visible, "wheel hides after commit");
     }
 }
 
