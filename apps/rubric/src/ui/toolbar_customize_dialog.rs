@@ -57,7 +57,7 @@ impl ToolbarCustomizeDialogState {
 }
 
 /// Convert domain CommandInfo to UI CommandEntry.
-pub fn command_info_to_entry(info: &crate::domain::commands::CommandInfo) -> CommandEntry {
+pub fn command_info_to_entry(info: &crate::domain::toolbar::CommandInfo) -> CommandEntry {
     CommandEntry {
         id: info.id.clone(),
         name: info.name.clone(),

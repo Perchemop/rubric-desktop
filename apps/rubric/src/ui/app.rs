@@ -2620,7 +2620,9 @@ impl RubricApp {
                 self.fit_page();
                 self.set_toast(StatusKind::Info, "Fit to view");
             }
-            "pf" => self.jump_to_page(0),
+            "pf" => {
+                self.jump_to_page(0);
+            }
             "pp" => {
                 let current = self.ui.current_page;
                 if current > 0 {
