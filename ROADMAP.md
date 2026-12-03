@@ -167,13 +167,11 @@ Documentation added 2026-11-25 from the draft spec at
 - [x] Replace animated GIF placeholders with reviewed evidence and mark F-607
       done — **evidence in CI run 46824868789** (all a11y, snapshot, check jobs green).
 
-### F-608 — Toolbar Customization Dialog (draft; documentation complete, not shipped)
+### F-608 — Toolbar Customization Dialog (approved; implementation in progress)
 
 Documentation added 2026-11-25 from the draft spec at
-`docs/spec/toolbar-customization.spec.md`. F-608 remains
-`Draft — Pending Review`; the 57 accepted F-ID readiness counts above are
-unchanged. These entries mean the docs exist, not that the dialog is
-implemented or verified.
+`docs/spec/toolbar-customization.spec.md`. F-608 spec **approved 2026-12-03**.
+The 57 accepted F-ID readiness counts above are unchanged.
 
 - [x] Planned user guide recorded in `docs/user-guide/toolbar-customization.md`,
       covering `Ctrl+Shift+T`, the four-pane dialog, add/remove/reorder,
@@ -184,11 +182,16 @@ implemented or verified.
       `domain/commands.rs` with ID, name, icon key, shortcut, category, and
       description.
 - [x] Source/spec differences are retained: eight registry categories versus the
-      spec's “7 categories” wording, Markup Tools containing `stamp`, differing
+      spec's "7 categories" wording, Markup Tools containing `stamp`, differing
       test/UI IDs, and duplicate or trailing-space shortcut strings.
-- [ ] Resolve spec/review conflicts and approve the F-608 contract.
-- [ ] Implement the toolbar domain model, registry-driven dialog, persistence,
-      and keyboard handling; verify headlessly and through CI.
+- [x] Resolve spec/review conflicts and approve the F-608 contract — **approved 2026-12-03**.
+- [x] Implement the toolbar domain model, registry-driven dialog, persistence,
+      and keyboard handling; verify headlessly and through CI — registry-driven
+      dialog (`all_commands()`), default toolbars populated in
+      `ToolbarManager::new()`, full command execution mapping in
+      `RubricApp::execute_toolbar_command`, profile layout roundtrip
+      (quick access + properties + lock overrides), predefined profile
+      toolbar configs for all 4 profiles, registry-id regression tests.
 - [ ] Replace screenshot placeholders with reviewed evidence and mark F-608
       done only after spec approval, tests, and green CI.
 

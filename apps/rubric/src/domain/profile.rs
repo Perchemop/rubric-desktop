@@ -162,31 +162,74 @@ impl Default for Profile {
 #[serde(rename_all = "camelCase")]
 pub struct ToolbarLayout {
     /// Whether the main toolbar is visible.
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub visible: bool,
 
-    /// Order of tools in the toolbar (by name).
+    /// Order of tools in the main toolbar (by command ID).
     #[serde(default)]
     pub tool_order: Vec<String>,
 
-    /// Whether the toolbar is locked (user cannot reorder).
+    /// Whether the main toolbar is locked (user cannot reorder).
     #[serde(default)]
     pub locked: bool,
+
+    /// Quick Access Area configuration.
+    #[serde(default)]
+    pub quick_access: Option<QuickAccessLayout>,
+
+    /// Properties Toolbar configuration.
+    #[serde(default)]
+    pub properties_toolbar: Option<PropertiesToolbarLayout>,
 
     /// Custom toolbar configurations.
     #[serde(default)]
     pub custom_toolbars: BTreeMap<String, CustomToolbar>,
+
+    /// Per-toolbar lock overrides: key = toolbar id, value = locked.
+    /// When `true`, the toolbar is locked even if global lock is off.
+    /// When `false`, the toolbar is unlocked even if global lock is on.
+    #[serde(default)]
+    pub lock_overrides: BTreeMap<String, bool>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for ToolbarLayout {
     fn default() -> Self {
         Self {
             visible: true,
-            tool_order: Vec::new(), // Uses default from Tool enum
+            tool_order: Vec::new(),
             locked: false,
+            quick_access: None,
+            properties_toolbar: None,
             custom_toolbars: BTreeMap::new(),
+            lock_overrides: BTreeMap::new(),
         }
     }
+}
+
+/// Quick Access Area layout for profile storage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickAccessLayout {
+    /// Commands in the quick access area (5-12 items).
+    #[serde(default)]
+    pub commands: Vec<String>,
+}
+
+/// Properties Toolbar layout for profile storage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PropertiesToolbarLayout {
+    /// Whether the properties toolbar is visible.
+    #[serde(default = "default_true")]
+    pub visible: bool,
+
+    /// Properties toolbar items (command IDs).
+    #[serde(default)]
+    pub items: Vec<String>,
 }
 
 /// A custom toolbar with specific tools.

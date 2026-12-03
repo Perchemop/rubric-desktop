@@ -13,7 +13,9 @@ use super::grid::Grid;
 use super::panel::predefined_layouts::{
     default as default_panel_layout, markup, measurement, review,
 };
-use super::profile::{CanvasSettings, MeasurementDefaults, Profile, ToolbarLayout};
+use super::profile::{
+    CanvasSettings, MeasurementDefaults, Profile, ToolbarLayout, QuickAccessLayout, PropertiesToolbarLayout,
+};
 use super::units::{MeasureUnit, Scale};
 
 /// Predefined profile IDs (for reliable identification).
@@ -46,9 +48,32 @@ pub fn create_default_profile() -> Profile {
         panel_layout: default_panel_layout(),
         toolbar_layout: ToolbarLayout {
             visible: true,
-            tool_order: Vec::new(),
+            tool_order: vec![
+                // Selection & Navigation
+                "sel".into(), "pan".into(), "zi".into(), "zo".into(), "zf".into(),
+                // Markup Tools - balanced selection
+                "hl".into(), "sk".into(), "ul".into(), "txt".into(),
+                "stamp".into(), "rect".into(), "ell".into(), "ink".into(),
+                // Measurement Tools - basic
+                "ln".into(), "ar".into(), "perim".into(), "cal".into(), "unit".into(),
+                // Review & Comment
+                "status".into(), "add_cm".into(), "author".into(),
+                // Edit & Modify
+                "copy_prop".into(), "paste_prop".into(), "toggle_lock".into(),
+            ],
             locked: false,
+            quick_access: Some(QuickAccessLayout {
+                commands: vec![
+                    "save".into(), "zi".into(), "zo".into(), "zf".into(), "sel".into(),
+                    "hl".into(), "ln".into(), "add_cm".into(),
+                ],
+            }),
+            properties_toolbar: Some(PropertiesToolbarLayout {
+                visible: true,
+                items: vec!["copy_prop".into(), "paste_prop".into(), "toggle_lock".into()],
+            }),
             custom_toolbars: std::collections::BTreeMap::new(),
+            lock_overrides: std::collections::BTreeMap::new(),
         },
         measurement_defaults: MeasurementDefaults {
             unit: MeasureUnit::Point,
@@ -83,9 +108,32 @@ pub fn create_review_profile() -> Profile {
         panel_layout: review(),
         toolbar_layout: ToolbarLayout {
             visible: true,
-            tool_order: Vec::new(),
+            tool_order: vec![
+                // Selection & Navigation
+                "sel".into(), "pan".into(), "zi".into(), "zo".into(), "zf".into(),
+                "pf".into(), "pp".into(), "pn".into(), "pl".into(),
+                // Review & Comment - prominent
+                "status".into(), "add_cm".into(), "show_cm".into(),
+                "author".into(), "report".into(), "review".into(),
+                // Edit & Modify
+                "copy_prop".into(), "paste_prop".into(), "toggle_lock".into(),
+                "bring_fwd".into(), "send_back".into(), "bring_front".into(), "send_back_bt".into(),
+            ],
             locked: false,
+            quick_access: Some(QuickAccessLayout {
+                commands: vec![
+                    "save".into(), "zf".into(), "sel".into(),
+                    "add_cm".into(), "status".into(), "author".into(),
+                    "show_cm".into(), "report".into(), "hl".into(), "txt".into(),
+                ],
+            }),
+            properties_toolbar: Some(PropertiesToolbarLayout {
+                visible: true,
+                items: vec!["copy_prop".into(), "paste_prop".into(), "toggle_lock".into(),
+                    "layer".into()],
+            }),
             custom_toolbars: std::collections::BTreeMap::new(),
+            lock_overrides: std::collections::BTreeMap::new(),
         },
         measurement_defaults: MeasurementDefaults {
             unit: MeasureUnit::Point,
@@ -125,9 +173,32 @@ pub fn create_measurement_profile() -> Profile {
         panel_layout: measurement(),
         toolbar_layout: ToolbarLayout {
             visible: true,
-            tool_order: Vec::new(),
+            tool_order: vec![
+                // Selection & Navigation
+                "sel".into(), "pan".into(), "zi".into(), "zo".into(), "zf".into(),
+                // Measurement Tools - prominent
+                "ln".into(), "perim".into(), "ar".into(), "ang".into(),
+                "dia".into(), "rad".into(), "cnt".into(), "cal".into(),
+                "unit".into(),
+                // Edit & Modify
+                "copy_prop".into(), "paste_prop".into(), "toggle_lock".into(),
+                "layer".into(),
+            ],
             locked: false,
+            quick_access: Some(QuickAccessLayout {
+                commands: vec![
+                    "save".into(), "zf".into(), "sel".into(),
+                    "ln".into(), "ar".into(), "perim".into(), "ang".into(), "cal".into(),
+                    "cnt".into(), "unit".into(),
+                ],
+            }),
+            properties_toolbar: Some(PropertiesToolbarLayout {
+                visible: true,
+                items: vec!["copy_prop".into(), "paste_prop".into(), "toggle_lock".into(),
+                    "layer".into(), "cal".into()],
+            }),
             custom_toolbars: std::collections::BTreeMap::new(),
+            lock_overrides: std::collections::BTreeMap::new(),
         },
         measurement_defaults: MeasurementDefaults {
             unit: MeasureUnit::Inch,
@@ -162,9 +233,32 @@ pub fn create_markup_profile() -> Profile {
         panel_layout: markup(),
         toolbar_layout: ToolbarLayout {
             visible: true,
-            tool_order: Vec::new(),
+            tool_order: vec![
+                // Selection & Navigation
+                "sel".into(), "pan".into(), "zi".into(), "zo".into(), "zf".into(),
+                // Markup Tools - prominent
+                "hl".into(), "ul".into(), "txt".into(), "stamp".into(),
+                "rect".into(), "ell".into(), "cld".into(), "pline".into(),
+                "poly".into(), "line".into(), "arrow".into(), "ink".into(),
+                // Edit & Modify
+                "copy_prop".into(), "paste_prop".into(), "toggle_lock".into(),
+                "layer".into(),
+            ],
             locked: false,
+            quick_access: Some(QuickAccessLayout {
+                commands: vec![
+                    "save".into(), "zi".into(), "zo".into(), "zf".into(), "sel".into(),
+                    "hl".into(), "txt".into(), "stamp".into(),
+                    "rect".into(), "ink".into(),
+                ],
+            }),
+            properties_toolbar: Some(PropertiesToolbarLayout {
+                visible: true,
+                items: vec!["copy_prop".into(), "paste_prop".into(), "toggle_lock".into(),
+                    "layer".into()],
+            }),
             custom_toolbars: std::collections::BTreeMap::new(),
+            lock_overrides: std::collections::BTreeMap::new(),
         },
         measurement_defaults: MeasurementDefaults {
             unit: MeasureUnit::Point,
@@ -312,5 +406,73 @@ mod tests {
         let names: std::collections::HashSet<_> =
             profiles.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names.len(), 4, "Profile names should be unique");
+    }
+
+    /// F-608 regression: every command id referenced by a predefined profile
+    /// must exist in the domain command registry. A stale id here silently
+    /// renders as an unknown button and does nothing when clicked.
+    #[test]
+    fn predefined_profile_toolbar_ids_exist_in_registry() {
+        for profile in predefined_profiles() {
+            let tl = &profile.toolbar_layout;
+            for id in &tl.tool_order {
+                if is_structural_marker(id) {
+                    continue;
+                }
+                assert!(
+                    super::super::commands::has_command(id),
+                    "Profile '{}' tool_order references unknown command '{}'",
+                    profile.name,
+                    id
+                );
+            }
+            if let Some(qa) = &tl.quick_access {
+                for id in &qa.commands {
+                    assert!(
+                        super::super::commands::has_command(id),
+                        "Profile '{}' quick_access references unknown command '{}'",
+                        profile.name,
+                        id
+                    );
+                }
+            }
+            if let Some(pt) = &tl.properties_toolbar {
+                for id in &pt.items {
+                    assert!(
+                        super::super::commands::has_command(id),
+                        "Profile '{}' properties_toolbar references unknown command '{}'",
+                        profile.name,
+                        id
+                    );
+                }
+            }
+        }
+    }
+
+    /// Structural markers (divider/spacer) are persisted in flat id lists and
+    /// are not registry commands.
+    fn is_structural_marker(id: &str) -> bool {
+        id == super::toolbar::DIVIDER_MARKER || id == super::toolbar::SPACER_MARKER
+    }
+
+    /// F-608 AC-12: Quick Access Area holds 5-12 tools in every predefined
+    /// profile.
+    #[test]
+    fn predefined_quick_access_within_spec_bounds() {
+        for profile in predefined_profiles() {
+            let qa = profile
+                .toolbar_layout
+                .quick_access
+                .as_ref()
+                .unwrap_or_else(|| {
+                    panic!("Profile '{}' must define a quick_access layout", profile.name)
+                });
+            assert!(
+                qa.commands.len() >= 5 && qa.commands.len() <= 12,
+                "Profile '{}' quick_access has {} tools (spec: 5-12)",
+                profile.name,
+                qa.commands.len()
+            );
+        }
     }
 }

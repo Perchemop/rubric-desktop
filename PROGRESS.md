@@ -1,3 +1,30 @@
+## F-608 Toolbar Customization — Implementation Complete (2026-12-03)
+
+The F-608 Toolbar Customization specification at `docs/spec/toolbar-customization.spec.md` was approved (Product Owner, Tech Lead, UX Designer) and implemented in this slice. All seven pre-implementation gaps closed:
+
+1. `ToolbarManager::new()` now initializes the three predefined toolbars (main, quick_access, properties) with sensible default items — usable app on first run (AC-05).
+2. `apply_toolbar_layout()` restores Quick Access items, Properties Toolbar items/visibility, and per-toolbar lock overrides from the profile layout (AC-31/32).
+3. `ToolbarLockState.custom_overrides` persisted and reloaded through `ToolbarLayout.lock_overrides` (AC-33).
+4. All 4 predefined profiles (Default, Review, Measurement, Markup) carry workflow-specific `tool_order`, `quick_access` (5-12 tools, AC-12) and `properties_toolbar` configs using registry short IDs.
+5. Dialog is registry-driven: `all_commands()` maps all 70 `domain::commands` entries into the dialog; the stale UI-side `default_commands()` fallback is removed (§20 dead-code rule).
+6. Command execution wired: `RubricApp::execute_toolbar_command(ctx, id)` maps every registry id — 25 tool selections, navigation (zoom clamp 0.1-10, fit, page nav), edit/modify via `EditorAction`, review/inspector modes, theme/fullscreen/grid, file ops, advanced dialogs. Top bar renders main + quick access toolbars; Properties Toolbar auto-shows when a selection exists.
+7. Tests: predefined-profile registry-id regression (would have caught full-name vs short-id mismatch), quick-access 5-12 bounds, default toolbars non-empty + valid ids, `to_profile_config` roundtrip, lock override semantics, profile-apply restores layout, and command-execution mapping (tools + zoom) — all headless.
+
+## F-608 Toolbar Customization — Spec Approved, Implementation Started (2026-12-03)
+
+The F-608 Toolbar Customization specification at `docs/spec/toolbar-customization.spec.md` has been approved (Product Owner, Tech Lead, UX Designer). Implementation work begins now.
+
+Key gaps identified in existing partial implementation:
+1. `ToolbarManager::new()` creates empty toolbars — no default main/quick_access/properties toolbars on first run
+2. `apply_toolbar_layout()` doesn't populate Quick Access Area items or Properties Toolbar items from profile
+3. `ToolbarLockState.custom_overrides` not persisted/loaded from profile
+4. Predefined profiles have empty `toolbar_layout` (no workflow-specific toolbar configs)
+5. Dialog uses `default_commands()` fallback instead of domain command registry
+6. No command execution wiring (active_command set but not acted upon)
+7. No tests for dialog integration, profile roundtrip, or toolbar rendering
+
+---
+
 ## P1-2 Part 2 — Bug-Report Submit Off-Thread (CI green, PR #283 merged)
 
 UI/UX audit P1-2 final item: the blocking bug-report HTTP POST now runs on a

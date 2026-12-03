@@ -17,6 +17,18 @@ pub enum ToolbarItem {
     Spacer,
 }
 
+impl ToolbarItem {
+    /// Build a runtime item from a flat persisted id, honouring the reserved
+    /// divider/spacer markers so structural items survive a profile round-trip.
+    pub fn from_flat_id(id: &str) -> Self {
+        match id {
+            crate::domain::toolbar::DIVIDER_MARKER => ToolbarItem::Divider,
+            crate::domain::toolbar::SPACER_MARKER => ToolbarItem::Spacer,
+            other => ToolbarItem::Tool(other.to_string()),
+        }
+    }
+}
+
 /// Visibility + lock state for one toolbar.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ToolbarConfig {
@@ -59,7 +71,58 @@ pub struct ToolbarManager {
 
 impl ToolbarManager {
     pub fn new() -> Self {
-        Self::default()
+        let mut manager = Self::default();
+        // Initialize the three predefined toolbars with sensible defaults so
+        // the app is usable before any profile is loaded (F-608 AC-05).
+        let tool = |id: &str| ToolbarItem::Tool(id.to_string());
+        manager.toolbars.push(crate::ui::toolbar_runtime::ToolbarConfig {
+            id: "main".to_string(),
+            name: "Main Toolbar".to_string(),
+            predefined: true,
+            dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
+            visible: true,
+            items: vec![
+                tool("sel"), tool("pan"),
+                ToolbarItem::Divider,
+                tool("zi"), tool("zo"), tool("zf"),
+                ToolbarItem::Divider,
+                tool("hl"), tool("txt"), tool("rect"), tool("ink"), tool("stamp"),
+                ToolbarItem::Divider,
+                tool("ln"), tool("ar"), tool("cal"),
+                ToolbarItem::Divider,
+                tool("add_cm"), tool("status"),
+            ],
+            locked_override: None,
+        });
+        manager.toolbars.push(crate::ui::toolbar_runtime::ToolbarConfig {
+            id: "quick_access".to_string(),
+            name: "Quick Access Area".to_string(),
+            predefined: true,
+            dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
+            visible: true,
+            items: vec![
+                tool("save"), tool("zi"), tool("zo"), tool("zf"), tool("sel"),
+                tool("hl"), tool("ln"), tool("add_cm"),
+            ],
+            locked_override: None,
+        });
+        manager.toolbars.push(crate::ui::toolbar_runtime::ToolbarConfig {
+            id: "properties".to_string(),
+            name: "Properties Toolbar".to_string(),
+            predefined: true,
+            dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
+            visible: true,
+            items: vec![tool("copy_prop"), tool("paste_prop"), tool("toggle_lock"), tool("layer")],
+            locked_override: None,
+        });
+        manager
+    }
+
+    /// Friendly display name for a command id (falls back to the raw id).
+    fn command_label(id: &str) -> String {
+        crate::domain::commands::get_command(id)
+            .map(|c| c.name)
+            .unwrap_or_else(|| id.to_string())
     }
 
     pub fn is_locked(&self, toolbar_id: &str) -> bool {
@@ -100,15 +163,13 @@ impl ToolbarManager {
         if !cfg.visible {
             return false;
         }
-        let locked = self.is_locked(&cfg.id);
+        // Lock state affects customization (dialog), not command execution.
         ui.horizontal(|ui| {
-            if !locked {
-                ui.label("......");
-            }
             for item in &cfg.items {
                 match item {
                     ToolbarItem::Tool(id) => {
-                        if ui.button(id).clicked() {
+                        let label = Self::command_label(id);
+                        if ui.button(label).clicked() {
                             *_active_command = Some(id.clone());
                             clicked = true;
                         }
@@ -137,7 +198,8 @@ impl ToolbarManager {
             for item in &cfg.items {
                 match item {
                     ToolbarItem::Tool(id) => {
-                        if ui.small_button(id).clicked() {
+                        let label = Self::command_label(id);
+                        if ui.small_button(label).clicked() {
                             *_active_command = Some(id.clone());
                             clicked = true;
                         }
@@ -155,17 +217,27 @@ impl ToolbarManager {
     }
 
     /// Render properties toolbar (below main, auto-show/hide controlled by caller).
-    pub fn render_properties_toolbar(&self, ui: &mut Ui) {
+    /// Returns true if a command was clicked.
+    pub fn render_properties_toolbar(
+        &self,
+        ui: &mut Ui,
+        _active_command: &mut Option<String>,
+    ) -> bool {
+        let mut clicked = false;
         let cfg = self.toolbars.iter().find(|t| t.id == "properties");
-        let Some(cfg) = cfg else { return };
+        let Some(cfg) = cfg else { return false };
         if !cfg.visible {
-            return;
+            return false;
         }
         ui.horizontal(|ui| {
             for item in &cfg.items {
                 match item {
                     ToolbarItem::Tool(id) => {
-                        ui.label(id);
+                        let label = Self::command_label(id);
+                        if ui.small_button(label).clicked() {
+                            *_active_command = Some(id.clone());
+                            clicked = true;
+                        }
                     }
                     ToolbarItem::Divider => {
                         ui.separator();
@@ -176,6 +248,7 @@ impl ToolbarManager {
                 }
             }
         });
+        clicked
     }
 
     /// Render custom toolbars (dockable). Caller positions them.
@@ -191,15 +264,13 @@ impl ToolbarManager {
         if !cfg.visible {
             return false;
         }
-        let locked = self.is_locked(id);
+        // Lock state affects customization (dialog), not command execution.
         ui.horizontal(|ui| {
-            if !locked {
-                ui.label("......");
-            }
             for item in &cfg.items {
                 match item {
                     ToolbarItem::Tool(cmd) => {
-                        if ui.button(cmd).clicked() {
+                        let label = Self::command_label(cmd);
+                        if ui.button(label).clicked() {
                             *_active_command = Some(cmd.clone());
                             clicked = true;
                         }
@@ -282,5 +353,120 @@ impl ToolbarManager {
             custom_toolbars,
             lock_state: self.lock.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// F-608 AC-05: the three predefined toolbars exist with usable defaults
+    /// on first run (no empty toolbars).
+    #[test]
+    fn new_initializes_three_predefined_toolbars_with_items() {
+        let mgr = ToolbarManager::new();
+        for id in ["main", "quick_access", "properties"] {
+            let tb = mgr
+                .toolbars
+                .iter()
+                .find(|t| t.id == id)
+                .unwrap_or_else(|| panic!("toolbar '{}' missing on first run", id));
+            assert!(tb.predefined, "toolbar '{}' must be predefined", id);
+            assert!(tb.visible, "toolbar '{}' must be visible by default", id);
+            assert!(
+                !tb.items.is_empty(),
+                "toolbar '{}' must ship with default items",
+                id
+            );
+        }
+    }
+
+    /// Every default item id must resolve in the domain command registry, so
+    /// no dead buttons ship.
+    #[test]
+    fn default_item_ids_exist_in_registry() {
+        let mgr = ToolbarManager::new();
+        for tb in &mgr.toolbars {
+            for item in &tb.items {
+                if let ToolbarItem::Tool(id) = item {
+                    assert!(
+                        crate::domain::commands::has_command(id),
+                        "toolbar '{}' ships unknown command '{}'",
+                        tb.id,
+                        id
+                    );
+                }
+            }
+        }
+    }
+
+    /// Quick Access default stays within the spec bounds (5-12 tools).
+    #[test]
+    fn default_quick_access_within_spec_bounds() {
+        let mgr = ToolbarManager::new();
+        let qa = mgr.toolbars.iter().find(|t| t.id == "quick_access").unwrap();
+        let tools = qa
+            .items
+            .iter()
+            .filter(|i| matches!(i, ToolbarItem::Tool(_)))
+            .count();
+        assert!(
+            (5..=12).contains(&tools),
+            "quick access has {} tools (spec: 5-12)",
+            tools
+        );
+    }
+
+    /// F-608 AC-29/30: default config round-trips through the profile config
+    /// without losing items.
+    #[test]
+    fn to_profile_config_preserves_default_items() {
+        let mgr = ToolbarManager::new();
+        let cfg = mgr.to_profile_config();
+        let mgr_main = mgr.toolbars.iter().find(|t| t.id == "main").unwrap();
+        assert_eq!(
+            cfg.main_toolbar.items.len(),
+            mgr_main.items.len(),
+            "main items survive roundtrip"
+        );
+        let mgr_qa = mgr
+            .toolbars
+            .iter()
+            .find(|t| t.id == "quick_access")
+            .unwrap();
+        assert_eq!(
+            cfg.quick_access.commands.len(),
+            mgr_qa
+                .items
+                .iter()
+                .filter(|i| matches!(i, ToolbarItem::Tool(_)))
+                .count(),
+            "quick access commands survive roundtrip"
+        );
+        let mgr_props = mgr
+            .toolbars
+            .iter()
+            .find(|t| t.id == "properties")
+            .unwrap();
+        assert_eq!(
+            cfg.properties_toolbar.items.len(),
+            mgr_props.items.len(),
+            "properties items survive roundtrip"
+        );
+    }
+
+    /// Lock semantics: global lock locks predefined toolbars; a custom
+    /// override can unlock one.
+    #[test]
+    fn lock_state_respects_overrides() {
+        let mut mgr = ToolbarManager::new();
+        mgr.lock.global_locked = true;
+        assert!(mgr.is_locked("main"));
+        assert!(mgr.is_locked("custom_a"));
+        mgr.lock
+            .custom_overrides
+            .insert("custom_a".to_string(), false);
+        assert!(!mgr.is_locked("custom_a"), "override unlocks custom toolbar");
+        assert!(mgr.is_locked("main"), "predefined stays locked");
     }
 }

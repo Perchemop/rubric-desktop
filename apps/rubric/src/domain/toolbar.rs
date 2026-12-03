@@ -136,6 +136,13 @@ impl CommandInfo {
     }
 }
 
+/// Reserved marker persisted in flat toolbar id lists for a divider item.
+/// The `::` prefix cannot collide with a registry command id.
+pub const DIVIDER_MARKER: &str = "::divider";
+
+/// Reserved marker persisted in flat toolbar id lists for a spacer item.
+pub const SPACER_MARKER: &str = "::spacer";
+
 /// A single entry in a toolbar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ToolbarItem {
@@ -159,6 +166,27 @@ impl ToolbarItem {
             ToolbarItem::Tool(id) => Some(id),
             ToolbarItem::Divider | ToolbarItem::Spacer => None,
         }
+    }
+
+    /// Flat id used when persisting this item inside a `Vec<String>` list.
+    /// Structural items use the reserved markers so dividers and spacers
+    /// survive a profile round-trip instead of being dropped.
+    pub fn flat_id(&self) -> String {
+        match self {
+            ToolbarItem::Tool(id) => id.0.clone(),
+            ToolbarItem::Divider => DIVIDER_MARKER.to_string(),
+            ToolbarItem::Spacer => SPACER_MARKER.to_string(),
+        }
+    }
+}
+
+/// Rebuild a toolbar item from a flat persisted id, honouring the structural
+/// markers used for dividers and spacers.
+pub fn toolbar_item_from_flat_id(id: &str) -> ToolbarItem {
+    match id {
+        DIVIDER_MARKER => ToolbarItem::Divider,
+        SPACER_MARKER => ToolbarItem::Spacer,
+        other => ToolbarItem::tool(other),
     }
 }
 
@@ -547,5 +575,26 @@ mod tests {
         let json = serde_json::to_string(&config).expect("serialize");
         let restored: ToolbarProfileConfig = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(restored, config);
+    }
+
+    /// F-608: structural items (divider/spacer) must survive a flat-id
+    /// round-trip instead of being dropped from the persisted toolbar.
+    #[test]
+    fn flat_id_roundtrip_preserves_structural_items() {
+        let items = vec![
+            ToolbarItem::tool("hl"),
+            ToolbarItem::Divider,
+            ToolbarItem::tool("zi"),
+            ToolbarItem::Spacer,
+        ];
+        let flats: Vec<String> = items.iter().map(|i| i.flat_id()).collect();
+        assert_eq!(flats[1], DIVIDER_MARKER);
+        assert_eq!(flats[3], SPACER_MARKER);
+
+        let restored: Vec<ToolbarItem> = flats
+            .iter()
+            .map(|f| toolbar_item_from_flat_id(f))
+            .collect();
+        assert_eq!(restored, items);
     }
 }

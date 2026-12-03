@@ -55,34 +55,52 @@ impl RubricApp {
                 items: toolbar_layout
                     .tool_order
                     .iter()
-                    .map(|id| crate::ui::toolbar_runtime::ToolbarItem::Tool(id.clone()))
+                    .map(|id| crate::ui::toolbar_runtime::ToolbarItem::from_flat_id(id))
                     .collect(),
-                locked_override: None,
+                locked_override: toolbar_layout.lock_overrides.get("main").copied(),
             };
             self.toolbar_manager.toolbars.push(main_toolbar);
         }
 
-        // Quick Access Area
+        // Quick Access Area - restore from profile if available
+        let quick_access_items = if let Some(qa) = &toolbar_layout.quick_access {
+            qa.commands
+                .iter()
+                .map(|id| crate::ui::toolbar_runtime::ToolbarItem::Tool(id.clone()))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let quick_access = crate::ui::toolbar_runtime::ToolbarConfig {
             id: "quick_access".to_string(),
             name: "Quick Access Area".to_string(),
             predefined: true,
             dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
             visible: true,
-            items: Vec::new(),
-            locked_override: None,
+            items: quick_access_items,
+            locked_override: toolbar_layout.lock_overrides.get("quick_access").copied(),
         };
         self.toolbar_manager.toolbars.push(quick_access);
 
-        // Properties Toolbar
+        // Properties Toolbar - restore from profile if available
+        let (properties_visible, properties_items) = if let Some(pt) = &toolbar_layout.properties_toolbar {
+            let items = pt
+                .items
+                .iter()
+                .map(|id| crate::ui::toolbar_runtime::ToolbarItem::Tool(id.clone()))
+                .collect();
+            (pt.visible, items)
+        } else {
+            (true, Vec::new())
+        };
         let properties = crate::ui::toolbar_runtime::ToolbarConfig {
             id: "properties".to_string(),
             name: "Properties Toolbar".to_string(),
             predefined: true,
             dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
-            visible: true,
-            items: Vec::new(),
-            locked_override: None,
+            visible: properties_visible,
+            items: properties_items,
+            locked_override: toolbar_layout.lock_overrides.get("properties").copied(),
         };
         self.toolbar_manager.toolbars.push(properties);
 
@@ -97,14 +115,21 @@ impl RubricApp {
                 items: custom
                     .tools
                     .iter()
-                    .map(|cmd_id| crate::ui::toolbar_runtime::ToolbarItem::Tool(cmd_id.to_string()))
+                    .map(|cmd_id| crate::ui::toolbar_runtime::ToolbarItem::from_flat_id(cmd_id))
                     .collect(),
-                locked_override: None,
+                locked_override: toolbar_layout.lock_overrides.get(id).copied(),
             };
             self.toolbar_manager.toolbars.push(tb);
         }
 
+        // Restore global lock state and custom overrides. The map is
+        // replaced wholesale so overrides from a previous profile do not
+        // linger (AC-30).
         self.toolbar_manager.lock.global_locked = toolbar_layout.locked;
+        self.toolbar_manager.lock.custom_overrides.clear();
+        for (id, locked) in &toolbar_layout.lock_overrides {
+            self.toolbar_manager.lock.custom_overrides.insert(id.clone(), *locked);
+        }
         self.toolbar_manager.set_dirty();
     }
 }

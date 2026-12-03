@@ -56,16 +56,60 @@ pub fn build_profile_from_state(
 ) -> crate::domain::profile::Profile {
     // Convert ToolbarProfileConfig to ToolbarLayout for profile storage
     let toolbar_layout = if let Some(tp) = toolbar_profile {
+        // Main toolbar items. `flat_id` keeps dividers and spacers (as
+        // reserved markers) instead of dropping them.
+        let tool_order: Vec<String> = tp
+            .main_toolbar
+            .items
+            .iter()
+            .map(|i| i.flat_id())
+            .collect();
+
+        // Quick Access config
+        let quick_access = if tp.quick_access.commands.is_empty() {
+            None
+        } else {
+            Some(crate::domain::profile::QuickAccessLayout {
+                commands: tp.quick_access.commands.iter().map(|c| c.0.clone()).collect(),
+            })
+        };
+
+        // Properties Toolbar config
+        let properties_items: Vec<String> = tp
+            .properties_toolbar
+            .items
+            .iter()
+            .filter_map(|i| i.command_id())
+            .map(|c| c.0.clone())
+            .collect();
+
+        let properties_toolbar = if properties_items.is_empty() && tp.properties_toolbar.visible {
+            // Properties toolbar is visible but has no items - save visibility only
+            Some(crate::domain::profile::PropertiesToolbarLayout {
+                visible: true,
+                items: Vec::new(),
+            })
+        } else if !properties_items.is_empty() {
+            Some(crate::domain::profile::PropertiesToolbarLayout {
+                visible: tp.properties_toolbar.visible,
+                items: properties_items,
+            })
+        } else {
+            None
+        };
+
+        // Lock overrides
+        let mut lock_overrides = std::collections::BTreeMap::new();
+        for (id, locked) in &tp.lock_state.custom_overrides {
+            lock_overrides.insert(id.clone(), *locked);
+        }
+
         crate::domain::profile::ToolbarLayout {
             visible: tp.main_toolbar.visible,
-            tool_order: tp
-                .main_toolbar
-                .items
-                .iter()
-                .filter_map(|i| i.command_id())
-                .map(|c| c.0.clone())
-                .collect(),
+            tool_order,
             locked: tp.lock_state.global_locked,
+            quick_access,
+            properties_toolbar,
             custom_toolbars: tp
                 .custom_toolbars
                 .iter()
@@ -77,14 +121,14 @@ pub fn build_profile_from_state(
                             tools: tb
                                 .items
                                 .iter()
-                                .filter_map(|i| i.command_id())
-                                .map(|c| c.0.clone())
+                                .map(|i| i.flat_id())
                                 .collect(),
                             visible: tb.visible,
                         },
                     )
                 })
                 .collect(),
+            lock_overrides,
         }
     } else {
         // Default toolbar layout

@@ -4,44 +4,7 @@
 use eframe::egui;
 use std::collections::HashSet;
 
-/// Command category (7 total per spec).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CommandCategory {
-    SelectionNavigation,
-    MarkupTools,
-    MeasurementTools,
-    ReviewComment,
-    EditModify,
-    ViewDisplay,
-    FileProject,
-    Advanced,
-}
-
-impl CommandCategory {
-    pub const ALL: &'static [CommandCategory] = &[
-        CommandCategory::SelectionNavigation,
-        CommandCategory::MarkupTools,
-        CommandCategory::MeasurementTools,
-        CommandCategory::ReviewComment,
-        CommandCategory::EditModify,
-        CommandCategory::ViewDisplay,
-        CommandCategory::FileProject,
-        CommandCategory::Advanced,
-    ];
-
-    pub fn label(&self) -> &'static str {
-        match self {
-            CommandCategory::SelectionNavigation => "Selection & Navigation",
-            CommandCategory::MarkupTools => "Markup Tools",
-            CommandCategory::MeasurementTools => "Measurement Tools",
-            CommandCategory::ReviewComment => "Review & Comment",
-            CommandCategory::EditModify => "Edit & Modify",
-            CommandCategory::ViewDisplay => "View & Display",
-            CommandCategory::FileProject => "File & Project",
-            CommandCategory::Advanced => "Advanced",
-        }
-    }
-}
+use crate::domain::toolbar::CommandCategory;
 
 /// A command entry in the registry.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,6 +40,9 @@ pub struct ToolbarCustomizeDialogState {
     pub last_toolbar: Option<String>,
     /// Lock toggle state mirrored from manager.
     pub global_lock: bool,
+    /// Command id captured by a drop on the Toolbars pane (AC-34): the next
+    /// created toolbar starts with this tool.
+    pub pending_new_item: Option<String>,
 }
 
 impl ToolbarCustomizeDialogState {
@@ -84,229 +50,56 @@ impl ToolbarCustomizeDialogState {
         let mut s = Self::default();
         // All categories checked by default.
         for c in CommandCategory::ALL {
-            s.selected_categories.insert(*c);
+            s.selected_categories.insert(c);
         }
         s
     }
 }
 
-/// Default command registry (subset). Real registry lives in domain; this is a
-/// UI-side fallback so the dialog is populated even before domain ships.
-pub fn default_commands() -> Vec<CommandEntry> {
-    let mut v = Vec::new();
-    let push = |v: &mut Vec<CommandEntry>,
-                id: &str,
-                name: &str,
-                icon: &str,
-                shortcut: &str,
-                cat: CommandCategory| {
-        v.push(CommandEntry {
-            id: id.into(),
-            name: name.into(),
-            icon: icon.into(),
-            shortcut: shortcut.into(),
-            category: cat,
-        });
+/// Convert domain CommandInfo to UI CommandEntry.
+pub fn command_info_to_entry(info: &crate::domain::commands::CommandInfo) -> CommandEntry {
+    CommandEntry {
+        id: info.id.clone(),
+        name: info.name.clone(),
+        icon: info.icon.clone(),
+        shortcut: info.shortcut.clone(),
+        category: info.category,
+    }
+}
+
+/// Get all commands from the domain registry as UI CommandEntry, in
+/// deterministic category-then-name order (a HashMap scan is unordered).
+/// Structural pseudo-commands ("Divider", "Spacer", FR-28/FR-29) are appended
+/// at the end and are not part of the 70-command registry.
+pub fn all_commands() -> Vec<CommandEntry> {
+    let order = |c: CommandCategory| {
+        CommandCategory::ALL
+            .iter()
+            .position(|x| *x == c)
+            .unwrap_or(usize::MAX)
     };
-    push(
-        &mut v,
-        "select",
-        "Select",
-        "sel",
-        "V",
-        CommandCategory::SelectionNavigation,
-    );
-    push(
-        &mut v,
-        "pan",
-        "Pan",
-        "pan",
-        "H",
-        CommandCategory::SelectionNavigation,
-    );
-    push(
-        &mut v,
-        "zoom_in",
-        "Zoom In",
-        "zi",
-        "+",
-        CommandCategory::SelectionNavigation,
-    );
-    push(
-        &mut v,
-        "zoom_out",
-        "Zoom Out",
-        "zo",
-        "-",
-        CommandCategory::SelectionNavigation,
-    );
-    push(
-        &mut v,
-        "zoom_fit",
-        "Zoom Fit",
-        "zf",
-        "F",
-        CommandCategory::SelectionNavigation,
-    );
-    push(
-        &mut v,
-        "highlight",
-        "Highlight",
-        "hl",
-        "",
-        CommandCategory::MarkupTools,
-    );
-    push(
-        &mut v,
-        "strikeout",
-        "Strikeout",
-        "sk",
-        "",
-        CommandCategory::MarkupTools,
-    );
-    push(
-        &mut v,
-        "underline",
-        "Underline",
-        "ul",
-        "",
-        CommandCategory::MarkupTools,
-    );
-    push(
-        &mut v,
-        "rectangle",
-        "Rectangle",
-        "rc",
-        "",
-        CommandCategory::MarkupTools,
-    );
-    push(
-        &mut v,
-        "ellipse",
-        "Ellipse",
-        "el",
-        "",
-        CommandCategory::MarkupTools,
-    );
-    push(
-        &mut v,
-        "length",
-        "Length",
-        "ln",
-        "",
-        CommandCategory::MeasurementTools,
-    );
-    push(
-        &mut v,
-        "area",
-        "Area",
-        "ar",
-        "",
-        CommandCategory::MeasurementTools,
-    );
-    push(
-        &mut v,
-        "calibrate",
-        "Calibrate Scale",
-        "ca",
-        "",
-        CommandCategory::MeasurementTools,
-    );
-    push(
-        &mut v,
-        "add_comment",
-        "Add Comment",
-        "cm",
-        "",
-        CommandCategory::ReviewComment,
-    );
-    push(
-        &mut v,
-        "status",
-        "Status Dropdown",
-        "st",
-        "",
-        CommandCategory::ReviewComment,
-    );
-    push(
-        &mut v,
-        "copy_props",
-        "Copy Properties",
-        "cp",
-        "",
-        CommandCategory::EditModify,
-    );
-    push(
-        &mut v,
-        "paste_props",
-        "Paste Properties",
-        "pp",
-        "",
-        CommandCategory::EditModify,
-    );
-    push(
-        &mut v,
-        "theme_toggle",
-        "Theme Toggle",
-        "tt",
-        "",
-        CommandCategory::ViewDisplay,
-    );
-    push(
-        &mut v,
-        "grid",
-        "Show/Hide Grid",
-        "gr",
-        "",
-        CommandCategory::ViewDisplay,
-    );
-    push(
-        &mut v,
-        "new",
-        "New",
-        "nw",
-        "Ctrl+N",
-        CommandCategory::FileProject,
-    );
-    push(
-        &mut v,
-        "open",
-        "Open",
-        "op",
-        "Ctrl+O",
-        CommandCategory::FileProject,
-    );
-    push(
-        &mut v,
-        "save",
-        "Save",
-        "sv",
-        "Ctrl+S",
-        CommandCategory::FileProject,
-    );
-    push(
-        &mut v,
-        "prefs",
-        "Preferences",
-        "pf",
-        "",
-        CommandCategory::Advanced,
-    );
-    push(
-        &mut v,
-        "profiles",
-        "Profiles Management",
-        "pr",
-        "",
-        CommandCategory::Advanced,
-    );
-    // Divider pseudo-command (always available).
+    let mut v: Vec<CommandEntry> = crate::domain::commands::command_registry()
+        .values()
+        .map(command_info_to_entry)
+        .collect();
+    v.sort_by(|a, b| {
+        order(a.category)
+            .cmp(&order(b.category))
+            .then_with(|| a.name.cmp(&b.name))
+    });
     v.push(CommandEntry {
-        id: "divider".into(),
-        name: "Divider".into(),
-        icon: "|".into(),
-        shortcut: "".into(),
-        category: CommandCategory::SelectionNavigation,
+        id: "divider".to_string(),
+        name: "Divider".to_string(),
+        icon: "│".to_string(),
+        shortcut: String::new(),
+        category: CommandCategory::ViewDisplay,
+    });
+    v.push(CommandEntry {
+        id: "spacer".to_string(),
+        name: "Spacer".to_string(),
+        icon: "·".to_string(),
+        shortcut: String::new(),
+        category: CommandCategory::ViewDisplay,
     });
     v
 }
@@ -345,12 +138,12 @@ pub fn show(
                     ui.heading("Categories");
                     egui::ScrollArea::vertical().show(ui, |ui| {
                         for cat in CommandCategory::ALL {
-                            let mut checked = state.selected_categories.contains(cat);
+                            let mut checked = state.selected_categories.contains(&cat);
                             if ui.checkbox(&mut checked, cat.label()).changed() {
                                 if checked {
-                                    state.selected_categories.insert(*cat);
+                                    state.selected_categories.insert(cat);
                                 } else {
-                                    state.selected_categories.remove(cat);
+                                    state.selected_categories.remove(&cat);
                                 }
                                 changed = true;
                             }
@@ -484,13 +277,21 @@ pub fn show(
                                     {
                                         // max reached
                                     } else {
+                                        // AC-34: a dropped command seeds the new toolbar.
+                                        let items = state
+                                            .pending_new_item
+                                            .take()
+                                            .map(|p| {
+                                                vec![crate::ui::toolbar_runtime::ToolbarItem::Tool(p)]
+                                            })
+                                            .unwrap_or_default();
                                         toolbars.push(crate::ui::toolbar_runtime::ToolbarConfig {
                                             id,
                                             name,
                                             predefined: false,
                                             dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
                                             visible: true,
-                                            items: Vec::new(),
+                                            items,
                                             locked_override: None,
                                         });
                                         changed = true;
@@ -500,6 +301,7 @@ pub fn show(
                             }
                             if ui.button("Cancel").clicked() {
                                 state.show_new = false;
+                                state.pending_new_item = None;
                             }
                         });
                     }
@@ -537,6 +339,21 @@ pub fn show(
                             }
                         });
                     }
+                    // AC-34: dropping a command on this area prompts for a new
+                    // toolbar seeded with that command.
+                    let tb_drop = ui.dnd_drop_zone::<String, _>(egui::Frame::new(), |ui| {
+                        ui.centered_and_justified(|ui| {
+                            ui.weak("Drop a command here to create a toolbar");
+                        });
+                    });
+                    if let Some(payload) = &tb_drop.1 {
+                        let p = payload.as_ref().clone();
+                        if !p.starts_with("item:") && p != "divider" && p != "spacer" {
+                            state.show_new = true;
+                            state.name_buffer.clear();
+                            state.pending_new_item = Some(p);
+                        }
+                    }
                 });
 
                 // Pane 4: Items
@@ -550,29 +367,91 @@ pub fn show(
                         .map(|t| t.items.clone())
                         .unwrap_or_default();
                     let is_properties = selected_id.as_deref() == Some("properties");
+                    let can_edit = !is_properties;
 
-                    // Drop zone for commands -> items
+                    // Button-based reorder/remove fallback (spec risk register:
+                    // "fallback to button-based reorder"); also primary affordance.
+                    ui.horizontal(|ui| {
+                        let up_en =
+                            can_edit && state.selected_item.is_some_and(|i| i > 0);
+                        if ui.add_enabled(up_en, egui::Button::new("↑"))
+                            .clicked()
+                        {
+                            if let (Some(idx), Some(id)) =
+                                (state.selected_item, selected_id.clone())
+                            {
+                                if let Some(tb) = toolbars.iter_mut().find(|t| t.id == id) {
+                                    tb.items.swap(idx - 1, idx);
+                                    state.selected_item = Some(idx - 1);
+                                    changed = true;
+                                }
+                            }
+                        }
+                        let down_en = can_edit
+                            && state
+                                .selected_item
+                                .is_some_and(|i| i + 1 < items_clone.len());
+                        if ui.add_enabled(down_en, egui::Button::new("↓"))
+                            .clicked()
+                        {
+                            if let (Some(idx), Some(id)) =
+                                (state.selected_item, selected_id.clone())
+                            {
+                                if let Some(tb) = toolbars.iter_mut().find(|t| t.id == id) {
+                                    tb.items.swap(idx, idx + 1);
+                                    state.selected_item = Some(idx + 1);
+                                    changed = true;
+                                }
+                            }
+                        }
+                        if ui
+                            .add_enabled(
+                                can_edit && state.selected_item.is_some(),
+                                egui::Button::new("Remove"),
+                            )
+                            .clicked()
+                        {
+                            if let (Some(idx), Some(id)) =
+                                (state.selected_item, selected_id.clone())
+                            {
+                                if let Some(tb) = toolbars.iter_mut().find(|t| t.id == id) {
+                                    if idx < tb.items.len() {
+                                        tb.items.remove(idx);
+                                        state.selected_item = None;
+                                        changed = true;
+                                    }
+                                }
+                            }
+                        }
+                    });
+
+                    // Drop zone for commands -> items (drop position tracked, FR-07).
+                    let mut row_rects: Vec<(egui::Rect, usize)> = Vec::new();
                     let drop_resp =
                         ui.dnd_drop_zone::<String, _>(egui::Frame::canvas(ui.style()), |ui| {
                             egui::ScrollArea::vertical().show(ui, |ui| {
                                 for (idx, item) in items_clone.iter().enumerate() {
                                     let label = match item {
                                         crate::ui::toolbar_runtime::ToolbarItem::Tool(id) => {
-                                            id.clone()
+                                            match crate::domain::commands::get_command(id) {
+                                                Some(c) => format!("{} {}", c.icon, c.name),
+                                                None => id.clone(),
+                                            }
                                         }
                                         crate::ui::toolbar_runtime::ToolbarItem::Divider => {
-                                            "— Divider —".to_string()
+                                            "│ Divider".to_string()
                                         }
                                         crate::ui::toolbar_runtime::ToolbarItem::Spacer => {
-                                            "Spacer".to_string()
+                                            "· Spacer".to_string()
                                         }
                                     };
                                     let sel = state.selected_item == Some(idx);
                                     let resp = ui.selectable_label(sel, label);
+                                    row_rects.push((resp.rect, idx));
                                     if resp.clicked() {
                                         state.selected_item = Some(idx);
                                     }
-                                    // drag source for reorder/remove
+                                    // drag source for reorder/remove (FR-08)
                                     if resp.drag_started() {
                                         egui::DragAndDrop::set_payload(
                                             ctx,
@@ -581,37 +460,54 @@ pub fn show(
                                     }
                                 }
                                 if items_clone.is_empty() {
-                                    ui.label("(empty)");
+                                    ui.label("(empty — drop a command here)");
                                 }
                             });
                         });
+                    // Pointer position at drop time picks the insertion index.
+                    let pointer_pos = ui.input(|i| i.pointer.latest_pos());
+                    let insert_at = pointer_pos.and_then(|pos| {
+                        row_rects
+                            .iter()
+                            .find_map(|(r, i)| {
+                                if r.contains(pos) {
+                                    Some(if pos.y < r.center().y { *i } else { *i + 1 })
+                                } else {
+                                    None
+                                }
+                            })
+                    });
                     if let Some(payload) = &drop_resp.1 {
                         let p = payload.as_ref().clone();
-                        if let Some(id) = state.selected_toolbar.clone() {
+                        if let (true, Some(id)) = (can_edit, state.selected_toolbar.clone()) {
                             if let Some(tb) = toolbars.iter_mut().find(|t| t.id == id) {
-                                if is_properties {
-                                    // reject
-                                } else if p == "divider" || !p.starts_with("item:") {
-                                    // adding command
-                                    let new_item = if p == "divider" {
-                                        crate::ui::toolbar_runtime::ToolbarItem::Divider
-                                    } else {
-                                        crate::ui::toolbar_runtime::ToolbarItem::Tool(p.clone())
-                                    };
-                                    // append at end (drop position not tracked precisely)
-                                    tb.items.push(new_item);
+                                let at = insert_at.unwrap_or(tb.items.len()).min(tb.items.len());
+                                if p == "divider" {
+                                    tb.items.insert(at, crate::ui::toolbar_runtime::ToolbarItem::Divider);
+                                    changed = true;
+                                } else if p == "spacer" {
+                                    tb.items.insert(at, crate::ui::toolbar_runtime::ToolbarItem::Spacer);
                                     changed = true;
                                 } else if let Some(rest) = p.strip_prefix("item:") {
+                                    // Reorder within the toolbar (FR-08).
                                     if let Ok(from) = rest.parse::<usize>() {
-                                        // reorder handled separately; here just remove if dragged to commands? skip
-                                        let _ = from;
+                                        if from < tb.items.len() {
+                                            let item = tb.items.remove(from);
+                                            let to = if at > from { at - 1 } else { at };
+                                            tb.items.insert(to.min(tb.items.len()), item);
+                                            changed = true;
+                                        }
                                     }
+                                } else {
+                                    // A registry command id dropped into the toolbar.
+                                    tb.items.insert(at, crate::ui::toolbar_runtime::ToolbarItem::Tool(p.clone()));
+                                    changed = true;
                                 }
                             }
                         }
                     }
 
-                    // Delete key support
+                    // Delete key support (FR-09)
                     if ctx.input(|i| i.key_pressed(egui::Key::Delete)) {
                         if let Some(idx) = state.selected_item {
                             if let Some(id) = state.selected_toolbar.clone() {

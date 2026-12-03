@@ -2563,6 +2563,203 @@ impl RubricApp {
             .unwrap_or('-');
         self.set_toast(StatusKind::Info, format!("{} ({key})", tool.label()));
     }
+
+    /// Execute a toolbar command by its ID.
+    /// Maps command IDs to either tool selection or app actions.
+    pub(crate) fn execute_toolbar_command(&mut self, ctx: &egui::Context, cmd_id: &str) {
+        use crate::domain::project::Tool;
+
+        match cmd_id {
+            // Tool selection commands (short IDs from domain::commands::icon)
+            "sel" => self.select_tool(Tool::Select),
+            "hl" => self.select_tool(Tool::Highlight),
+            "sk" => self.select_tool(Tool::Strikeout),
+            "ul" => self.select_tool(Tool::Underline),
+            "sq" => self.select_tool(Tool::Squiggly),
+            "txt" => self.select_tool(Tool::Text),
+            "co" => self.select_tool(Tool::Callout),
+            "note" => self.select_tool(Tool::Note),
+            "stamp" => self.select_tool(Tool::Stamp),
+            "rect" => self.select_tool(Tool::Rectangle),
+            "ell" => self.select_tool(Tool::Ellipse),
+            "cld" => self.select_tool(Tool::Cloud),
+            "poly" => self.select_tool(Tool::Polygon),
+            "pline" => self.select_tool(Tool::Polyline),
+            "line" => self.select_tool(Tool::Line),
+            "arrow" => self.select_tool(Tool::Arrow),
+            "ink" => self.select_tool(Tool::Ink),
+            "ln" => self.select_tool(Tool::MeasureLength),
+            "perim" => self.select_tool(Tool::MeasurePerimeter),
+            "ar" => self.select_tool(Tool::MeasureArea),
+            "ang" => self.select_tool(Tool::MeasureAngle),
+            "dia" => self.select_tool(Tool::MeasureDiameter),
+            "rad" => self.select_tool(Tool::MeasureRadius),
+            "cnt" => self.select_tool(Tool::MeasureCount),
+            "cal" => self.select_tool(Tool::Calibrate),
+
+            // Selection & Navigation
+            "pan" => {
+                // Pan is a canvas gesture (Space+drag / middle mouse); toast the hint.
+                self.set_toast(StatusKind::Info, "Pan: hold Space + drag or middle mouse");
+            }
+            "zi" => {
+                self.ui.zoom = (self.ui.zoom * 1.2).min(10.0);
+                self.set_toast(StatusKind::Info, format!("Zoom: {:.0}%", self.ui.zoom * 100.0));
+            }
+            "zo" => {
+                self.ui.zoom = (self.ui.zoom / 1.2).max(0.1);
+                self.set_toast(StatusKind::Info, format!("Zoom: {:.0}%", self.ui.zoom * 100.0));
+            }
+            "zf" => {
+                self.fit_page();
+                self.set_toast(StatusKind::Info, "Fit to view");
+            }
+            "pf" => self.jump_to_page(0),
+            "pp" => {
+                let current = self.ui.current_page;
+                if current > 0 {
+                    self.jump_to_page(current - 1);
+                }
+            }
+            "pn" => {
+                let current = self.ui.current_page;
+                let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
+                if current + 1 < count {
+                    self.jump_to_page(current + 1);
+                }
+            }
+            "jmp" => {
+                let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
+                if count > 0 {
+                    self.jump_to_page(count - 1);
+                }
+            }
+            "pl" => {
+                let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
+                if count > 0 {
+                    self.jump_to_page(count - 1);
+                }
+            }
+            "unit" => {
+                self.ui.inspector_mode = InspectorMode::Measurements;
+            }
+            "grid_spc" => {
+                self.ui.grid.spacing = if self.ui.grid.spacing <= 18.0 {
+                    36.0
+                } else {
+                    18.0
+                };
+                self.set_toast(
+                    StatusKind::Info,
+                    format!("Grid spacing: {:.0}pt", self.ui.grid.spacing),
+                );
+            }
+
+            // Edit & Modify
+            "copy_prop" => self.apply_editor_action(EditorAction::CopyProperties),
+            "paste_prop" => self.apply_editor_action(EditorAction::PasteProperties),
+            "bring_fwd" => self.apply_editor_action(EditorAction::BringForward),
+            "send_back" => self.apply_editor_action(EditorAction::SendBackward),
+            "bring_front" => self.apply_editor_action(EditorAction::BringToFront),
+            "send_back_bt" => self.apply_editor_action(EditorAction::SendToBack),
+            "toggle_lock" => self.apply_editor_action(EditorAction::ToggleLock),
+            "layer" => {
+                self.ui.inspector_mode = InspectorMode::Properties;
+            }
+
+            // Review & Comment
+            "add_cm" | "show_cm" => self.ui.inspector_mode = InspectorMode::Comments,
+            "author" | "status" | "review" => {
+                self.ui.inspector_mode = InspectorMode::Selection;
+            }
+            "report" => {
+                let project = self.history.current();
+                let total_markups: usize =
+                    project.documents.iter().map(|d| d.markups.len()).sum();
+                if total_markups > 0 {
+                    self.report_export = Some(ReportExportUi {
+                        group_key: ReportGroupKey::Status,
+                        format: ReportExportFormat::Text,
+                        project_title: project.name.clone(),
+                        total_markups,
+                    });
+                }
+            }
+
+            // View & Display
+            "theme" => {
+                let next = match self.theme {
+                    Theme::Dark => Theme::Light,
+                    Theme::Light => Theme::Dark,
+                };
+                self.set_theme(ctx, next);
+            }
+            "grid" => self.ui.grid.visible = !self.ui.grid.visible,
+            "snap" => self.ui.grid.snap = !self.ui.grid.snap,
+            "ru" => {
+                self.ui.grid.snap = !self.ui.grid.snap;
+                self.set_toast(StatusKind::Info, "Ruler/grid toggled");
+            }
+            "fs" => {
+                self.ui.fullscreen = !self.ui.fullscreen;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.ui.fullscreen));
+            }
+            "panel" => {
+                self.ui.left_panel_visible = !self.ui.left_panel_visible;
+                self.ui.inspector_visible = self.ui.left_panel_visible;
+            }
+
+            // File & Project
+            "new" => {
+                self.install_project(
+                    Project::new("Untitled Rubric Project"),
+                    None,
+                    "New project created".to_string(),
+                );
+            }
+            "open" => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Rubric project", &["rubric.json"])
+                    .pick_file()
+                {
+                    self.open_project_path(path);
+                }
+            }
+            "save" => self.save_project_action(),
+            "save_as" => self.save_project_as_action(),
+            "import" => self.import_pdf_dialog(),
+            "export" => {
+                if self.history.current().source_pdf.is_some() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .set_file_name("rubric-page.png")
+                        .add_filter("PNG image", &["png"])
+                        .save_file()
+                    {
+                        self.export_page_image(ctx, path);
+                    }
+                } else {
+                    self.set_toast(StatusKind::Warning, "Import a PDF before exporting");
+                }
+            }
+            "print" | "recent" | "settings" => {
+                self.set_toast(StatusKind::Info, "Not yet available");
+            }
+
+            // Advanced
+            "bates" => self.ui.inspector_mode = InspectorMode::Properties,
+            "cal_dlg" => {
+                self.set_toast(StatusKind::Info, "Draw with the Calibrate tool to set scale");
+                self.select_tool(Tool::Calibrate);
+            }
+            "prefs" => self.ui.inspector_mode = InspectorMode::Settings,
+            "kb" => self.show_keyboard_shortcuts = !self.show_keyboard_shortcuts,
+            "profiles" => crate::ui::profile_manager_dialog::open(ctx),
+
+            _ => {
+                self.set_toast(StatusKind::Warning, format!("Unknown command: {cmd_id}"));
+            }
+        }
+    }
 }
 
 /// What the user chose in the bug-report dialog this frame.
@@ -3146,13 +3343,53 @@ impl RubricApp {
         // Returns true when the config changed; the toolbar manager marks
         // itself dirty so the app shell debounce-saves to the profile.
         {
-            let commands = crate::ui::toolbar_customize_dialog::default_commands();
+            let commands = crate::ui::toolbar_customize_dialog::all_commands();
             let state = &mut self.toolbar_customize_state;
             let toolbars = &mut self.toolbar_manager.toolbars;
             let lock = &mut self.toolbar_manager.lock;
             if crate::ui::toolbar_customize_dialog::show(ui.ctx(), state, &commands, toolbars, lock)
             {
                 self.toolbar_manager.set_dirty();
+            }
+        }
+
+        // Custom toolbars (F-608) docked Left/Right/Bottom/Float render as
+        // anchored windows; Top-docked ones render inside the top bar.
+        {
+            let custom: Vec<(String, String, crate::ui::toolbar_runtime::ToolbarDock)> = self
+                .toolbar_manager
+                .toolbars
+                .iter()
+                .filter(|t| !t.predefined && t.visible && t.dock != crate::ui::toolbar_runtime::ToolbarDock::Top)
+                .map(|t| (t.id.clone(), t.name.clone(), t.dock))
+                .collect();
+            for (id, name, dock) in custom {
+                let anchor = match dock {
+                    crate::ui::toolbar_runtime::ToolbarDock::Left => {
+                        Some((egui::Align2::LEFT_CENTER, egui::vec2(6.0, 0.0)))
+                    }
+                    crate::ui::toolbar_runtime::ToolbarDock::Right => {
+                        Some((egui::Align2::RIGHT_CENTER, egui::vec2(-6.0, 0.0)))
+                    }
+                    crate::ui::toolbar_runtime::ToolbarDock::Bottom => {
+                        Some((egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -30.0)))
+                    }
+                    _ => None,
+                };
+                let mut active_command: Option<String> = None;
+                let mut win = egui::Window::new(name)
+                    .resizable(false)
+                    .collapsible(false);
+                if let Some((a, o)) = anchor {
+                    win = win.anchor(a, o);
+                }
+                win.show(ui.ctx(), |ui| {
+                    self.toolbar_manager
+                        .render_custom_toolbar(ui, &id, &mut active_command);
+                });
+                if let Some(cmd_id) = active_command {
+                    self.execute_toolbar_command(ui.ctx(), &cmd_id);
+                }
             }
         }
 
@@ -3454,6 +3691,73 @@ mod headless_tests {
             "failure keeps the dialog open so notes are not lost"
         );
         assert_eq!(app.report.as_ref().unwrap().notes, "my notes");
+    }
+
+    /// F-608 AC-31/32: applying a predefined profile rebuilds the toolbar
+    /// manager from the profile layout (main tool order, quick access,
+    /// properties) — the profile is the persistence vehicle for toolbar
+    /// customization.
+    #[test]
+    fn predefined_profile_restores_toolbar_layout() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        let profile =
+            crate::domain::predefined_profiles::create_measurement_profile();
+        app.apply_profile(&ctx, &profile)
+            .expect("profile applies cleanly");
+
+        let main = app
+            .toolbar_manager
+            .toolbars
+            .iter()
+            .find(|t| t.id == "main")
+            .expect("main toolbar restored");
+        assert_eq!(
+            main.items.len(),
+            profile.toolbar_layout.tool_order.len(),
+            "main tool order restored from profile"
+        );
+        let qa = app
+            .toolbar_manager
+            .toolbars
+            .iter()
+            .find(|t| t.id == "quick_access")
+            .expect("quick access restored");
+        let qa_tools = qa
+            .items
+            .iter()
+            .filter(|i| matches!(i, crate::ui::toolbar_runtime::ToolbarItem::Tool(_)))
+            .count();
+        assert_eq!(
+            qa_tools,
+            profile
+                .toolbar_layout
+                .quick_access
+                .as_ref()
+                .map(|q| q.commands.len())
+                .unwrap_or(0),
+            "quick access commands restored from profile"
+        );
+    }
+
+    /// F-608 AC-24: toolbar command execution maps registry ids to actions —
+    /// tool commands select the tool; zoom commands change the zoom.
+    #[test]
+    fn execute_toolbar_command_maps_tools_and_zoom() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        app.execute_toolbar_command(&ctx, "hl");
+        assert_eq!(app.ui.active_tool, crate::domain::project::Tool::Highlight);
+
+        let before = app.ui.zoom;
+        app.execute_toolbar_command(&ctx, "zi");
+        assert!(app.ui.zoom > before, "zoom in raises the zoom level");
+
+        let after_zi = app.ui.zoom;
+        app.execute_toolbar_command(&ctx, "zo");
+        assert!(app.ui.zoom < after_zi, "zoom out lowers the zoom level");
     }
 }
 

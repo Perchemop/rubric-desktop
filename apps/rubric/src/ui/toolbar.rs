@@ -102,39 +102,8 @@ const TOOL_FAMILIES: &[(&str, &[Tool])] = &[
     ("Calibrate", &[Tool::Calibrate]),
 ];
 
-/// Draw a single "Tools" drop-down menu button that lists every tool grouped
-/// by family. This replaces the inline toolbar strip so the top bar stays
-/// compact regardless of how many tools exist.
-///
-/// Follows the same pattern as the canvas context-menu tool list
-/// (`ui/menu.rs`): each item is a [`egui::selectable_label`] that shows a
-/// checkmark beside the active tool and the shortcut key (e.g. `"Highlight\tH"`).
-pub(crate) fn draw_tool_dropdown(ui: &mut Ui, active: &mut Tool) -> bool {
-    let mut changed = false;
-    ui.menu_button("Tools", |ui| {
-        // Group tools by family so related tools sit together, mirroring
-        // TOOL_FAMILIES but without the inline icons.
-        for (_family_name, tools) in TOOL_FAMILIES.iter() {
-            if !tools.is_empty() {
-                ui.label((*_family_name).to_string());
-                for tool in tools.iter() {
-                    let selected = *active == *tool;
-                    let text = match tool.shortcut_key() {
-                        Some(key) => format!("{}\t{}", tool.label(), key.to_ascii_uppercase()),
-                        None => tool.label().to_string(),
-                    };
-                    if ui.selectable_label(selected, text).clicked() {
-                        *active = *tool;
-                        changed = true;
-                    }
-                }
-                ui.separator();
-            }
-        }
-    });
-    changed
-}
-
+/// Draw the "Tools" list in the left panel, grouped by family in collapsible
+/// sections. Single source of truth with the main toolbar runtime.
 pub(crate) fn draw_tool_groups(
     ui: &mut Ui,
     active: &mut Tool,
@@ -145,9 +114,10 @@ pub(crate) fn draw_tool_groups(
         ui.heading("Tools");
         ui.separator();
 
-        // Single source of truth: TOOL_FAMILIES drives both this panel
-        // and the top bar dropdown (`draw_tool_dropdown`). Calibrate is
-        // included via its own family in TOOL_FAMILIES.
+        // Single source of truth: TOOL_FAMILIES drives this panel, the
+        // main toolbar runtime (`ui/toolbar_runtime.rs`) and the canvas
+        // context menu. Calibrate is included via its own family in
+        // TOOL_FAMILIES.
         for (family_name, tools) in TOOL_FAMILIES.iter() {
             ui.collapsing(*family_name, |ui| {
                 for tool in tools.iter() {
@@ -179,9 +149,9 @@ mod tests {
     use super::*;
 
     /// Every `Tool` variant must appear exactly once in `TOOL_FAMILIES`,
-    /// including `Tool::Calibrate` which was previously missing from both
-    /// pickers. This is the single source of truth for both the top bar
-    /// dropdown and the left panel Toolbox.
+    /// including `Tool::Calibrate` which was previously missing from the
+    /// pickers. This is the single source of truth for the left panel
+    /// Toolbox and the toolbar command labels.
     #[test]
     fn tool_families_contains_all_25_tools_including_calibrate() {
         let mut found: Vec<Tool> = Vec::new();

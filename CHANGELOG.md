@@ -18,7 +18,8 @@ All notable changes to this project will be documented here. Format: semantic-is
   (written path or honest error) when the job completes. The app stays
   responsive during rasterization.
 - **F-607 Panel Docking & Splitting**: Split Wheel overlay (4-zone animated dock target, 100ms fade, Escape cancel), Panel Access Bar (auto-hide 150ms dwell, click-to-toggle, drag-to-dock, right-click auto-hide toggle, keyboard navigation), unified panel toggle helpers shared by Ctrl+1..3 shortcuts and Access Bar, headless tests for Escape cancel and drop commit.
-- **F-608 Toolbar Customization**: 4-pane live-preview editor wired into app shell with profile integration.
+- **F-608 Toolbar Customization**: 4-pane live-preview editor wired into app shell with profile integration. The three predefined toolbars (Main, Quick Access, Properties) ship with usable defaults; every toolbar command (70 across 8 categories) executes from the top bar; the Properties Toolbar auto-shows when markups are selected; toolbar layouts persist through profiles (including per-toolbar lock overrides); the four predefined profiles carry workflow-specific toolbar layouts.
+- **Toolbar command execution**: selecting a command in the Main Toolbar or Quick Access Area now performs its action — tool activation, zoom (clamped 10%-1000%), fit-to-view, page navigation, edit/modify ops, review panel switches, theme toggle, fullscreen, and file operations. Unknown commands report a warning toast instead of doing nothing.
 
 ### Changed
 
