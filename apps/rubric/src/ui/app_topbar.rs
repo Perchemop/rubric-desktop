@@ -6,7 +6,7 @@ use eframe::egui::{self, Align, Ui};
 
 use crate::ui::app::{RubricApp, StatusKind};
 use crate::ui::app_status::severity_text_color;
-use crate::ui::icon_button::{TriangleDir, triangle_button};
+use crate::ui::icon_button::{triangle_button, TriangleDir};
 use crate::ui::toolbar_runtime::ToolbarDock;
 
 /// Draw the top bar: document tabs, main toolbar, quick access, active-tool chip, status, zoom, page nav.

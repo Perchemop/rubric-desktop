@@ -12,11 +12,11 @@ use directories::ProjectDirs;
 use uuid::Uuid;
 
 use crate::domain::{
-    Profile, ProfileSummary, find_predefined_by_name, is_predefined_id, predefined_profiles,
+    find_predefined_by_name, is_predefined_id, predefined_profiles, Profile, ProfileSummary,
 };
 
-use super::DataError;
 use super::profile_migration::migrate_profile;
+use super::DataError;
 
 /// Path to the profiles directory.
 /// Created on first run if missing.
