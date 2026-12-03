@@ -83,16 +83,17 @@ impl RubricApp {
         self.toolbar_manager.toolbars.push(quick_access);
 
         // Properties Toolbar - restore from profile if available
-        let (properties_visible, properties_items) = if let Some(pt) = &toolbar_layout.properties_toolbar {
-            let items = pt
-                .items
-                .iter()
-                .map(|id| crate::ui::toolbar_runtime::ToolbarItem::Tool(id.clone()))
-                .collect();
-            (pt.visible, items)
-        } else {
-            (true, Vec::new())
-        };
+        let (properties_visible, properties_items) =
+            if let Some(pt) = &toolbar_layout.properties_toolbar {
+                let items = pt
+                    .items
+                    .iter()
+                    .map(|id| crate::ui::toolbar_runtime::ToolbarItem::Tool(id.clone()))
+                    .collect();
+                (pt.visible, items)
+            } else {
+                (true, Vec::new())
+            };
         let properties = crate::ui::toolbar_runtime::ToolbarConfig {
             id: "properties".to_string(),
             name: "Properties Toolbar".to_string(),
@@ -128,7 +129,10 @@ impl RubricApp {
         self.toolbar_manager.lock.global_locked = toolbar_layout.locked;
         self.toolbar_manager.lock.custom_overrides.clear();
         for (id, locked) in &toolbar_layout.lock_overrides {
-            self.toolbar_manager.lock.custom_overrides.insert(id.clone(), *locked);
+            self.toolbar_manager
+                .lock
+                .custom_overrides
+                .insert(id.clone(), *locked);
         }
         self.toolbar_manager.set_dirty();
     }

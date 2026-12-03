@@ -15,9 +15,9 @@ use crate::data::{
 use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
-    view, AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey,
-    MarkupKind, MarkupListSort, MarkupStyle, MeasureUnit, Project, Pt, Report, ReportGroupKey,
-    ReviewStatus, StampPreset, StylePreset, StylePresetLibrary, Theme, Tool,
+    AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey, MarkupKind,
+    MarkupListSort, MarkupStyle, MeasureUnit, Project, Pt, Report, ReportGroupKey, ReviewStatus,
+    StampPreset, StylePreset, StylePresetLibrary, Theme, Tool, view,
 };
 use crate::ui::{app_dialogs, canvas, pages, theme};
 use uuid::Uuid;
@@ -2604,11 +2604,17 @@ impl RubricApp {
             }
             "zi" => {
                 self.ui.zoom = (self.ui.zoom * 1.2).min(10.0);
-                self.set_toast(StatusKind::Info, format!("Zoom: {:.0}%", self.ui.zoom * 100.0));
+                self.set_toast(
+                    StatusKind::Info,
+                    format!("Zoom: {:.0}%", self.ui.zoom * 100.0),
+                );
             }
             "zo" => {
                 self.ui.zoom = (self.ui.zoom / 1.2).max(0.1);
-                self.set_toast(StatusKind::Info, format!("Zoom: {:.0}%", self.ui.zoom * 100.0));
+                self.set_toast(
+                    StatusKind::Info,
+                    format!("Zoom: {:.0}%", self.ui.zoom * 100.0),
+                );
             }
             "zf" => {
                 self.fit_page();
@@ -2674,8 +2680,7 @@ impl RubricApp {
             }
             "report" => {
                 let project = self.history.current();
-                let total_markups: usize =
-                    project.documents.iter().map(|d| d.markups.len()).sum();
+                let total_markups: usize = project.documents.iter().map(|d| d.markups.len()).sum();
                 if total_markups > 0 {
                     self.report_export = Some(ReportExportUi {
                         group_key: ReportGroupKey::Status,
@@ -2748,7 +2753,10 @@ impl RubricApp {
             // Advanced
             "bates" => self.ui.inspector_mode = InspectorMode::Properties,
             "cal_dlg" => {
-                self.set_toast(StatusKind::Info, "Draw with the Calibrate tool to set scale");
+                self.set_toast(
+                    StatusKind::Info,
+                    "Draw with the Calibrate tool to set scale",
+                );
                 self.select_tool(Tool::Calibrate);
             }
             "prefs" => self.ui.inspector_mode = InspectorMode::Settings,
@@ -3360,7 +3368,11 @@ impl RubricApp {
                 .toolbar_manager
                 .toolbars
                 .iter()
-                .filter(|t| !t.predefined && t.visible && t.dock != crate::ui::toolbar_runtime::ToolbarDock::Top)
+                .filter(|t| {
+                    !t.predefined
+                        && t.visible
+                        && t.dock != crate::ui::toolbar_runtime::ToolbarDock::Top
+                })
                 .map(|t| (t.id.clone(), t.name.clone(), t.dock))
                 .collect();
             for (id, name, dock) in custom {
@@ -3377,9 +3389,7 @@ impl RubricApp {
                     _ => None,
                 };
                 let mut active_command: Option<String> = None;
-                let mut win = egui::Window::new(name)
-                    .resizable(false)
-                    .collapsible(false);
+                let mut win = egui::Window::new(name).resizable(false).collapsible(false);
                 if let Some((a, o)) = anchor {
                     win = win.anchor(a, o);
                 }
@@ -3702,8 +3712,7 @@ mod headless_tests {
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
 
-        let profile =
-            crate::domain::predefined_profiles::create_measurement_profile();
+        let profile = crate::domain::predefined_profiles::create_measurement_profile();
         app.apply_profile(&ctx, &profile)
             .expect("profile applies cleanly");
 

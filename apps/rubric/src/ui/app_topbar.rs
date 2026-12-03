@@ -6,7 +6,7 @@ use eframe::egui::{self, Align, Ui};
 
 use crate::ui::app::{RubricApp, StatusKind};
 use crate::ui::app_status::severity_text_color;
-use crate::ui::icon_button::{triangle_button, TriangleDir};
+use crate::ui::icon_button::{TriangleDir, triangle_button};
 use crate::ui::toolbar_runtime::ToolbarDock;
 
 /// Draw the top bar: document tabs, main toolbar, quick access, active-tool chip, status, zoom, page nav.
@@ -56,14 +56,17 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
 
     // Render the main toolbar and quick access area from the new toolbar runtime.
     let mut active_command: Option<String> = None;
-    app.toolbar_manager.render_main_toolbar(ui, &mut active_command);
-    app.toolbar_manager.render_quick_access(ui, &mut active_command);
+    app.toolbar_manager
+        .render_main_toolbar(ui, &mut active_command);
+    app.toolbar_manager
+        .render_quick_access(ui, &mut active_command);
 
     // Properties Toolbar (F-608): auto-shows when a markup is selected,
     // offering the edit/modify commands that act on the selection.
     if !app.ui.selected.is_empty() {
         ui.separator();
-        app.toolbar_manager.render_properties_toolbar(ui, &mut active_command);
+        app.toolbar_manager
+            .render_properties_toolbar(ui, &mut active_command);
     }
 
     // Top-docked custom toolbars (F-608) render after the predefined ones.
@@ -75,7 +78,8 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
         .map(|t| t.id.clone())
         .collect();
     for id in custom_top {
-        app.toolbar_manager.render_custom_toolbar(ui, &id, &mut active_command);
+        app.toolbar_manager
+            .render_custom_toolbar(ui, &id, &mut active_command);
     }
 
     // Execute any activated command.
@@ -106,9 +110,7 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
                 Some(armed) => format!("{} (style: {})", tool_name, armed.name),
                 None => format!("{}{}", tool_name, shortcut),
             };
-            ui.label(
-                egui::RichText::new(label).color(ui.visuals().widgets.active.text_color()),
-            );
+            ui.label(egui::RichText::new(label).color(ui.visuals().widgets.active.text_color()));
         });
 
     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {

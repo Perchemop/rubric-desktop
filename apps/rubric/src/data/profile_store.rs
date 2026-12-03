@@ -12,11 +12,11 @@ use directories::ProjectDirs;
 use uuid::Uuid;
 
 use crate::domain::{
-    find_predefined_by_name, is_predefined_id, predefined_profiles, Profile, ProfileSummary,
+    Profile, ProfileSummary, find_predefined_by_name, is_predefined_id, predefined_profiles,
 };
 
-use super::profile_migration::migrate_profile;
 use super::DataError;
+use super::profile_migration::migrate_profile;
 
 /// Path to the profiles directory.
 /// Created on first run if missing.
@@ -58,19 +58,19 @@ pub fn build_profile_from_state(
     let toolbar_layout = if let Some(tp) = toolbar_profile {
         // Main toolbar items. `flat_id` keeps dividers and spacers (as
         // reserved markers) instead of dropping them.
-        let tool_order: Vec<String> = tp
-            .main_toolbar
-            .items
-            .iter()
-            .map(|i| i.flat_id())
-            .collect();
+        let tool_order: Vec<String> = tp.main_toolbar.items.iter().map(|i| i.flat_id()).collect();
 
         // Quick Access config
         let quick_access = if tp.quick_access.commands.is_empty() {
             None
         } else {
             Some(crate::domain::profile::QuickAccessLayout {
-                commands: tp.quick_access.commands.iter().map(|c| c.0.clone()).collect(),
+                commands: tp
+                    .quick_access
+                    .commands
+                    .iter()
+                    .map(|c| c.0.clone())
+                    .collect(),
             })
         };
 
@@ -118,11 +118,7 @@ pub fn build_profile_from_state(
                         tb.id.clone(),
                         crate::domain::profile::CustomToolbar {
                             name: tb.name.clone(),
-                            tools: tb
-                                .items
-                                .iter()
-                                .map(|i| i.flat_id())
-                                .collect(),
+                            tools: tb.items.iter().map(|i| i.flat_id()).collect(),
                             visible: tb.visible,
                         },
                     )

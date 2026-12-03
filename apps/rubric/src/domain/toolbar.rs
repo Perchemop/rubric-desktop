@@ -591,10 +591,8 @@ mod tests {
         assert_eq!(flats[1], DIVIDER_MARKER);
         assert_eq!(flats[3], SPACER_MARKER);
 
-        let restored: Vec<ToolbarItem> = flats
-            .iter()
-            .map(|f| toolbar_item_from_flat_id(f))
-            .collect();
+        let restored: Vec<ToolbarItem> =
+            flats.iter().map(|f| toolbar_item_from_flat_id(f)).collect();
         assert_eq!(restored, items);
     }
 }

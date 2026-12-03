@@ -282,7 +282,9 @@ pub fn show(
                                             .pending_new_item
                                             .take()
                                             .map(|p| {
-                                                vec![crate::ui::toolbar_runtime::ToolbarItem::Tool(p)]
+                                                vec![crate::ui::toolbar_runtime::ToolbarItem::Tool(
+                                                    p,
+                                                )]
                                             })
                                             .unwrap_or_default();
                                         toolbars.push(crate::ui::toolbar_runtime::ToolbarConfig {
@@ -372,11 +374,8 @@ pub fn show(
                     // Button-based reorder/remove fallback (spec risk register:
                     // "fallback to button-based reorder"); also primary affordance.
                     ui.horizontal(|ui| {
-                        let up_en =
-                            can_edit && state.selected_item.is_some_and(|i| i > 0);
-                        if ui.add_enabled(up_en, egui::Button::new("↑"))
-                            .clicked()
-                        {
+                        let up_en = can_edit && state.selected_item.is_some_and(|i| i > 0);
+                        if ui.add_enabled(up_en, egui::Button::new("↑")).clicked() {
                             if let (Some(idx), Some(id)) =
                                 (state.selected_item, selected_id.clone())
                             {
@@ -391,9 +390,7 @@ pub fn show(
                             && state
                                 .selected_item
                                 .is_some_and(|i| i + 1 < items_clone.len());
-                        if ui.add_enabled(down_en, egui::Button::new("↓"))
-                            .clicked()
-                        {
+                        if ui.add_enabled(down_en, egui::Button::new("↓")).clicked() {
                             if let (Some(idx), Some(id)) =
                                 (state.selected_item, selected_id.clone())
                             {
@@ -467,15 +464,13 @@ pub fn show(
                     // Pointer position at drop time picks the insertion index.
                     let pointer_pos = ui.input(|i| i.pointer.latest_pos());
                     let insert_at = pointer_pos.and_then(|pos| {
-                        row_rects
-                            .iter()
-                            .find_map(|(r, i)| {
-                                if r.contains(pos) {
-                                    Some(if pos.y < r.center().y { *i } else { *i + 1 })
-                                } else {
-                                    None
-                                }
-                            })
+                        row_rects.iter().find_map(|(r, i)| {
+                            if r.contains(pos) {
+                                Some(if pos.y < r.center().y { *i } else { *i + 1 })
+                            } else {
+                                None
+                            }
+                        })
                     });
                     if let Some(payload) = &drop_resp.1 {
                         let p = payload.as_ref().clone();
@@ -483,10 +478,16 @@ pub fn show(
                             if let Some(tb) = toolbars.iter_mut().find(|t| t.id == id) {
                                 let at = insert_at.unwrap_or(tb.items.len()).min(tb.items.len());
                                 if p == "divider" {
-                                    tb.items.insert(at, crate::ui::toolbar_runtime::ToolbarItem::Divider);
+                                    tb.items.insert(
+                                        at,
+                                        crate::ui::toolbar_runtime::ToolbarItem::Divider,
+                                    );
                                     changed = true;
                                 } else if p == "spacer" {
-                                    tb.items.insert(at, crate::ui::toolbar_runtime::ToolbarItem::Spacer);
+                                    tb.items.insert(
+                                        at,
+                                        crate::ui::toolbar_runtime::ToolbarItem::Spacer,
+                                    );
                                     changed = true;
                                 } else if let Some(rest) = p.strip_prefix("item:") {
                                     // Reorder within the toolbar (FR-08).
@@ -500,7 +501,10 @@ pub fn show(
                                     }
                                 } else {
                                     // A registry command id dropped into the toolbar.
-                                    tb.items.insert(at, crate::ui::toolbar_runtime::ToolbarItem::Tool(p.clone()));
+                                    tb.items.insert(
+                                        at,
+                                        crate::ui::toolbar_runtime::ToolbarItem::Tool(p.clone()),
+                                    );
                                     changed = true;
                                 }
                             }
