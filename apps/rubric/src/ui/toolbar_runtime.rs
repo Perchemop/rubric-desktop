@@ -153,14 +153,12 @@ impl ToolbarManager {
     }
 
     pub fn is_locked(&self, toolbar_id: &str) -> bool {
-        if !self.lock.global_locked {
-            return false;
-        }
-        // Custom override may unlock.
+        // Custom override takes precedence over global lock:
+        // override=true → always locked; override=false → always unlocked.
         if let Some(ov) = self.lock.custom_overrides.get(toolbar_id) {
-            return !*ov;
+            return *ov;
         }
-        true
+        self.lock.global_locked
     }
 
     pub fn set_dirty(&mut self) {
