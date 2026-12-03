@@ -3811,8 +3811,9 @@ mod kittest_tests {
         // tab strip and the tool buttons are keyboard/screen-reader reachable).
         harness.get_by_label("Toolbox").click();
         harness.run_steps(2);
-        let selects = harness.query_all(By::new().label("Select"));
+        let mut selects = harness.query_all(By::new().label("Select"));
         selects.next().unwrap().click();
+        drop(selects);
         harness.run_steps(2);
     }
 
