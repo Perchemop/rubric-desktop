@@ -558,7 +558,7 @@ mod tests {
     /// Structural markers (divider/spacer) are persisted in flat id lists and
     /// are not registry commands.
     fn is_structural_marker(id: &str) -> bool {
-        id == super::toolbar::DIVIDER_MARKER || id == super::toolbar::SPACER_MARKER
+        id == super::super::toolbar::DIVIDER_MARKER || id == super::super::toolbar::SPACER_MARKER
     }
 
     /// F-608 AC-12: Quick Access Area holds 5-12 tools in every predefined

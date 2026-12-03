@@ -439,8 +439,7 @@ mod tests {
         let layout = ToolbarLayout {
             visible: true,
             tool_order: vec!["select".into(), "draw".into()],
-            locked: false,
-            custom_toolbars: BTreeMap::new(),
+            ..ToolbarLayout::default()
         };
         let json = serde_json::to_string(&layout).unwrap();
         let back: ToolbarLayout = serde_json::from_str(&json).unwrap();
