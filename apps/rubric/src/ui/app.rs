@@ -3968,9 +3968,11 @@ mod docs_screenshots {
         let mut inspectors = harness.query_all(By::new().label("Inspector"));
         if let Some(tab) = inspectors.next() {
             tab.click();
-            harness.run_steps(2);
         }
+        // The clicked node and the iterator both borrow `harness`; release
+        // them before the next mutable step.
         drop(inspectors);
+        harness.run_steps(2);
         harness.snapshot("docs_04_inspector_panel");
     }
 
@@ -4055,9 +4057,9 @@ mod docs_screenshots {
             let mut matches = harness.query_all(By::new().label(label));
             if let Some(tab) = matches.next() {
                 tab.click();
-                harness.run_steps(1);
             }
             drop(matches);
+            harness.run_steps(1);
         }
         harness.snapshot("docs_10_full_ui_all_panels");
     }
