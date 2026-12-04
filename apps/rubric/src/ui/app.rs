@@ -3883,7 +3883,7 @@ mod docs_screenshots {
     fn docs_harness_styled(app: &mut RubricApp, theme: Theme, high_contrast: bool) -> Harness<'_> {
         egui_kittest::Harness::builder()
             .with_size(egui::vec2(1400.0, 900.0))
-            .build_ui(|ui| {
+            .build_ui(move |ui| {
                 crate::ui::theme::apply_theme(ui.ctx(), theme, high_contrast);
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
@@ -3893,6 +3893,14 @@ mod docs_screenshots {
     /// Standard light-theme documentation harness.
     fn docs_harness(app: &mut RubricApp) -> Harness<'_> {
         docs_harness_styled(app, Theme::Light, false)
+    }
+
+    /// Headless app on its own context. The context must outlive the app
+    /// (`new_headless` borrows it), so it is returned alongside.
+    fn docs_app() -> (egui::Context, RubricApp) {
+        let ctx = egui::Context::default();
+        let app = RubricApp::new_headless(&ctx, None);
+        (ctx, app)
     }
 
     /// Skip unless snapshot generation is requested (no wgpu adapter guard).
