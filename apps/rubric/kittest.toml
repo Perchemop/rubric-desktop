@@ -1,0 +1,32 @@
+# kittest snapshot configuration
+# This file configures the visual snapshot testing behavior for egui_kittest
+
+# Path where snapshots are stored (relative to crate root)
+output_path = "tests/snapshots"
+
+# Maximum weighted squared YIQ color distance between two corresponding pixels
+# (per-pixel color tolerance, applied to each pixel pair)
+# Lower = stricter. 0.6 is a reasonable default for UI screenshots.
+threshold = 0.6
+
+# How many pixels may exceed the threshold before the test fails
+# (absolute pixel count, not a fraction)
+# 0 = exact match required
+max_failed_pixels = 0
+
+# How many steps past max_steps Harness::run keeps stepping
+# to report how many steps the UI would have needed to settle
+diagnostic_max_steps = 100
+
+# Platform-specific overrides (macOS has real GPU, Linux uses lavapipe)
+[windows]
+threshold = 0.6
+max_failed_pixels = 0
+
+[macos]
+threshold = 0.6
+max_failed_pixels = 0
+
+[linux]
+threshold = 0.6
+max_failed_pixels = 0
