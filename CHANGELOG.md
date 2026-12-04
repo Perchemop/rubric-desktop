@@ -2,6 +2,8 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
+## [0.7.0] - 2026-12-04
+
 ## [Unreleased]
 
 ### Added
