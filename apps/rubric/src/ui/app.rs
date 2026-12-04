@@ -3856,276 +3856,191 @@ mod kittest_tests {
 
 // ============================================================================
 // Documentation Screenshot Generation Tests
-// Run with: RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force cargo test -p rubric --lib --features hayro docs_screenshots -- --nocapture
+// Run with: RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force cargo test -p rubric --lib docs_screenshots -- --nocapture
 // The generated PNGs will be in apps/rubric/tests/snapshots/
 // ============================================================================
 
-#[cfg(all(feature = "hayro", test))]
+#[cfg(test)]
 mod docs_screenshots {
-    use super::*;
-    use egui_kittest::{Harness, kittest::Queryable as _};
+    //! Documentation screenshot generation (README / release notes evidence).
+    //! Each test renders one honest, distinct shell state through the same
+    //! egui_kittest wgpu harness the a11y snapshot job uses, and writes a
+    //! `docs_*.png` baseline under `tests/snapshots/`.
+    //!
+    //! Run locally (needs a wgpu adapter):
+    //! `RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force cargo test -p rubric --lib docs_screenshots -- --nocapture`
+    //! CI: the `Documentation Screenshots` workflow runs them on macOS and
+    //! uploads the PNGs as an artifact (and attaches them to releases).
 
-    /// Build a harness for documentation screenshots - wider for README
-    fn docs_harness(app: &mut RubricApp) -> Harness<'_> {
+    use super::*;
+    use crate::domain::theme::Theme;
+    use egui_kittest::{kittest::Queryable as _, Harness};
+
+    /// Wide harness for documentation captures, styled with the requested
+    /// app theme on the harness's own rendering context (kittest builds its
+    /// internal `Context`, so the app-level theme must be applied here to
+    /// show the real palette instead of egui's default).
+    fn docs_harness_styled(app: &mut RubricApp, theme: Theme, high_contrast: bool) -> Harness<'_> {
         egui_kittest::Harness::builder()
             .with_size(egui::vec2(1400.0, 900.0))
             .build_ui(|ui| {
+                crate::ui::theme::apply_theme(ui.ctx(), theme, high_contrast);
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
             })
     }
 
-    /// Helper to create a test app with a sample PDF loaded
-    fn app_with_pdf() -> (egui::Context, RubricApp) {
-        let ctx = egui::Context::default();
-        ctx.global_style_mut(|style| style.animation_time = 0.0);
-        let mut app = RubricApp::new_headless(&ctx, None);
-        // Note: In headless mode we can't easily load a real PDF without a file.
-        // The tests below work with the empty shell state.
-        (ctx, app)
+    /// Standard light-theme documentation harness.
+    fn docs_harness(app: &mut RubricApp) -> Harness<'_> {
+        docs_harness_styled(app, Theme::Light, false)
+    }
+
+    /// Skip unless snapshot generation is requested (no wgpu adapter guard).
+    fn snapshots_requested() -> bool {
+        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
+            eprintln!("skipping: RUBRIC_SNAPSHOTS not set (no wgpu adapter on this runner)");
+            return false;
+        }
+        true
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
     fn docs_01_welcome_empty() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
+        let (_ctx, mut app) = docs_app();
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
         harness.snapshot("docs_01_welcome_empty");
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_02_toolbox_markup_tools() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+    fn docs_02_toolbox_tab() {
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
+        let (_ctx, mut app) = docs_app();
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
-        
-        // Open Toolbox tab to show markup tools
-        if let Ok(toolbox) = harness.get_by_label("Toolbox") {
+        if let Some(toolbox) = harness.query_by_label("Toolbox") {
             toolbox.click();
             harness.run_steps(2);
         }
-        harness.snapshot("docs_02_toolbox_markup_tools");
+        harness.snapshot("docs_02_toolbox_tab");
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_03_measurement_tools() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+    fn docs_03_measurement_tool_selected() {
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
+        let (_ctx, mut app) = docs_app();
+        app.select_tool(Tool::MeasureLength);
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
-        
-        // Open Toolbox tab
-        if let Ok(toolbox) = harness.get_by_label("Toolbox") {
+        if let Some(toolbox) = harness.query_by_label("Toolbox") {
             toolbox.click();
             harness.run_steps(2);
         }
-        harness.snapshot("docs_03_measurement_tools");
+        harness.snapshot("docs_03_measurement_tool_selected");
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_04_review_inspector() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+    fn docs_04_inspector_panel() {
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
+        let (_ctx, mut app) = docs_app();
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
-        
-        // Try to open Inspector/Markups List
-        if let Ok(inspector) = harness.get_by_label("Inspector") {
+        if let Some(inspector) = harness.query_by_label("Inspector") {
             inspector.click();
             harness.run_steps(2);
         }
-        harness.snapshot("docs_04_review_inspector");
+        harness.snapshot("docs_04_inspector_panel");
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_05_toolbar_customization() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+    fn docs_05_toolbar_customization_dialog() {
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
+        let (_ctx, mut app) = docs_app();
+        // Open the F-608 customize dialog through the same state the menu
+        // action toggles, so the capture shows the real dialog.
+        app.toolbar_customize_state.open = true;
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
-        
-        // The toolbar customize dialog is opened via Ctrl+Shift+T
-        // In headless mode we can't send key combos easily,
-        // but the dialog state could be triggered via internal method if exposed
-        harness.snapshot("docs_05_toolbar_customization");
+        harness.snapshot("docs_05_toolbar_customization_dialog");
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_06_split_wheel() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+    fn docs_06_dark_theme() {
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
-        let mut harness = docs_harness(&mut app);
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness_styled(&mut app, Theme::Dark, false);
         harness.run_steps(2);
-        
-        // Split wheel appears when dragging from Panel Access Bar
-        // For now capture the state with access bar visible
-        harness.snapshot("docs_06_split_wheel");
+        harness.snapshot("docs_06_dark_theme");
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_07_dark_theme() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+    fn docs_07_high_contrast() {
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
-        // Toggle to dark theme if method available
-        // app.set_theme(&ctx, crate::Theme::Dark);
-        let mut harness = docs_harness(&mut app);
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness_styled(&mut app, Theme::Light, true);
         harness.run_steps(2);
-        harness.snapshot("docs_07_dark_theme");
+        harness.snapshot("docs_07_high_contrast");
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_08_high_contrast() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+    fn docs_08_layers_panel() {
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
-        // app.set_high_contrast(true);
+        let (_ctx, mut app) = docs_app();
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
-        harness.snapshot("docs_08_high_contrast");
-    }
-
-    #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_09_properties_toolbar() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
-            return;
-        }
-        let (ctx, mut app) = app_with_pdf();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        
-        // Properties toolbar auto-shows when markup is selected
-        harness.snapshot("docs_09_properties_toolbar");
-    }
-
-    #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_10_quick_access() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
-            return;
-        }
-        let (ctx, mut app) = app_with_pdf();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        harness.snapshot("docs_10_quick_access");
-    }
-
-    #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_11_layers_panel() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
-            return;
-        }
-        let (ctx, mut app) = app_with_pdf();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        
-        if let Ok(layers) = harness.get_by_label("Layers") {
+        if let Some(layers) = harness.query_by_label("Layers") {
             layers.click();
             harness.run_steps(2);
         }
-        harness.snapshot("docs_11_layers_panel");
+        harness.snapshot("docs_08_layers_panel");
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_12_markups_list() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+    fn docs_09_markups_list() {
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
+        let (_ctx, mut app) = docs_app();
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
-        
-        if let Ok(list) = harness.get_by_label("Markups") {
+        if let Some(list) = harness.query_by_label("Markups") {
             list.click();
             harness.run_steps(2);
         }
-        harness.snapshot("docs_12_markups_list");
+        harness.snapshot("docs_09_markups_list");
     }
 
     #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_13_page_thumbnails() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
+    fn docs_10_full_ui_all_panels() {
+        if !snapshots_requested() {
             return;
         }
-        let (ctx, mut app) = app_with_pdf();
+        let (_ctx, mut app) = docs_app();
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
-        harness.snapshot("docs_13_page_thumbnails");
-    }
-
-    #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_14_status_bar() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
-            return;
-        }
-        let (ctx, mut app) = app_with_pdf();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        harness.snapshot("docs_14_status_bar");
-    }
-
-    #[test]
-    #[ignore = "manual: requires RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force"]
-    fn docs_15_full_ui_all_panels() {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("Skipping: Set RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force to generate");
-            return;
-        }
-        let (ctx, mut app) = app_with_pdf();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        
-        // Try to open all major panels
-        let labels = ["Toolbox", "Inspector", "Markups", "Layers", "Pages"];
-        for label in labels {
-            if let Ok(tab) = harness.get_by_label(label) {
+        for label in ["Toolbox", "Inspector", "Markups", "Layers", "Pages"] {
+            if let Some(tab) = harness.query_by_label(label) {
                 tab.click();
                 harness.run_steps(1);
             }
         }
-        harness.snapshot("docs_15_full_ui_all_panels");
+        harness.snapshot("docs_10_full_ui_all_panels");
     }
 }

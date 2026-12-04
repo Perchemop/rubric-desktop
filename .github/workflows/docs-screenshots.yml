@@ -1,108 +1,63 @@
 # Documentation Screenshots Workflow
-# Generates high-quality PNG screenshots for README, release notes, and documentation.
-# Trigger manually via: gh workflow run docs-screenshots.yml
-# Or on release tags to capture the exact UI state for that version.
+# Generates high-quality PNG screenshots for README, release notes, and
+# documentation via the egui_kittest wgpu renderer (same harness the a11y
+# snapshot job uses). Trigger manually with:
+#   gh workflow run docs-screenshots.yml
+# On a release publish it also attaches the PNGs to that release.
 
 name: Documentation Screenshots
 
 on:
-  workflow_dispatch:
-    inputs:
-      update_baselines:
-        description: 'Force update all snapshot baselines (UPDATE_SNAPSHOTS=force)'
-        type: boolean
-        default: false
-      tag_screenshots:
-        description: 'Tag screenshots with version (e.g., v0.7.0)'
-        type: string
-        required: false
+  workflow_dispatch: {}
 
   release:
     types: [published]
 
+permissions:
+  contents: write # attach PNGs to the release
+  actions: read
+
 jobs:
   generate-screenshots:
-    name: Generate Documentation Screenshots
-    runs-on: macos-latest
+    name: Generate documentation screenshots
+    runs-on: macos-latest # real GPU adapter for the wgpu renderer
     timeout-minutes: 30
-    permissions:
-      contents: write  # For uploading artifacts, potentially committing baselines
-      actions: read
-    
+
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
-      
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
       - name: Cache cargo
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-      
-      - name: Install PDFium (for full UI rendering)
-        run: |
-          # PDFium is needed for full rendering pipeline
-          # The CI already has it cached from the main build
-          mkdir -p /home/runner/pdfium/lib
-          # In practice, the main CI job fetches and caches this
-      
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
       - name: Generate screenshots
         env:
           RUBRIC_SNAPSHOTS: "1"
-          UPDATE_SNAPSHOTS: ${{ github.event.inputs.update_baselines && 'force' || '1' }}
+          # Generation job: always regenerate every docs_* baseline.
+          UPDATE_SNAPSHOTS: force
         run: |
-          cd apps/rubric
-          cargo test -p rubric --lib --features hayro docs_screenshots -- --nocapture
-      
+          cargo test -p rubric --lib docs_screenshots -- --nocapture
+
       - name: List generated screenshots
         run: |
           ls -la apps/rubric/tests/snapshots/
-      
-      - name: Upload screenshots as artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+
+      - name: Upload screenshots artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: documentation-screenshots-${{ github.event.inputs.tag_screenshots || github.ref_name }}
+          name: documentation-screenshots-${{ github.event.release.tag_name || github.ref_name }}
           path: apps/rubric/tests/snapshots/docs_*.png
           retention-days: 30
-      
-      - name: Create release with screenshots (if release trigger)
-        if: github.event_name == 'release'
-        uses: softprops/action-gh-release@c95fe1489396fe8a4f4da5b1b01b5f5c45b0c8c4
-        with:
-          files: apps/rubric/tests/snapshots/docs_*.png
-          draft: false
-          prerelease: false
-          tag_name: ${{ github.event.release.tag_name }}
+          if-no-files-found: error
 
-  # Optional: Auto-commit updated baselines to repo
-  update-baselines:
-    name: Update Snapshot Baselines
-    needs: generate-screenshots
-    if: github.event.inputs.update_baselines == true && github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-      
-      - name: Download screenshots artifact
-        uses: actions/download-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: documentation-screenshots-${{ github.event.inputs.tag_screenshots || github.ref_name }}
-          path: apps/rubric/tests/snapshots/
-      
-      - name: Configure git
+      - name: Attach screenshots to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "Rubric Dev"
-          git config user.email "dev@example.com"
-      
-      - name: Commit updated baselines
-        run: |
-          git add apps/rubric/tests/snapshots/docs_*.png
-          git diff --staged --quiet || git commit -m "docs: update documentation screenshots [skip ci]"
-      
-      - name: Push changes
-        run: git push origin HEAD:${{ github.ref_name }}
+          gh release upload "${{ github.event.release.tag_name }}" \
+            apps/rubric/tests/snapshots/docs_*.png \
+            --repo "$GITHUB_REPOSITORY" --clobber
