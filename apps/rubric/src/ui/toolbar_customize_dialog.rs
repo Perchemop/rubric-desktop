@@ -178,7 +178,7 @@ pub fn show(
                             for cmd in filtered {
                                 let label = format!("{} {} {}", cmd.icon, cmd.name, cmd.shortcut);
                                 let resp =
-                                    ui.selectable_label(false, label).id_salt(cmd.id.as_str());
+                                    ui.selectable_label(false, label);
                                 // Drag source
                                 if resp.drag_started() {
                                     // store dragged id in egui dnd
