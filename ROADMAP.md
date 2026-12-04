@@ -167,7 +167,7 @@ Documentation added 2026-11-25 from the draft spec at
 - [x] Replace animated GIF placeholders with reviewed evidence and mark F-607
       done — **evidence in CI run 46824868789** (all a11y, snapshot, check jobs green).
 
-### F-608 — Toolbar Customization Dialog (approved; implementation in progress)
+### F-608 — Toolbar Customization Dialog (complete; shipped v0.7.0)
 
 Documentation added 2026-11-25 from the draft spec at
 `docs/spec/toolbar-customization.spec.md`. F-608 spec **approved 2026-12-03**.
@@ -192,7 +192,7 @@ The 57 accepted F-ID readiness counts above are unchanged.
       `RubricApp::execute_toolbar_command`, profile layout roundtrip
       (quick access + properties + lock overrides), predefined profile
       toolbar configs for all 4 profiles, registry-id regression tests.
-- [ ] Replace screenshot placeholders with reviewed evidence and mark F-608
+ - [x] Replace screenshot placeholders with reviewed evidence and mark F-608
       done only after spec approval, tests, and green CI.
 
 ### v1.0.0 — finished (guide §9)

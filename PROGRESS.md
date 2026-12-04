@@ -1,5 +1,25 @@
 ## F-608 Toolbar Customization — Implementation Complete (2026-12-03)
 
+## v0.7.0 Release — 2026-12-04
+
+**Rubric v0.7.0 published** with all required installers:
+- **Windows**: `.msi` installer + portable `.zip`
+- **macOS**: `.dmg` installer + `.zip` (arm64)
+- **Linux**: `.AppImage` + `.tar.gz` + `.zip` (x86_64) + `.zip` (arm64, hayro engine)
+- **Verification**: `SHA256SUMS.txt` + `SHA256SUMS.txt.minisig` (minisign signed)
+
+### Shipped in v0.7.0 (since v0.6.0)
+- **Off-thread bug-report submit (P1-2 part 2)**: Report a Bug dialog submits on background thread; Send button shows "Sending…" while in flight; success closes dialog, failure keeps notes intact.
+- **Off-thread export/print (P1-2 part 1)**: Page-image export and print rasterization on background worker; File ▸ Export Page Image… and Print… (Ctrl+P) return immediately with status toast on completion.
+- **F-607 Panel Docking & Splitting**: Split Wheel overlay (4-zone animated dock target, 100ms fade, Escape cancel), Panel Access Bar (auto-hide 150ms dwell, click-to-toggle, drag-to-dock, right-click auto-hide toggle, keyboard navigation), unified panel toggle helpers shared by Ctrl+1..3 shortcuts and Access Bar.
+- **F-608 Toolbar Customization**: 4-pane live-preview editor (Categories, Commands, Toolbars, Items) with drag-drop, live preview, Quick Access Area (5-12 tools), Properties Toolbar (fixed), Toolbar Lock (global + per-custom override), profile integration. All 70 commands across 8 categories execute from top bar; Properties Toolbar auto-shows on markup selection; layouts persist through profiles.
+
+### CI Verification
+- All required checks green on release tag: check, snapshot, a11y-*, Secret scan, Personal data scan, Dependency review, Cargo deny, SBOM, packaging-plan, pr-author-is-dev.
+- Release workflow: builds → packages → signs → publishes → all green.
+- Main branch now current with latest release.
+
+
 The F-608 Toolbar Customization specification at `docs/spec/toolbar-customization.spec.md` was approved (Product Owner, Tech Lead, UX Designer) and implemented in this slice. All seven pre-implementation gaps closed:
 
 1. `ToolbarManager::new()` now initializes the three predefined toolbars (main, quick_access, properties) with sensible default items — usable app on first run (AC-05).
