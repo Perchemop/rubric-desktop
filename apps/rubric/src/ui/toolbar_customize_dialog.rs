@@ -389,7 +389,14 @@ pub fn show(
                         // "fallback to button-based reorder"); also primary affordance.
                         ui.horizontal(|ui| {
                             let up_en = can_edit && state.selected_item.is_some_and(|i| i > 0);
-                            if ui.add_enabled(up_en, egui::Button::new("↑")).clicked() {
+                            // Plain-text labels: egui's bundled fonts lack the
+                            // U+2191/U+2193 arrow glyphs (kittest panics on
+                            // missing glyphs), and text stays screen-reader
+                            // friendly.
+                            if ui
+                                .add_enabled(up_en, egui::Button::new("Move up"))
+                                .clicked()
+                            {
                                 if let (Some(idx), Some(id)) =
                                     (state.selected_item, selected_id.clone())
                                 {
@@ -404,7 +411,10 @@ pub fn show(
                                 && state
                                     .selected_item
                                     .is_some_and(|i| i + 1 < items_clone.len());
-                            if ui.add_enabled(down_en, egui::Button::new("↓")).clicked() {
+                            if ui
+                                .add_enabled(down_en, egui::Button::new("Move down"))
+                                .clicked()
+                            {
                                 if let (Some(idx), Some(id)) =
                                     (state.selected_item, selected_id.clone())
                                 {
