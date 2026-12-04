@@ -3853,3 +3853,202 @@ mod kittest_tests {
         harness.snapshot("shell_empty_state");
     }
 }
+
+// ============================================================================
+// Documentation Screenshot Generation Tests
+// Run with: RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force cargo test -p rubric --lib docs_screenshots -- --nocapture
+// The generated PNGs will be in apps/rubric/tests/snapshots/
+// ============================================================================
+
+#[cfg(test)]
+mod docs_screenshots {
+    //! Documentation screenshot generation (README / release notes evidence).
+    //! Each test renders one honest, distinct shell state through the same
+    //! egui_kittest wgpu harness the a11y snapshot job uses, and writes a
+    //! `docs_*.png` baseline under `tests/snapshots/`.
+    //!
+    //! Run locally (needs a wgpu adapter):
+    //! `RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force cargo test -p rubric --lib docs_screenshots -- --nocapture`
+    //! CI: the `Documentation Screenshots` workflow runs them on macOS and
+    //! uploads the PNGs as an artifact (and attaches them to releases).
+
+    use super::*;
+    use crate::domain::theme::Theme;
+    use egui_kittest::{kittest::Queryable as _, Harness};
+
+    /// Wide harness for documentation captures, styled with the requested
+    /// app theme on the harness's own rendering context (kittest builds its
+    /// internal `Context`, so the app-level theme must be applied here to
+    /// show the real palette instead of egui's default).
+    fn docs_harness_styled(app: &mut RubricApp, theme: Theme, high_contrast: bool) -> Harness<'_> {
+        egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1400.0, 900.0))
+            .build_ui(move |ui| {
+                crate::ui::theme::apply_theme(ui.ctx(), theme, high_contrast);
+                app.run_logic(ui.ctx());
+                app.draw_ui(ui);
+            })
+    }
+
+    /// Standard light-theme documentation harness.
+    fn docs_harness(app: &mut RubricApp) -> Harness<'_> {
+        docs_harness_styled(app, Theme::Light, false)
+    }
+
+    /// Headless app on its own context. The context must outlive the app
+    /// (`new_headless` borrows it), so it is returned alongside.
+    fn docs_app() -> (egui::Context, RubricApp) {
+        let ctx = egui::Context::default();
+        let app = RubricApp::new_headless(&ctx, None);
+        (ctx, app)
+    }
+
+    /// Skip unless snapshot generation is requested (no wgpu adapter guard).
+    fn snapshots_requested() -> bool {
+        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
+            eprintln!("skipping: RUBRIC_SNAPSHOTS not set (no wgpu adapter on this runner)");
+            return false;
+        }
+        true
+    }
+
+    #[test]
+    fn docs_01_welcome_empty() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness(&mut app);
+        harness.run_steps(2);
+        harness.snapshot("docs_01_welcome_empty");
+    }
+
+    #[test]
+    fn docs_02_toolbox_tab() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness(&mut app);
+        harness.run_steps(2);
+        if let Some(toolbox) = harness.query_by_label("Toolbox") {
+            toolbox.click();
+            harness.run_steps(2);
+        }
+        harness.snapshot("docs_02_toolbox_tab");
+    }
+
+    #[test]
+    fn docs_03_measurement_tool_selected() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        app.select_tool(Tool::MeasureLength);
+        let mut harness = docs_harness(&mut app);
+        harness.run_steps(2);
+        if let Some(toolbox) = harness.query_by_label("Toolbox") {
+            toolbox.click();
+            harness.run_steps(2);
+        }
+        harness.snapshot("docs_03_measurement_tool_selected");
+    }
+
+    #[test]
+    fn docs_04_inspector_panel() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness(&mut app);
+        harness.run_steps(2);
+        if let Some(inspector) = harness.query_by_label("Inspector") {
+            inspector.click();
+            harness.run_steps(2);
+        }
+        harness.snapshot("docs_04_inspector_panel");
+    }
+
+    #[test]
+    fn docs_05_toolbar_customization_dialog() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        // Open the F-608 customize dialog through the same state the menu
+        // action toggles, so the capture shows the real dialog.
+        app.toolbar_customize_state.open = true;
+        let mut harness = docs_harness(&mut app);
+        harness.run_steps(2);
+        harness.snapshot("docs_05_toolbar_customization_dialog");
+    }
+
+    #[test]
+    fn docs_06_dark_theme() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness_styled(&mut app, Theme::Dark, false);
+        harness.run_steps(2);
+        harness.snapshot("docs_06_dark_theme");
+    }
+
+    #[test]
+    fn docs_07_high_contrast() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness_styled(&mut app, Theme::Light, true);
+        harness.run_steps(2);
+        harness.snapshot("docs_07_high_contrast");
+    }
+
+    #[test]
+    fn docs_08_layers_panel() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness(&mut app);
+        harness.run_steps(2);
+        if let Some(layers) = harness.query_by_label("Layers") {
+            layers.click();
+            harness.run_steps(2);
+        }
+        harness.snapshot("docs_08_layers_panel");
+    }
+
+    #[test]
+    fn docs_09_markups_list() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness(&mut app);
+        harness.run_steps(2);
+        if let Some(list) = harness.query_by_label("Markups") {
+            list.click();
+            harness.run_steps(2);
+        }
+        harness.snapshot("docs_09_markups_list");
+    }
+
+    #[test]
+    fn docs_10_full_ui_all_panels() {
+        if !snapshots_requested() {
+            return;
+        }
+        let (_ctx, mut app) = docs_app();
+        let mut harness = docs_harness(&mut app);
+        harness.run_steps(2);
+        for label in ["Toolbox", "Inspector", "Markups", "Layers", "Pages"] {
+            if let Some(tab) = harness.query_by_label(label) {
+                tab.click();
+                harness.run_steps(1);
+            }
+        }
+        harness.snapshot("docs_10_full_ui_all_panels");
+    }
+}

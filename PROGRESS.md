@@ -1,3 +1,28 @@
+## Documentation Screenshot Pipeline — 2026-12-04
+
+Automated README/release-notes screenshot generation via egui_kittest (owner
+request m02322: screenshots are for README/release notes to show added
+features, generated not hand-made).
+
+- `apps/rubric/src/ui/app.rs` `mod docs_screenshots`: 10 headless tests, each
+  rendering one distinct, honest shell state (welcome, Toolbox tab, selected
+  measurement tool, Inspector, F-608 customize dialog, dark theme, high
+  contrast, Layers, Markups list, all panels) at 1400x900 and writing
+  `docs_*.png` baselines to `apps/rubric/tests/snapshots/`. Gated on
+  RUBRIC_SNAPSHOTS (no wgpu adapter guard), styled via
+  `crate::ui::theme::apply_theme` on the harness's own rendering context
+  (kittest owns its Context — app-level set_theme does not restyle captures,
+  and its prefs.json write would be a test side effect).
+- `apps/rubric/kittest.toml`: snapshot config committed; schema verified
+  against egui_kittest 0.37 `config.rs` (`deny_unknown_fields` — OS sections
+  are `windows`/`mac`/`linux`, a `[macos]` key would panic every snapshot
+  test).
+- `.github/workflows/docs-screenshots.yml`: workflow_dispatch + release
+  published; runs on macOS (real wgpu adapter) with UPDATE_SNAPSHOTS=force,
+  uploads `documentation-screenshots-<ref>` artifact and attaches the PNGs
+  to the release with `gh release upload`. Uses the repo's known-good pinned
+  action SHAs. Run: `cargo test -p rubric --lib docs_screenshots -- --nocapture`.
+
 ## F-608 Toolbar Customization — Implementation Complete (2026-12-03)
 
 ## v0.7.0 Release — 2026-12-04
