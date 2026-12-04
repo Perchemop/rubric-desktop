@@ -206,7 +206,7 @@ pub fn show(
                                             // (a duplicate unchecked one used to sit
                                             // outside this row and dropped its result).
                                             let mut vis = toolbars[tb_idx].visible;
-                                            if ui.checkbox(&mut vis, "").id_salt("vis").changed() {
+                                            if ui.checkbox(&mut vis, "").changed() {
                                                 toolbars[tb_idx].visible = vis;
                                                 changed = true;
                                             }
@@ -225,7 +225,7 @@ pub fn show(
                                                 let mut v = ov;
                                                 if ui
                                                     .checkbox(&mut v, "unlock")
-                                                    .id_salt("unlock")
+
                                                     .changed()
                                                 {
                                                     lock.custom_overrides.insert(id.clone(), v);
@@ -239,7 +239,7 @@ pub fn show(
                                             state.selected_toolbar.as_deref() == Some(&id),
                                             &id,
                                         )
-                                        .id_salt("toolbar_select")
+                                        
                                         .clicked()
                                     {
                                         state.selected_toolbar = Some(id);
@@ -401,7 +401,7 @@ pub fn show(
                             // missing glyphs), and text stays screen-reader
                             // friendly.
                             if ui
-                                .add_enabled(up_en, egui::Button::new("Move up").id_salt("up"))
+                                .add_enabled(up_en, egui::Button::new("Move up"))
                                 .clicked()
                             {
                                 if let (Some(idx), Some(id)) =
@@ -421,7 +421,7 @@ pub fn show(
                             if ui
                                 .add_enabled(
                                     down_en,
-                                    egui::Button::new("Move down").id_salt("down"),
+                                    egui::Button::new("Move down"),
                                 )
                                 .clicked()
                             {
@@ -438,7 +438,7 @@ pub fn show(
                             if ui
                                 .add_enabled(
                                     can_edit && state.selected_item.is_some(),
-                                    egui::Button::new("Remove").id_salt("remove"),
+                                    egui::Button::new("Remove"),
                                 )
                                 .clicked()
                             {
@@ -477,7 +477,7 @@ pub fn show(
                                             }
                                         };
                                         let sel = state.selected_item == Some(idx);
-                                        let resp = ui.selectable_label(sel, label).id_salt(idx);
+                                        let resp = ui.selectable_label(sel, label);
                                         row_rects.push((resp.rect, idx));
                                         if resp.clicked() {
                                             state.selected_item = Some(idx);
