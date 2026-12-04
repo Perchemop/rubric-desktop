@@ -127,17 +127,15 @@ pub fn show(
         .collapsible(false)
         .resizable(true)
         .default_width(900.0)
+        .id_salt(42) // Unique ID for the dialog window to prevent widget ID clashes with other UI
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Ctrl+F to search commands");
             });
 
             ui.columns(4, |cols| {
-                // Each pane gets an explicit id scope: `ui.columns` creates
-                // its columns without an id_salt, so every pane falls back to
-                // the same scope chain ("child") and identical widgets in
-                // different panes would clash (egui paints a widget-id error,
-                // which panics the kittest renderer on the missing 🔥 glyph).
+                // The Window has id_salt(42), so column widgets are now uniquely scoped.
+                // Each pane also uses push_id for additional scoping.
                 // Pane 1: Categories
                 cols[0].push_id("categories", |ui| {
                     ui.group(|ui| {
@@ -179,7 +177,8 @@ pub fn show(
                         egui::ScrollArea::vertical().show(ui, |ui| {
                             for cmd in filtered {
                                 let label = format!("{} {} {}", cmd.icon, cmd.name, cmd.shortcut);
-                                let resp = ui.selectable_label(false, label);
+                                let resp =
+                                    ui.selectable_label(false, label);
                                 // Drag source
                                 if resp.drag_started() {
                                     // store dragged id in egui dnd
@@ -200,39 +199,47 @@ pub fn show(
                                 if let Some(tb_idx) = toolbars.iter().position(|t| t.id == id) {
                                     let name = toolbars[tb_idx].name.clone();
                                     let predefined = toolbars[tb_idx].predefined;
+                                    // Scope each toolbar row to avoid checkbox/widget ID clashes
                                     ui.horizontal(|ui| {
-                                        // Single visibility checkbox, wired through
-                                        // (a duplicate unchecked one used to sit
-                                        // outside this row and dropped its result).
-                                        let mut vis = toolbars[tb_idx].visible;
-                                        if ui.checkbox(&mut vis, "").changed() {
-                                            toolbars[tb_idx].visible = vis;
-                                            changed = true;
-                                        }
-                                        ui.label(name);
-                                        if predefined {
-                                            ui.small("(predefined)");
-                                        } else {
-                                            ui.small("(custom)");
-                                        }
-                                        if lock.global_locked && !predefined {
-                                            let ov = lock
-                                                .custom_overrides
-                                                .get(&id)
-                                                .copied()
-                                                .unwrap_or(false);
-                                            let mut v = ov;
-                                            if ui.checkbox(&mut v, "unlock").changed() {
-                                                lock.custom_overrides.insert(id.clone(), v);
+                                        ui.push_id(id.as_str(), |ui| {
+                                            // Single visibility checkbox, wired through
+                                            // (a duplicate unchecked one used to sit
+                                            // outside this row and dropped its result).
+                                            let mut vis = toolbars[tb_idx].visible;
+                                            if ui.checkbox(&mut vis, "").changed() {
+                                                toolbars[tb_idx].visible = vis;
                                                 changed = true;
                                             }
-                                        }
+                                            ui.label(name);
+                                            if predefined {
+                                                ui.small("(predefined)");
+                                            } else {
+                                                ui.small("(custom)");
+                                            }
+                                            if lock.global_locked && !predefined {
+                                                let ov = lock
+                                                    .custom_overrides
+                                                    .get(&id)
+                                                    .copied()
+                                                    .unwrap_or(false);
+                                                let mut v = ov;
+                                                if ui
+                                                    .checkbox(&mut v, "unlock")
+
+                                                    .changed()
+                                                {
+                                                    lock.custom_overrides.insert(id.clone(), v);
+                                                    changed = true;
+                                                }
+                                            }
+                                        });
                                     });
                                     if ui
                                         .selectable_label(
                                             state.selected_toolbar.as_deref() == Some(&id),
                                             &id,
                                         )
+                                        
                                         .clicked()
                                     {
                                         state.selected_toolbar = Some(id);
@@ -412,7 +419,10 @@ pub fn show(
                                     .selected_item
                                     .is_some_and(|i| i + 1 < items_clone.len());
                             if ui
-                                .add_enabled(down_en, egui::Button::new("Move down"))
+                                .add_enabled(
+                                    down_en,
+                                    egui::Button::new("Move down"),
+                                )
                                 .clicked()
                             {
                                 if let (Some(idx), Some(id)) =
