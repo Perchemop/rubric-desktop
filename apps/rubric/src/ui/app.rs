@@ -3874,6 +3874,7 @@ mod docs_screenshots {
 
     use super::*;
     use crate::domain::theme::Theme;
+    use egui_kittest::kittest::By;
     use egui_kittest::{kittest::Queryable as _, Harness};
 
     /// Wide harness for documentation captures, styled with the requested
@@ -3962,10 +3963,16 @@ mod docs_screenshots {
         let (_ctx, mut app) = docs_app();
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
-        if let Some(inspector) = harness.query_by_label("Inspector") {
-            inspector.click();
-            harness.run_steps(2);
+        // The label "Inspector" matches both the left-panel tab and the right
+        // panel heading; clicking the first (the tab) mirrors what a user does.
+        let mut inspectors = harness.query_all(By::new().label("Inspector"));
+        if let Some(tab) = inspectors.next() {
+            tab.click();
         }
+        // The clicked node and the iterator both borrow `harness`; release
+        // them before the next mutable step.
+        drop(inspectors);
+        harness.run_steps(2);
         harness.snapshot("docs_04_inspector_panel");
     }
 
@@ -4044,10 +4051,15 @@ mod docs_screenshots {
         let mut harness = docs_harness(&mut app);
         harness.run_steps(2);
         for label in ["Toolbox", "Inspector", "Markups", "Layers", "Pages"] {
-            if let Some(tab) = harness.query_by_label(label) {
+            // Some labels (e.g. "Inspector") match several nodes — tab and
+            // panel heading — so take the first match instead of asserting
+            // uniqueness.
+            let mut matches = harness.query_all(By::new().label(label));
+            if let Some(tab) = matches.next() {
                 tab.click();
-                harness.run_steps(1);
             }
+            drop(matches);
+            harness.run_steps(1);
         }
         harness.snapshot("docs_10_full_ui_all_panels");
     }
