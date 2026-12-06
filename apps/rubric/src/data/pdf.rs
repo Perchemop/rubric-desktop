@@ -1622,8 +1622,23 @@ mod tests {
     }
 
     /// [`text_pdf`] with a page `/Rotate` value.
+    ///
+    /// For `/Rotate 90` the text is drawn as a vertical stack in user space
+    /// (reversed, ascending y) — the shape a real rotated scan has — so the
+    /// rendered page reads the text left to right and extraction groups it
+    /// into one horizontal display-space line.
     fn rotated_text_pdf(page_width: f32, page_height: f32, rotate: u32, text: &str) -> Vec<u8> {
-        let content = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+        let content = if rotate == 90 {
+            let len = text.chars().count();
+            let mut ops = String::new();
+            for (i, ch) in text.chars().enumerate() {
+                let y_up = 700.0 - 14.0 * (len - 1 - i) as f32;
+                ops.push_str(&format!("BT /F1 24 Tf 72 {y_up} Td ({ch}) Tj ET\n"));
+            }
+            ops
+        } else {
+            format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET")
+        };
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
