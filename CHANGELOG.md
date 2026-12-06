@@ -37,7 +37,15 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ### Changed
 
-- (none yet)
+- **Canvas overlay and sidebar chrome sizes come from the theme type scale
+  (UI audit P2)**: the measurement badge, ruler tick labels, minimap
+  "Overview" label, "Rendering page…" hint, welcome-card headline/subtitle
+  and the page-number captions now use the `TEXT_SIZE_*` tokens instead of
+  hardcoded pixels. Visible deltas: ruler ticks 9→11 px, minimap label
+  10→11 px, welcome headline 17→16 px, welcome subtitle 11.5→12 px; badge,
+  hint and captions keep their size but move onto the scale. Zoom-scaled
+  markup labels, stamp glyphs, Bates text and thumbnail-derived numbers are
+  content-driven and intentionally untouched.
 
 ## [0.6.1] - 2026-11-30
 

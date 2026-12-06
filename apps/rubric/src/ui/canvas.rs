@@ -15,7 +15,7 @@ use crate::domain::{
     Tool,
 };
 
-use super::theme::to_color32;
+use super::theme::{to_color32, TEXT_SIZE_BODY_SMALL, TEXT_SIZE_LARGE};
 
 /// Paper-white page background painted when no PDF texture is available.
 /// Dark mode keeps the page paper-white by design (theme.rs); only the
@@ -1055,7 +1055,7 @@ pub(crate) fn draw_canvas(
             page_rect.center(),
             Align2::CENTER_CENTER,
             "Rendering page…",
-            FontId::proportional(12.0),
+            FontId::proportional(TEXT_SIZE_BODY_SMALL),
             muted,
         );
     }
@@ -1118,14 +1118,14 @@ pub(crate) fn draw_canvas(
             card.left_top() + Vec2::new(card.width() / 2.0, 22.0),
             Align2::CENTER_CENTER,
             "Import a PDF to begin",
-            FontId::proportional(17.0),
+            FontId::proportional(TEXT_SIZE_LARGE),
             paper_ink,
         );
         painter.text(
             card.left_top() + Vec2::new(card.width() / 2.0, 46.0),
             Align2::CENTER_CENTER,
             "Drag a PDF file here, or use the button below.\nMarkups are stored separately — the PDF is never modified.",
-            FontId::proportional(11.5),
+            FontId::proportional(TEXT_SIZE_BODY_SMALL),
             muted_ink,
         );
         let button_rect = egui::Rect::from_center_size(
