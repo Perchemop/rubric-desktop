@@ -122,6 +122,17 @@ pub(crate) fn draw_keyboard_shortcuts(app: &mut RubricApp, ctx: &egui::Context) 
     }
 }
 
+/// Split a markdown table row into trimmed cells (leading/trailing pipes
+/// dropped).
+fn table_cells(line: &str) -> Vec<String> {
+    line.trim()
+        .trim_start_matches('|')
+        .trim_end_matches('|')
+        .split('|')
+        .map(|cell| cell.trim().to_string())
+        .collect()
+}
+
 /// User guide window (Help ▸ User Guide): the embedded USER_GUIDE.md,
 /// so it works in a packaged binary, not only in a source checkout.
 pub(crate) fn draw_user_guide(app: &mut RubricApp, ctx: &egui::Context) {
@@ -138,7 +149,9 @@ pub(crate) fn draw_user_guide(app: &mut RubricApp, ctx: &egui::Context) {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.heading("Rubric User Guide");
                 ui.separator();
-                for line in crate::ui::app::USER_GUIDE.lines() {
+                let mut lines = crate::ui::app::USER_GUIDE.lines().peekable();
+                let mut table_no = 0usize;
+                while let Some(line) = lines.next() {
                     if line.is_empty() {
                         ui.add_space(4.0);
                     } else if line.starts_with('#') {
@@ -151,9 +164,38 @@ pub(crate) fn draw_user_guide(app: &mut RubricApp, ctx: &egui::Context) {
                         };
                     } else if line.starts_with('-') || line.starts_with('*') {
                         ui.label(format!("  {}", line));
-                    } else if line.starts_with('|') && line.contains("---") {
-                        // skip markdown table separators
                     } else if line.starts_with('|') {
+                        // UI audit P2: a markdown table renders as a real
+                        // grid (header row strong, separator row dropped),
+                        // not one raw pipe line per row.
+                        let mut rows = vec![table_cells(line)];
+                        while let Some(next) = lines.next_if(|l| l.starts_with('|')) {
+                            if !next.contains("---") {
+                                rows.push(table_cells(next));
+                            }
+                        }
+                        let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
+                        table_no += 1;
+                        egui::Grid::new(egui::Id::new(("guide_table", table_no)))
+                            .striped(true)
+                            .show(ui, |ui| {
+                                for (i, row) in rows.iter().enumerate() {
+                                    for cell in row {
+                                        if i == 0 {
+                                            ui.strong(cell);
+                                        } else {
+                                            ui.label(cell);
+                                        }
+                                    }
+                                    for _ in row.len()..cols {
+                                        ui.label("");
+                                    }
+                                    ui.end_row();
+                                }
+                            });
+                        ui.add_space(4.0);
+                    } else {
+                        // Paragraph prose: rendered, not dropped.
                         ui.label(line);
                     }
                 }

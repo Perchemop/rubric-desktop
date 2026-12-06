@@ -51,6 +51,13 @@ All notable changes to this project will be documented here. Format: semantic-is
   markup labels, stamp glyphs, Bates text and thumbnail-derived numbers are
   content-driven and intentionally untouched.
 
+### Fixed
+
+- **User Guide dialog renders markdown properly (UI audit P2)**: markdown
+  tables render as striped grids with a strong header row instead of raw
+  pipe lines, and paragraph prose is no longer silently dropped (45
+  paragraph lines were invisible before).
+
 ## [0.6.1] - 2026-11-30
 
 ### Fixed
