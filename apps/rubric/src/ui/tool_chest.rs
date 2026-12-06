@@ -169,7 +169,7 @@ pub(crate) fn draw_tool_chest(
             if ui
                 .add_sized(
                     egui::vec2(120.0, 24.0),
-                    egui::Button::new(format!("⋯ {more} more")),
+                    egui::Button::new(format!("{more} more")),
                 )
                 .clicked()
             {
@@ -347,7 +347,7 @@ pub(crate) fn draw_tool_chest(
             .cloned()
             .collect();
         if visible.is_empty() {
-            ui.label("No presets in this set yet. Add from the ⋯ menu on any row.");
+            ui.label("No presets in this set yet. Use the More menu on any row.");
         } else {
             ui.label(
                 egui::RichText::new(format!(
@@ -367,7 +367,7 @@ pub(crate) fn draw_tool_chest(
                     // Add-to-set submenu on each row.
                     ui.horizontal(|ui| {
                         project_mutated |= draw_preset_row(ui, library, project, ui_state, preset);
-                        ui.menu_button("⋯", |ui| {
+                        ui.menu_button("More", |ui| {
                             for s in &sets {
                                 if ui.button(format!("Add to {}", s.name)).clicked() {
                                     library.add_to_set(s.id, preset.id);
