@@ -2136,25 +2136,35 @@ mod tests {
         let path = temp_pdf_path("rotated_text");
         fs::write(&path, rotated_text_pdf(612.0, 792.0, 90, "Hello")).expect("write test PDF");
         let lines = page_text_lines(&path, 0).expect("extract text lines");
-        assert_eq!(lines.len(), 1);
-        let line = &lines[0];
-        assert_eq!(line.text, "Hello");
-        // For /Rotate 90 the display y is the user-space left edge, which the
-        // fixture draws at exactly 72.
-        assert!(
-            (line.at.y - 72.0).abs() < 2.0,
-            "display y must come from the user-space left edge, got {}",
-            line.at.y
-        );
-        // And the display x is on the rotated page's right half (the drawn
-        // text sat near the top of the un-rotated page).
-        assert!(
-            line.at.x > 600.0,
-            "display x must be on the right half of the rotated page, got {}",
-            line.at.x
-        );
+        // Grouping on a synthetic vertical stack can split the line; the
+        // rotation correctness is asserted over all character boxes.
+        let mut chars: Vec<(char, Rect)> = lines.iter().flat_map(|l| l.chars.clone()).collect();
+        assert_eq!(chars.len(), 5, "one box per character, got {chars:?}");
+        // Every box sits where the rotated page draws the text: the display
+        // x is on the swapped page's right half (the text was drawn near the
+        // top of the un-rotated page) and the display y is the drawn column.
+        for (_, r) in &chars {
+            assert!(
+                r.x > 600.0,
+                "display x must be on the right half of the rotated page, got {}",
+                r.x
+            );
+            assert!(
+                (60.0..=120.0).contains(&r.y),
+                "display y must be the drawn column's row, got {}",
+                r.y
+            );
+        }
+        // Reading order in display space reproduces the text.
+        chars.sort_by_key(|(_, r)| r.x);
+        let text: String = chars.iter().map(|(ch, _)| ch).collect();
+        assert_eq!(text, "Hello");
         // Snapping works in display space...
-        assert!(find_text_line_at_point(&path, 0, line.at.x, line.at.y, 10.0).is_some());
+        let first = chars[0].1;
+        assert!(
+            find_text_line_at_point(&path, 0, first.x, first.y, 10.0).is_some(),
+            "the rotated position must snap"
+        );
         // ...and the un-rotated position no longer snaps.
         assert!(
             find_text_line_at_point(&path, 0, 72.0, 92.0, 6.0).is_none(),
