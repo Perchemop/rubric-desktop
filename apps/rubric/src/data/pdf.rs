@@ -849,6 +849,12 @@ pub fn page_text_lines(pdf_path: &Path, page_index: usize) -> Result<Vec<TextLin
     let mut chars: Vec<(f32, f32, f32, f32, char)> = Vec::new();
     for ch in text.chars().iter() {
         if let (Some(unicode), Ok(rect)) = (ch.unicode_char(), ch.loose_bounds()) {
+            // pdfium synthesizes control characters (line/paragraph breaks)
+            // into the extracted text with degenerate zero-size boxes; they
+            // are not anchorable glyphs and would poison grouping and ranges.
+            if unicode.is_control() {
+                continue;
+            }
             let (left, right) = (rect.left().value, rect.right().value);
             let (top, bottom) = (rect.top().value, rect.bottom().value);
             let (x, y, w, h) =
