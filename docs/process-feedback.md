@@ -70,3 +70,46 @@ Workaround I used (if any): appended the 0.4.10 row by hand in this PR with
 Confirm: did NOT violate clean-room / v0.1.0 gate / no-secrets /
   CI-before-client-try / no meta-guide push.
 ```
+
+```text
+PROCESS FEEDBACK
+Date / session: 2026-12-06 (guide compliance review; slices: delete
+  confirmation, dead glyph table, type-scale tokens)
+What I was trying to do: audit the session's whole workflow against
+  guide.md (read in full, 1989-line 2026-11-23 version) after the operator
+  asked for a compliance review.
+Block or friction: three deviations found, none silent:
+  1. Merges used `gh pr merge --squash` directly; guide §5.6.3 names
+     `ci.sh merge`. The machine's adapted shim
+     (~/.config/opencode/scripts/ci.sh) has no `merge` subcommand
+     (run|status|logs|diff|open only), so the named mechanism does not
+     exist on this runtime. Same Dev account (pr-author-is-dev green),
+     same squash result, required checks verified green before every
+     merge.
+  2. One direct `git commit --allow-empty "ci: verification run …"` to
+     re-trigger workflows after GitHub created zero runs for a pushed
+     commit. Root cause found afterwards: the PR was DIRTY
+     (unmergeable), and GitHub silently skips pull_request workflow runs
+     for unmergeable PRs — no event, no queued run, nothing.
+Why the current guide caused it (or did not cover it): (1) adaptation
+  gap — the referenced subcommand is absent from this machine's shim;
+  (2) the guide's `=== CI RESULT: NO CHECKS ===` row says "investigate
+  .github/workflows" but does not name the unmergeable-PR case, which
+  produces exactly that symptom with a healthy workflow file.
+Suggested change (one concrete edit each): (1) add a `merge` subcommand
+  to the adapted shim, or record the `gh pr merge --squash` fallback in
+  docs/dev.md; (2) extend §4's NO CHECKS row: "zero runs on a
+  pull_request push usually means the PR is unmergeable (DIRTY) — rebase
+  onto main and force-push the CI branch before re-running."
+Severity: slows-work (items 1–2, open for the human to promote);
+  hygiene (item 3 below, closed by this entry).
+Workaround I used (if any): gh pr merge fallback with verified-green
+  precondition; empty-commit re-trigger; manual rebase of the CI branch.
+Also self-caught, item 3: interim "CI running / checks in progress"
+  updates were reported to the operator mid-run; §4 requires waiting for
+  the final `=== CI RESULT: … ===` line before reporting. Completion
+  claims always carried the verified result; the interim narration is the
+  deviation. Rule stands; logged for honesty.
+Confirm: did NOT violate clean-room / v0.1.0 gate / no-secrets /
+  CI-before-merge / no meta-guide push (guide.md itself untouched).
+```

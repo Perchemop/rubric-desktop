@@ -53,6 +53,11 @@ Two UI audit P2 items in one CI-verified batch (rolling PR, squash-merged):
   BODY_SMALL), pages-sidebar captions (11→SECONDARY).
 - Content-driven sizes (zoom-scaled markup labels, stamp glyph fitting,
   Bates text, thumbnail-derived numbers) intentionally untouched.
+- Guide compliance pass folded into this PR after a full guide.md read
+  (2026-12-06): the confirmation dialogs' destructive buttons raised to
+  32 pt (guide II.30.7.5), em dashes removed from product copy
+  (guide §20.9 — the set-delete status toast and the set empty-state
+  label), deviations logged in `docs/process-feedback.md`.
 - Snapshot round-trip: the CI snapshot jobs run with `UPDATE_SNAPSHOTS=1`
   and upload the regenerated baselines as artifacts; the welcome-card
   headline/subtitle deltas (17→16, 11.5→12) land in the committed
