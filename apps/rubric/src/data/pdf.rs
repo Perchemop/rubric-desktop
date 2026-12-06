@@ -2097,6 +2097,10 @@ mod tests {
 
     /// Helvetica is proportional, so the extracted per-character boxes must
     /// carry real (differing) widths — not the synthetic equal-width split.
+    ///
+    /// pdfium-gated: extraction is a PDFium feature (hayro builds have no
+    /// PDFium runtime provisioned, and `page_text_lines` is PDFium-only).
+    #[cfg(not(feature = "hayro"))]
     #[test]
     fn page_text_lines_reports_real_per_char_boxes() {
         #[cfg(not(feature = "hayro"))]
@@ -2128,6 +2132,9 @@ mod tests {
 
     /// On a `/Rotate 90` page the extracted line anchors in display space
     /// (the swapped 792x612 page), not at its un-rotated user-space position.
+    ///
+    /// pdfium-gated: extraction is a PDFium feature (see the sibling test).
+    #[cfg(not(feature = "hayro"))]
     #[test]
     fn page_text_lines_maps_rotated_pages_into_display_space() {
         #[cfg(not(feature = "hayro"))]
