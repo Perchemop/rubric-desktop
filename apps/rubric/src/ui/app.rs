@@ -3662,6 +3662,112 @@ mod headless_tests {
         assert!(!app.split_wheel.visible, "wheel hides after commit");
     }
 
+    /// UI audit P2: the Inspector side panel is resizable — dragging its
+    /// left separator widens it (the canvas gives up the same space) and a
+    /// huge drag clamps at the panel's max width.
+    #[test]
+    fn inspector_panel_resizes_by_dragging_the_separator() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        let mut frame = |app: &mut RubricApp, ctx: &egui::Context, input: RawInput| {
+            let mut out = ctx.run_ui(input, |ui| {
+                app.run_logic(ui.ctx());
+                app.draw_ui(ui);
+            });
+            out.textures_delta.clear();
+            out
+        };
+
+        let mut input = RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1200.0, 800.0),
+        ));
+        frame(&mut app, &ctx, input);
+        let screen = ctx.screen_rect();
+        let before = app.ui.canvas_size.x;
+        let y = screen.center().y;
+        let sep_x = screen.right() - 280.0; // the panel's default_size
+
+        // Press on the separator, drag 60 px left, release over frames.
+        let press = RawInput {
+            screen_rect: Some(screen),
+            events: vec![egui::Event::PointerButton {
+                pos: egui::pos2(sep_x, y),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..RawInput::default()
+        };
+        frame(&mut app, &ctx, press);
+        let drag = RawInput {
+            screen_rect: Some(screen),
+            events: vec![egui::Event::PointerMoved(egui::pos2(sep_x - 60.0, y))],
+            ..RawInput::default()
+        };
+        frame(&mut app, &ctx, drag);
+        let release = RawInput {
+            screen_rect: Some(screen),
+            events: vec![egui::Event::PointerButton {
+                pos: egui::pos2(sep_x - 60.0, y),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..RawInput::default()
+        };
+        frame(&mut app, &ctx, release);
+
+        let after = app.ui.canvas_size.x;
+        assert!(
+            (before - after).abs() > 40.0,
+            "dragging the separator must resize the inspector (canvas {before} -> {after})"
+        );
+
+        // A huge drag clamps at max_size(480): the canvas keeps at least
+        // the screen minus the left panel (210) and 480.
+        let press2 = RawInput {
+            screen_rect: Some(screen),
+            events: vec![egui::Event::PointerButton {
+                pos: egui::pos2(sep_x - 60.0, y),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..RawInput::default()
+        };
+        frame(&mut app, &ctx, press2);
+        let drag2 = RawInput {
+            screen_rect: Some(screen),
+            events: vec![egui::Event::PointerMoved(egui::pos2(sep_x - 400.0, y))],
+            ..RawInput::default()
+        };
+        frame(&mut app, &ctx, drag2);
+        let release2 = RawInput {
+            screen_rect: Some(screen),
+            events: vec![egui::Event::PointerButton {
+                pos: egui::pos2(sep_x - 400.0, y),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..RawInput::default()
+        };
+        frame(&mut app, &ctx, release2);
+
+        assert!(
+            app.ui.canvas_size.x >= screen.width() - 210.0 - 480.0 - 1.0,
+            "the inspector must clamp at its max width (canvas {})",
+            app.ui.canvas_size.x
+        );
+    }
+
     /// Bug-report submit drain (UI audit P1-2 part 2): an outcome parked by
     /// the worker thread is consumed at the top of `draw_bug_report` —
     /// success closes the dialog, failure keeps it open with the notes.
