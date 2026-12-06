@@ -232,7 +232,7 @@ The 57 accepted F-ID readiness counts above are unchanged.
 **Guide §12.1 suite standards (audit approved 2026-11-04):**
 - [x] Token ledger `docs/tokens.json` + release-workflow update + release-notes reference (guide §12.1)
 - [x] In-app subtle version + release-notes popup with history/usage/token metrics (guide §9, §12.1)
-- [x] Signed releases + checksum-verified `SHA256SUMS.txt` + in-app signature verification (guide §12.1, PR #175) — the app verifies the manifest signature when a newer release is offered; portable self-replace install is a later slice.
+- [x] Signed releases + checksum-verified `SHA256SUMS.txt` + in-app signature verification (guide §12.1, PR #175) — the app verifies the manifest signature when a newer release is offered; portable self-replace install shipped for Linux (2026-12-06 slice: verified-zip extraction, atomic swap with rollback, "Restart now" prompt, persisted failure note; other platforms keep the installer flow).
 
 **Audit follow-ups:**
 - [x] Automated **AccessKit + snapshot** evidence (A1/G4 — **closed 2026-11-06**):
@@ -316,7 +316,7 @@ evidence.
 - [x] Split god files: `ui/app.rs` (~130 KB), `ui/canvas.rs` (~106 KB), `domain/markup.rs` (~77 KB) — PR #160 (app.rs → app_{canvas,inspector,markups_list,pages,status,tool_chest}.rs; markup.rs → markup_{comment,geometry,measurement,stamp}.rs; canvas.rs helpers → canvas_geom.rs; no behaviour change intended)
 - [x] Async page thumbnails — PR #160 (Slices 1–3: worker thread + pages sidebar), PR #169 (Slice 4: disk cache eviction), PR #167/#175 (Slice 5: canvas page background on the shared worker). All five slices shipped; no UI-thread raster or decode remains on the live canvas path
 - [x] Glyph-range (not whole-line) text anchoring for highlight/strikeout; rotated-page text-anchor fidelity — shipped 2026-12-06: extraction carries pdfium's real per-character boxes (the canvas's synthetic equal-width split is gone) and maps every box through the page's `/Rotate` quarter-turn into display space, so anchors land where rotated pages draw the text; whole-line fallback on miss-clicks unchanged (tests: quarter-turn mapping, real per-char widths, /Rotate 90 display-space anchoring + snapping)
-- [ ] Signed releases + checksum-verified `SHA256SUMS.txt` + in-app signature verification (guide §12.1); portable self-replace install pending (later slice).
+- [x] Signed releases + checksum-verified `SHA256SUMS.txt` + in-app signature verification (guide §12.1, PR #175); portable self-replace install implemented for Linux (2026-12-06 slice: zip extraction, atomic swap with rollback, stale-backup cleanup at next start, self-update failures persisted through prefs). Implemented only; evidence comes from CI on merge. macOS/Windows/AppImage/deb/msi flows stay out of scope.
 - [x] Optional: minimap — shipped in the P2 batch (PR #157, merge commit `76309b0`, 2026-11-08; overlay originally P2-16/PR #119)
 
 ### UI/UX audit queue (2026-11-07, [`docs/audit-ui-2026-11-07.md`](docs/audit-ui-2026-11-07.md))

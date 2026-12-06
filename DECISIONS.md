@@ -2,6 +2,27 @@
 
 Record significant architectural/implementation decisions.
 
+## 2026-12-06: `zip` dependency for the portable self-replace install
+- **Decision**: The portable self-replace install slice (Linux) adds
+  `zip = { version = "2", default-features = false, features = ["deflate"] }`
+  to the `update-check` crate. The signature- and checksum-verified release
+  zip is extracted to a staging dir under the app cache dir and the `rubric`
+  binary is swapped over the running one with two same-filesystem renames,
+  keeping the old binary as `rubric.old` until the next successful start.
+- **Rationale**: the release workflow publishes the Linux assets as zip
+  archives, and std has no zip reader, so extraction needs a crate. Keeping
+  default features off keeps the dependency tree lean: no bzip2, zstd, lzma,
+  AES or time support is pulled in, and `deflate` is the only compression
+  `.github/workflows/release.yml` produces (`zip -qr`). The `"2"` requirement
+  stays on the 2.x line, whose MSRV (1.73) is below the workspace's declared
+  `rust-version` (1.82).
+- **Scope**: `crates/update-check` (unix-gated `install` module: extraction,
+  atomic swap with rollback, stale-backup cleanup) and `apps/rubric` wiring
+  (portable-layout detection, "Restart now" prompt, persisted self-update
+  error note). Non-portable layouts (deb, msi, dmg, AppImage) keep the
+  existing download-and-open flow; macOS/Windows self-replace stays out of
+  scope.
+
 ## 2026-11-29: Published artefacts are declared once, not globbed (release integrity)
 - **Decision**: `.github/workflows/release.yml` declares the exact set of files
   published for a tag in one place, and the publish step reads that same list

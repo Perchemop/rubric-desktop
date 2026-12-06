@@ -14,6 +14,15 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ### Added
 
+- **Portable self-replace install (Linux)**: when a signature-verified
+  update zip is downloaded and the app runs from a writable, non-system
+  directory (not an AppImage, .deb or other package layout), Rubric now
+  extracts the zip to a staging folder and swaps the binary atomically,
+  keeping the previous binary as `rubric.old` until the next start. The
+  update window then offers a manual "Restart now" button instead of
+  "Open installer"; a failed swap rolls back to the previous binary. Failed
+  self-update attempts are now remembered through the app preferences, so
+  the update window honestly reports them at the next app start.
 - **Delete confirmation in the Tool Chest (UI audit P2)**: the row Delete
   button (saved styles) and the set Delete button now open a confirmation
   window instead of deleting immediately. Deleting a style states that it

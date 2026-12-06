@@ -26,6 +26,14 @@ use std::time::{Duration, Instant};
 pub mod signature;
 pub use signature::SignatureState;
 
+/// Portable self-replace install (Linux slice): extraction of a verified
+/// release zip plus the atomic binary swap behind it. Unix only; every
+/// other platform keeps its installer flow. Signature verification stays
+/// strictly upstream: [`install::extract_verified_zip`] consumes only the
+/// `Ok(path)` that [`download_and_verify_asset`] returns.
+#[cfg(unix)]
+pub mod install;
+
 /// How long a successful check stays valid before it may be refreshed.
 pub const CACHE_TTL: Duration = Duration::from_secs(60 * 60);
 
