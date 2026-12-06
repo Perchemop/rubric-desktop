@@ -3685,7 +3685,7 @@ mod headless_tests {
             egui::vec2(1200.0, 800.0),
         ));
         frame(&mut app, &ctx, input);
-        let screen = ctx.screen_rect();
+        let screen = ctx.input(|i| i.viewport_rect());
         let before = app.ui.canvas_size.x;
         let y = screen.center().y;
         let sep_x = screen.right() - 280.0; // the panel's default_size
@@ -3697,7 +3697,6 @@ mod headless_tests {
                 pos: egui::pos2(sep_x, y),
                 button: egui::PointerButton::Primary,
                 pressed: true,
-                repeat: false,
                 modifiers: egui::Modifiers::NONE,
             }],
             ..RawInput::default()
@@ -3715,7 +3714,6 @@ mod headless_tests {
                 pos: egui::pos2(sep_x - 60.0, y),
                 button: egui::PointerButton::Primary,
                 pressed: false,
-                repeat: false,
                 modifiers: egui::Modifiers::NONE,
             }],
             ..RawInput::default()
@@ -3736,7 +3734,6 @@ mod headless_tests {
                 pos: egui::pos2(sep_x - 60.0, y),
                 button: egui::PointerButton::Primary,
                 pressed: true,
-                repeat: false,
                 modifiers: egui::Modifiers::NONE,
             }],
             ..RawInput::default()
@@ -3754,7 +3751,6 @@ mod headless_tests {
                 pos: egui::pos2(sep_x - 400.0, y),
                 button: egui::PointerButton::Primary,
                 pressed: false,
-                repeat: false,
                 modifiers: egui::Modifiers::NONE,
             }],
             ..RawInput::default()
