@@ -315,7 +315,7 @@ evidence.
 - [x] Issue #29 dependency refresh (egui/eframe 0.37, ureq 3.x, rfd 0.17) — PR #160 (code + lock; 3-OS `Package` validation and run IDs recorded in `PROGRESS.md`)
 - [x] Split god files: `ui/app.rs` (~130 KB), `ui/canvas.rs` (~106 KB), `domain/markup.rs` (~77 KB) — PR #160 (app.rs → app_{canvas,inspector,markups_list,pages,status,tool_chest}.rs; markup.rs → markup_{comment,geometry,measurement,stamp}.rs; canvas.rs helpers → canvas_geom.rs; no behaviour change intended)
 - [x] Async page thumbnails — PR #160 (Slices 1–3: worker thread + pages sidebar), PR #169 (Slice 4: disk cache eviction), PR #167/#175 (Slice 5: canvas page background on the shared worker). All five slices shipped; no UI-thread raster or decode remains on the live canvas path
-- [ ] Glyph-range (not whole-line) text anchoring for highlight/strikeout; rotated-page text-anchor fidelity (documented limitation)
+- [x] Glyph-range (not whole-line) text anchoring for highlight/strikeout; rotated-page text-anchor fidelity — shipped 2026-12-06: extraction carries pdfium's real per-character boxes (the canvas's synthetic equal-width split is gone) and maps every box through the page's `/Rotate` quarter-turn into display space, so anchors land where rotated pages draw the text; whole-line fallback on miss-clicks unchanged (tests: quarter-turn mapping, real per-char widths, /Rotate 90 display-space anchoring + snapping)
 - [ ] Signed releases + checksum-verified `SHA256SUMS.txt` + in-app signature verification (guide §12.1); portable self-replace install pending (later slice).
 - [x] Optional: minimap — shipped in the P2 batch (PR #157, merge commit `76309b0`, 2026-11-08; overlay originally P2-16/PR #119)
 

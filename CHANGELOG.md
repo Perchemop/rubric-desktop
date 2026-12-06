@@ -62,6 +62,13 @@ All notable changes to this project will be documented here. Format: semantic-is
   tables render as striped grids with a strong header row instead of raw
   pipe lines, and paragraph prose is no longer silently dropped (45
   paragraph lines were invisible before).
+- **Real per-glyph text anchoring, correct on rotated pages (roadmap:
+  glyph-range anchoring)**: text extraction now carries pdfium's real
+  per-character boxes (the canvas previously split lines into synthetic
+  equal-width boxes) and maps every box through the page's `/Rotate`
+  quarter-turn into display space, so highlight/strikeout/underline/squiggly
+  anchoring is glyph-tight and lands where the rotated page actually draws
+  the text. The whole-line fallback on a miss-click is unchanged.
 
 ## [0.6.1] - 2026-11-30
 

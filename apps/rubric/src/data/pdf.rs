@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use crate::domain::bates::BatesConfig;
-use crate::domain::geom::Pt;
+use crate::domain::geom::{Pt, Rect};
 use crate::domain::markup::{Markup, MarkupGeometry};
 use crate::domain::style::FillMode;
 use directories::ProjectDirs;
@@ -763,6 +763,37 @@ pub struct TextLine {
     pub width: f32,
     /// Per-line height in page points.
     pub line_height: f32,
+    /// Per-character boxes in display page space (y-down from top-left),
+    /// in reading order (sorted by x). Glyph-tight anchoring consumes these
+    /// directly; the union of the boxes equals the line's bounding box.
+    pub chars: Vec<(char, Rect)>,
+}
+
+/// Map one character box from PDF user space (y-up, un-rotated page of
+/// `user_w` × `user_h`) into the page's display space: y-down, origin at the
+/// top-left, with the page's `/Rotate` quarter-turn applied so the box lands
+/// where import's already-baked (swapped) page dimensions put it.
+///
+/// `(left, right, top, bottom)` is the y-up user-space box; the return value
+/// is `(x, y, width, height)` in display space. Unknown rotation values are
+/// treated as 0.
+fn char_box_to_display(
+    (left, right, top, bottom): (f32, f32, f32, f32),
+    rotation_degrees: u32,
+    user_w: f32,
+    user_h: f32,
+) -> (f32, f32, f32, f32) {
+    // Flip to y-down inside the un-rotated user page first.
+    let y_top = user_h - top;
+    let y_bottom = user_h - bottom;
+    let w = right - left;
+    let h = y_bottom - y_top;
+    match rotation_degrees % 360 {
+        90 => (user_h - y_bottom, left, h, w),
+        180 => (user_w - right, user_h - y_bottom, w, h),
+        270 => (y_top, user_w - right, h, w),
+        _ => (left, y_top, w, h),
+    }
 }
 
 /// Extract all text lines from a PDF page.
@@ -771,13 +802,11 @@ pub struct TextLine {
 /// bounding boxes, then groups characters into lines by their top coordinate.
 ///
 /// PDF character boxes come back in PDF user space (y-up, origin bottom-left);
-/// they are converted to the domain's page space (y-down, origin top-left)
-/// with the page height, so callers can anchor markups directly.
+/// they are mapped into the domain's display page space (y-down, origin
+/// top-left) with the page height and the page's `/Rotate` quarter-turn, so
+/// callers can anchor markups directly and rotated pages anchor correctly.
 ///
 /// Returns `Ok(Vec::new())` if the page has no extractable text.
-///
-/// Rotated pages are a known limitation: character boxes are reported in
-/// un-rotated user space, so anchors on `/Rotate`d pages can be offset.
 pub fn page_text_lines(pdf_path: &Path, page_index: usize) -> Result<Vec<TextLine>, DataError> {
     let pdfium = bind_pdfium()?;
     let document = load_document(&pdfium, pdf_path)?;
@@ -801,23 +830,30 @@ pub fn page_text_lines(pdf_path: &Path, page_index: usize) -> Result<Vec<TextLin
         ))
     })?;
 
-    // PDF user space is y-up from the bottom-left; domain page space is y-down
-    // from the top-left. Flip y around the page height.
-    let page_height = page.height().value;
+    // Character boxes are reported in un-rotated user space; import bakes the
+    // page's `/Rotate` into the (swapped) page dimensions, so extraction maps
+    // every box into that display space before grouping.
+    let rotation_degrees = match page.rotation() {
+        Ok(rot) => match rot {
+            PdfPageRenderRotation::None => 0,
+            PdfPageRenderRotation::Degrees90 => 90,
+            PdfPageRenderRotation::Degrees180 => 180,
+            PdfPageRenderRotation::Degrees270 => 270,
+        },
+        Err(_) => 0,
+    };
+    let user_w = page.width().value;
+    let user_h = page.height().value;
 
-    // Collect character bounding boxes (page space, y-down) and characters.
+    // Collect character bounding boxes (display page space, y-down).
     let mut chars: Vec<(f32, f32, f32, f32, char)> = Vec::new();
     for ch in text.chars().iter() {
         if let (Some(unicode), Ok(rect)) = (ch.unicode_char(), ch.loose_bounds()) {
             let (left, right) = (rect.left().value, rect.right().value);
             let (top, bottom) = (rect.top().value, rect.bottom().value);
-            chars.push((
-                left,
-                right,
-                page_height - top,
-                page_height - bottom,
-                unicode,
-            ));
+            let (x, y, w, h) =
+                char_box_to_display((left, right, top, bottom), rotation_degrees, user_w, user_h);
+            chars.push((x, y, w, h, unicode));
         }
     }
 
@@ -827,7 +863,7 @@ pub fn page_text_lines(pdf_path: &Path, page_index: usize) -> Result<Vec<TextLin
 
     // Sort by top (y-down), then by left (x).
     chars.sort_by(|a, b| {
-        a.2.partial_cmp(&b.2)
+        a.1.partial_cmp(&b.1)
             .unwrap_or(std::cmp::Ordering::Equal)
             .then(a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
     });
@@ -836,25 +872,25 @@ pub fn page_text_lines(pdf_path: &Path, page_index: usize) -> Result<Vec<TextLin
     let mut lines: Vec<TextLine> = Vec::new();
     let mut line: Option<LineAcc> = None;
 
-    for (left, right, top, bottom, unicode) in chars {
+    for (x, y, w, h, unicode) in chars {
         match line.as_mut() {
             Some((line_chars, line_top, line_bottom)) => {
                 // Same line when the tops agree (within 4 points).
-                if (top - *line_top).abs() < 4.0 {
-                    line_chars.push((left, right, unicode));
-                    if bottom > *line_bottom {
-                        *line_bottom = bottom;
+                if (y - *line_top).abs() < 4.0 {
+                    line_chars.push((x, y, w, h, unicode));
+                    if y + h > *line_bottom {
+                        *line_bottom = y + h;
                     }
                 } else {
                     // Flush the current line and start a new one.
                     let flushed = std::mem::take(line_chars);
                     lines.push(build_text_line(flushed, *line_top, *line_bottom));
-                    line_chars.push((left, right, unicode));
-                    *line_top = top;
-                    *line_bottom = bottom;
+                    line_chars.push((x, y, w, h, unicode));
+                    *line_top = y;
+                    *line_bottom = y + h;
                 }
             }
-            None => line = Some((vec![(left, right, unicode)], top, bottom)),
+            None => line = Some((vec![(x, y, w, h, unicode)], y, y + h)),
         }
     }
     if let Some((line_chars, top, bottom)) = line {
@@ -864,29 +900,34 @@ pub fn page_text_lines(pdf_path: &Path, page_index: usize) -> Result<Vec<TextLin
     Ok(lines)
 }
 
-/// Accumulator for one in-progress text line: `(left, right, char)` triples
-/// plus the line's top and bottom edges in page space (y-down).
-type LineAcc = (Vec<(f32, f32, char)>, f32, f32);
+/// Accumulator for one in-progress text line: display-space character boxes
+/// `(x, y, w, h, char)` plus the line's top and bottom edges (y-down).
+type LineAcc = (Vec<(f32, f32, f32, f32, char)>, f32, f32);
 
 /// Build a [`TextLine`] from collected characters (sorted into reading order).
 ///
-/// Characters are `(left, right, char)` triples in page space (y-down).
-fn build_text_line(chars: Vec<(f32, f32, char)>, top: f32, bottom: f32) -> TextLine {
+/// Characters are `(x, y, w, h, char)` boxes in display page space (y-down).
+fn build_text_line(chars: Vec<(f32, f32, f32, f32, char)>, top: f32, bottom: f32) -> TextLine {
     let mut chars = chars;
     chars.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
 
-    let text: String = chars.iter().map(|(_, _, ch)| ch).collect();
-    let left = chars.first().map(|(l, _, _)| *l).unwrap_or(0.0);
+    let text: String = chars.iter().map(|(_, _, _, _, ch)| ch).collect();
+    let left = chars.first().map(|(x, ..)| *x).unwrap_or(0.0);
     let right = chars
         .iter()
-        .map(|(_, r, _)| *r)
+        .map(|(x, _, w, ..)| x + w)
         .fold(f32::NEG_INFINITY, f32::max);
+    let per_char = chars
+        .iter()
+        .map(|(x, y, w, h, ch)| (*ch, Rect::new(*x, *y, *w, *h)))
+        .collect();
 
     TextLine {
         text,
         at: Pt::new(left, top),
         width: (right - left).max(0.0),
         line_height: (bottom - top).max(0.0),
+        chars: per_char,
     }
 }
 
@@ -1577,13 +1618,18 @@ mod tests {
     /// content stream that draws `text` at (72, 700) in PDF user space (y-up)
     /// at 24 pt.
     fn text_pdf(page_width: f32, page_height: f32, text: &str) -> Vec<u8> {
+        rotated_text_pdf(page_width, page_height, 0, text)
+    }
+
+    /// [`text_pdf`] with a page `/Rotate` value.
+    fn rotated_text_pdf(page_width: f32, page_height: f32, rotate: u32, text: &str) -> Vec<u8> {
         let content = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_width} {page_height}] \
-                 /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+                 /Rotate {rotate} /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
             ),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!(
@@ -1995,6 +2041,112 @@ mod tests {
         assert_eq!(clamp_render_width(MAX_RENDER_WIDTH_PX), MAX_RENDER_WIDTH_PX);
         assert_eq!(clamp_render_width(u32::MAX), MAX_RENDER_WIDTH_PX);
         assert!(clamp_render_width(u32::MAX) <= u16::MAX as u32);
+    }
+
+    // UI audit P2: per-character boxes are real pdfium boxes, and `/Rotate`
+    // pages anchor in display space.
+
+    /// A box near the user-space top-left of a 612x792 page lands at the
+    /// quarter-turned display position for each `/Rotate` value.
+    #[test]
+    fn char_box_to_display_maps_quarter_turns() {
+        let box_user = (10.0, 30.0, 700.0, 676.0); // left, right, top, bottom (y-up)
+                                                   // /Rotate 0: the y-flip only.
+        assert_eq!(
+            char_box_to_display(box_user, 0, 612.0, 792.0),
+            (10.0, 92.0, 20.0, 24.0)
+        );
+        // /Rotate 90: the display page is 792x612 and the box lands near the
+        // display top-right.
+        assert_eq!(
+            char_box_to_display(box_user, 90, 612.0, 792.0),
+            (676.0, 10.0, 24.0, 20.0)
+        );
+        // /Rotate 180: near the display bottom-right.
+        assert_eq!(
+            char_box_to_display(box_user, 180, 612.0, 792.0),
+            (582.0, 676.0, 20.0, 24.0)
+        );
+        // /Rotate 270: near the display bottom-left.
+        assert_eq!(
+            char_box_to_display(box_user, 270, 612.0, 792.0),
+            (92.0, 582.0, 24.0, 20.0)
+        );
+    }
+
+    /// Helvetica is proportional, so the extracted per-character boxes must
+    /// carry real (differing) widths — not the synthetic equal-width split.
+    #[test]
+    fn page_text_lines_reports_real_per_char_boxes() {
+        #[cfg(not(feature = "hayro"))]
+        {
+            let Some(_pdfium) = test_pdfium() else {
+                return;
+            };
+        }
+        #[cfg(feature = "hayro")]
+        let _ = test_hayro();
+
+        let path = temp_pdf_path("char_boxes");
+        fs::write(&path, text_pdf(612.0, 792.0, "Hello")).expect("write test PDF");
+        let lines = page_text_lines(&path, 0).expect("extract text lines");
+        assert_eq!(lines.len(), 1);
+        let line = &lines[0];
+        assert_eq!(line.chars.len(), 5, "one box per character");
+        let widths: Vec<f32> = line.chars.iter().map(|(_, r)| r.w).collect();
+        assert!(
+            widths.iter().any(|w| (*w - widths[0]).abs() > 0.5),
+            "boxes must carry real per-character widths, got {widths:?}"
+        );
+        // The leftmost box agrees with the line anchor.
+        let min_x = line.chars.iter().map(|(_, r)| r.x).fold(f32::MAX, f32::min);
+        assert!((min_x - line.at.x).abs() < 1.0);
+
+        let _ = fs::remove_file(&path);
+    }
+
+    /// On a `/Rotate 90` page the extracted line anchors in display space
+    /// (the swapped 792x612 page), not at its un-rotated user-space position.
+    #[test]
+    fn page_text_lines_maps_rotated_pages_into_display_space() {
+        #[cfg(not(feature = "hayro"))]
+        {
+            let Some(_pdfium) = test_pdfium() else {
+                return;
+            };
+        }
+        #[cfg(feature = "hayro")]
+        let _ = test_hayro();
+
+        let path = temp_pdf_path("rotated_text");
+        fs::write(&path, rotated_text_pdf(612.0, 792.0, 90, "Hello")).expect("write test PDF");
+        let lines = page_text_lines(&path, 0).expect("extract text lines");
+        assert_eq!(lines.len(), 1);
+        let line = &lines[0];
+        assert_eq!(line.text, "Hello");
+        // For /Rotate 90 the display y is the user-space left edge, which the
+        // fixture draws at exactly 72.
+        assert!(
+            (line.at.y - 72.0).abs() < 2.0,
+            "display y must come from the user-space left edge, got {}",
+            line.at.y
+        );
+        // And the display x is on the rotated page's right half (the drawn
+        // text sat near the top of the un-rotated page).
+        assert!(
+            line.at.x > 600.0,
+            "display x must be on the right half of the rotated page, got {}",
+            line.at.x
+        );
+        // Snapping works in display space...
+        assert!(find_text_line_at_point(&path, 0, line.at.x, line.at.y, 10.0).is_some());
+        // ...and the un-rotated position no longer snaps.
+        assert!(
+            find_text_line_at_point(&path, 0, 72.0, 92.0, 6.0).is_none(),
+            "the un-rotated position must not snap on a /Rotate 90 page"
+        );
+
+        let _ = fs::remove_file(&path);
     }
 
     /// The atomic cache write must remove its temporary file on every error

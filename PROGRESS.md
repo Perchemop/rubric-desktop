@@ -100,6 +100,23 @@ longer renders). With this, the entire P2 batch from
 PR list. The remaining audit queues need real machines (installer smoke)
 or later slices (glyph-range anchoring, signed self-replace).
 
+## Glyph-range Anchoring + Rotated-page Fidelity — 2026-12-06
+
+The last open item in the post-v0.3.0 code queue (the others need real
+machines): text extraction now carries pdfium's real per-character boxes
+instead of whole-line metrics the canvas split synthetically, and maps every
+box through the page's `/Rotate` quarter-turn into the display space import
+baked into the page dimensions.
+
+- `data/pdf.rs`: `TextLine.chars` (per-character display-space boxes, reading
+  order), `char_box_to_display` (pure quarter-turn mapping, unit-tested for
+  0/90/180/270), grouping/sorting in display space.
+- `ui/canvas.rs` `line_at`: real boxes flow into `GlyphLine`; the synthetic
+  equal-width split and its "Domain-dev" note are deleted.
+- Tests: quarter-turn mapping table, real per-char widths (Helvetica
+  proportional), `/Rotate 90` display-space anchoring + snap / no-snap
+  (pdfium-gated fixture with a `/Rotate 90` page).
+
 ## Documentation Screenshot Pipeline — 2026-12-04
 
 Automated README/release-notes screenshot generation via egui_kittest (owner

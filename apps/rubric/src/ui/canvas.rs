@@ -105,26 +105,16 @@ pub(crate) fn text_anchor_from_line(line: &GlyphLine, start: Pt, end: Pt) -> Mar
 fn line_at(project: &Project, page_index: usize, pp: Pt) -> Option<GlyphLine> {
     let source = project.source_pdf.as_deref()?;
     let line = find_text_line_at_point_cached(Path::new(source), page_index, pp.x, pp.y, 10.0)?;
-    // The PDF layer currently exposes whole-line metrics only, so split the
-    // line into per-character boxes of equal width to recover glyph-level
-    // anchoring. Domain-dev: replace with real per-glyph boxes.
-    let chars: Vec<char> = line.text.chars().collect();
-    let n = chars.len().max(1);
-    let char_w = line.width / n as f32;
-    let glyphs: Vec<GlyphBox> = chars
-        .into_iter()
-        .enumerate()
-        .map(|(i, ch)| {
-            GlyphBox::new(
-                ch,
-                DRect::new(
-                    line.at.x + i as f32 * char_w,
-                    line.at.y,
-                    char_w,
-                    line.line_height,
-                ),
-            )
-        })
+    if line.chars.is_empty() {
+        return None;
+    }
+    // The extraction layer carries the real per-character boxes (mapped into
+    // display page space), so anchoring is glyph-tight without a synthetic
+    // equal-width split.
+    let glyphs: Vec<GlyphBox> = line
+        .chars
+        .iter()
+        .map(|(ch, rect)| GlyphBox::new(*ch, *rect))
         .collect();
     Some(GlyphLine::new(glyphs, line.line_height))
 }
