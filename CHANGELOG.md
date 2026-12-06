@@ -6,6 +6,12 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ## [Unreleased]
 
+### Removed
+
+- Dead `MarkupKind::glyph()` table (UI audit P2): the 23-kind glyph lookup
+  had no callers — the tool buttons use the theme's painted icons and the
+  stamp renderer uses `StampPreset::glyph()`.
+
 ### Added
 
 - **Delete confirmation in the Tool Chest (UI audit P2)**: the row Delete
