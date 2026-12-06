@@ -2156,7 +2156,7 @@ mod tests {
             );
         }
         // Reading order in display space reproduces the text.
-        chars.sort_by_key(|(_, r)| r.x);
+        chars.sort_by(|(_, a), (_, b)| a.x.total_cmp(&b.x));
         let text: String = chars.iter().map(|(ch, _)| ch).collect();
         assert_eq!(text, "Hello");
         // Snapping works in display space...
