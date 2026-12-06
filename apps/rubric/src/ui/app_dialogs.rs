@@ -176,7 +176,7 @@ pub(crate) fn draw_user_guide(app: &mut RubricApp, ctx: &egui::Context) {
                         }
                         let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
                         table_no += 1;
-                        egui::Grid::new(egui::Id::new(("guide_table", table_no)))
+                        egui::Grid::new(("guide_table", table_no))
                             .striped(true)
                             .show(ui, |ui| {
                                 for (i, row) in rows.iter().enumerate() {
