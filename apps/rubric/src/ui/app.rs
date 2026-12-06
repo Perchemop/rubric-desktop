@@ -3852,29 +3852,28 @@ mod kittest_tests {
         harness.get_by_label("My Tools").click();
         harness.run_steps(2);
 
-        // The first Delete click must NOT delete: the style stays in the
-        // library and the confirmation window is up.
+        // The first Delete click must NOT delete: the row stays listed and
+        // the confirmation window is up. (The harness holds the app mutably,
+        // so state is asserted through the query tree here and on `app` only
+        // after the harness is dropped.)
         harness.get_by_label("Delete").click();
         harness.run_steps(2);
-        assert_eq!(
-            app.tool_chest_library.len(),
-            1,
-            "the first Delete click must keep the style"
-        );
         assert!(
-            app.ui.tool_chest_delete.is_some(),
-            "the click parks a pending deletion"
+            harness
+                .query_all(By::new().label("Red pen"))
+                .next()
+                .is_some(),
+            "the first Delete click must keep the style listed"
         );
         harness.get_by_label("Delete style").click();
         harness.run_steps(2);
 
         assert!(
-            app.tool_chest_library.is_empty(),
+            harness
+                .query_all(By::new().label("Red pen"))
+                .next()
+                .is_none(),
             "confirming must delete the style"
-        );
-        assert!(
-            app.ui.tool_chest_delete.is_none(),
-            "confirming clears the pending request"
         );
         assert!(
             harness
@@ -3882,6 +3881,16 @@ mod kittest_tests {
                 .next()
                 .is_none(),
             "the confirmation window closes after confirming"
+        );
+
+        drop(harness);
+        assert!(
+            app.tool_chest_library.is_empty(),
+            "confirming deletes the style from the library"
+        );
+        assert!(
+            app.ui.tool_chest_delete.is_none(),
+            "confirming clears the pending request"
         );
     }
 
