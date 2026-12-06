@@ -13,6 +13,8 @@ pub(crate) fn draw_inspector_panel(app: &mut RubricApp, ui: &mut Ui) -> bool {
         let inspector_response = egui::Panel::right("inspector")
             .default_size(280.0)
             .min_size(240.0)
+            .max_size(480.0)
+            .resizable(true)
             .show(ui, |ui| {
                 inspector_mutated = crate::ui::inspector::draw_inspector(
                     ui,

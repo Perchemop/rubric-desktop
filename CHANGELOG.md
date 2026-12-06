@@ -37,6 +37,10 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ### Changed
 
+- **Resizable Inspector panel (UI audit P2)**: the right-hand Inspector
+  panel is now resizable by dragging its left separator, clamped to
+  240–480 px (the Tools/Pages/Tool Chest left panel has been resizable
+  since the T1 redesign). The canvas reflows live during the drag.
 - **Canvas overlay and sidebar chrome sizes come from the theme type scale
   (UI audit P2)**: the measurement badge, ruler tick labels, minimap
   "Overview" label, "Rendering page…" hint, welcome-card headline/subtitle
