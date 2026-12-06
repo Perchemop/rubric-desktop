@@ -232,9 +232,11 @@ pub(crate) fn draw_tool_chest(
                 }
             }
             if ui.small_button("Delete").clicked() {
-                library.delete_set(id);
-                set_set_filter(None);
-                persist_library(library);
+                // UI audit P2: deleting a set asks for confirmation first —
+                // the click only parks the request; the set survives until
+                // the user confirms it in the "Delete Set" window.
+                ui_state.tool_chest_set_delete = Some(id);
+                ui_state.tool_chest_delete = None;
             }
             let non_empty = library
                 .sets
@@ -387,7 +389,177 @@ pub(crate) fn draw_tool_chest(
 
     draw_save_section(ui, library, project, ui_state);
 
+    // Confirmation windows for a pending style or set deletion (UI audit
+    // P2: "Tool Chest Delete has no confirmation"). The row buttons only
+    // park the request; these windows perform it. At most one is pending —
+    // each click clears the other kind.
+    if ui_state.tool_chest_delete.is_some() {
+        draw_delete_style_confirm(ui, library, ui_state);
+    } else if ui_state.tool_chest_set_delete.is_some() {
+        draw_delete_set_confirm(ui, library, ui_state);
+    }
+
     project_mutated
+}
+
+/// The "Delete Style" confirmation window. Removing a saved style cannot be
+/// undone (the library is app-level session state, not part of the project's
+/// undo history), so the row's Delete button parks the request in
+/// `UiState::tool_chest_delete` and this window performs it. Confirm runs
+/// `confirm_style_delete`; Cancel just clears the pending request.
+fn draw_delete_style_confirm(
+    ui: &mut Ui,
+    library: &mut StylePresetLibrary,
+    ui_state: &mut UiState,
+) {
+    let Some(id) = ui_state.tool_chest_delete else {
+        return;
+    };
+    let name = library
+        .iter()
+        .find(|p| p.id == id)
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| "style".to_string());
+    let mut confirmed = false;
+    egui::Window::new("Delete Style")
+        .collapsible(false)
+        .resizable(false)
+        .show(ui.ctx(), |ui| {
+            ui.label(format!("Delete style '{name}'? This cannot be undone."));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_sized(egui::vec2(88.0, 24.0), egui::Button::new("Delete style"))
+                    .clicked()
+                {
+                    confirmed = true;
+                }
+                if ui
+                    .add_sized(egui::vec2(64.0, 24.0), egui::Button::new("Cancel"))
+                    .clicked()
+                {
+                    cancel_style_delete(ui_state);
+                }
+            });
+        });
+    if confirmed && confirm_style_delete(library, ui_state, id) {
+        persist_library(library);
+    }
+}
+
+/// The "Delete Set" confirmation window. Deleting a set removes only the
+/// grouping — its styles stay in the library — but the click still asks
+/// first, mirroring the style path (UI audit P2).
+fn draw_delete_set_confirm(ui: &mut Ui, library: &mut StylePresetLibrary, ui_state: &mut UiState) {
+    let Some(id) = ui_state.tool_chest_set_delete else {
+        return;
+    };
+    let Some(set) = library.sets.iter().find(|s| s.id == id) else {
+        // The set is already gone; nothing to confirm.
+        ui_state.tool_chest_set_delete = None;
+        return;
+    };
+    let name = set.name.clone();
+    let style_count = set.preset_ids.len();
+    let mut confirmed = false;
+    egui::Window::new("Delete Set")
+        .collapsible(false)
+        .resizable(false)
+        .show(ui.ctx(), |ui| {
+            ui.label(format!(
+                "Delete set '{name}'? Its {style_count} style{} remain{} in the library.",
+                if style_count == 1 { "" } else { "s" },
+                if style_count == 1 { "s" } else { "" },
+            ));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_sized(egui::vec2(88.0, 24.0), egui::Button::new("Delete set"))
+                    .clicked()
+                {
+                    confirmed = true;
+                }
+                if ui
+                    .add_sized(egui::vec2(64.0, 24.0), egui::Button::new("Cancel"))
+                    .clicked()
+                {
+                    cancel_set_delete(ui_state);
+                }
+            });
+        });
+    if confirmed && confirm_set_delete(library, ui_state, id) {
+        persist_library(library);
+    }
+}
+
+/// Performs a confirmed style deletion. Returns `true` when a style was
+/// actually removed — the caller then persists the library. Clearing the
+/// armed preset and an open rename draft for the deleted style mirrors the
+/// behaviour the immediate-delete button used to have.
+pub(crate) fn confirm_style_delete(
+    library: &mut StylePresetLibrary,
+    ui_state: &mut UiState,
+    id: Uuid,
+) -> bool {
+    ui_state.tool_chest_delete = None;
+    let Some(preset) = library.iter().find(|p| p.id == id) else {
+        return false;
+    };
+    let name = preset.name.clone();
+    library.remove(id);
+    if ui_state
+        .pending_style_preset
+        .as_ref()
+        .is_some_and(|p| p.id == id)
+    {
+        ui_state.pending_style_preset = None;
+    }
+    if ui_state
+        .tool_chest_rename
+        .as_ref()
+        .is_some_and(|(rid, _)| *rid == id)
+    {
+        ui_state.tool_chest_rename = None;
+    }
+    ui_state.set_status(StatusKind::Success, format!("Style '{name}' deleted"));
+    true
+}
+
+/// Clears a pending style deletion without deleting anything.
+pub(crate) fn cancel_style_delete(ui_state: &mut UiState) {
+    ui_state.tool_chest_delete = None;
+}
+
+/// Performs a confirmed set deletion. Returns `true` when a set was actually
+/// removed — the caller then persists the library. Deleting a set removes
+/// only the grouping; its styles stay in the library. The set filter resets
+/// so the list never keeps pointing at a deleted set.
+pub(crate) fn confirm_set_delete(
+    library: &mut StylePresetLibrary,
+    ui_state: &mut UiState,
+    id: Uuid,
+) -> bool {
+    ui_state.tool_chest_set_delete = None;
+    let Some(set) = library.sets.iter().find(|s| s.id == id) else {
+        return false;
+    };
+    let name = set.name.clone();
+    let count = set.preset_ids.len();
+    library.delete_set(id);
+    set_set_filter(None);
+    ui_state.set_status(
+        StatusKind::Success,
+        format!(
+            "Set '{name}' deleted — {count} style{} kept in the library",
+            if count == 1 { "" } else { "s" }
+        ),
+    );
+    true
+}
+
+/// Clears a pending set deletion without deleting anything.
+pub(crate) fn cancel_set_delete(ui_state: &mut UiState) {
+    ui_state.tool_chest_set_delete = None;
 }
 
 /// Affordance for a style row's "Apply to Selection" action (UI audit
@@ -511,22 +683,11 @@ fn draw_preset_row(
             .on_hover_text("Delete this style")
             .clicked()
         {
-            library.remove(preset.id);
-            persist_library(library);
-            if is_armed {
-                ui_state.pending_style_preset = None;
-            }
-            if ui_state
-                .tool_chest_rename
-                .as_ref()
-                .is_some_and(|(id, _)| *id == preset.id)
-            {
-                ui_state.tool_chest_rename = None;
-            }
-            ui_state.set_status(
-                StatusKind::Success,
-                format!("Style '{}' deleted", preset.name),
-            );
+            // UI audit P2: deleting a style is destructive and the library
+            // is not undoable, so the click only parks the request; the
+            // "Delete Style" confirmation window performs it.
+            ui_state.tool_chest_delete = Some(preset.id);
+            ui_state.tool_chest_set_delete = None;
         }
     });
     project_mutated
@@ -969,6 +1130,128 @@ mod tests {
     fn apply_to_selection_enables_when_something_is_selected() {
         let (enabled, _hint) = apply_to_selection_affordance(true);
         assert!(enabled, "a selection must enable the action");
+    }
+
+    // UI audit P2: the row Delete button only parks the request — the style
+    // survives until the confirmation window's confirm function runs.
+    #[test]
+    fn style_delete_is_deferred_until_confirmed() {
+        let mut library = StylePresetLibrary::default();
+        let preset = StylePreset::from_markup(&sample_markup(), "Red pen");
+        library.save_named(preset);
+        let id = library.iter().next().unwrap().id;
+        let mut ui_state = UiState::default();
+
+        // The row click parks the request: nothing is deleted yet.
+        ui_state.tool_chest_delete = Some(id);
+        assert_eq!(library.len(), 1, "no deletion before confirmation");
+
+        assert!(confirm_style_delete(&mut library, &mut ui_state, id));
+        assert_eq!(library.len(), 0, "confirmation deletes the style");
+        assert!(ui_state.tool_chest_delete.is_none(), "pending cleared");
+        assert!(
+            ui_state.status.contains("Red pen"),
+            "status names the deleted style, got {:?}",
+            ui_state.status
+        );
+    }
+
+    #[test]
+    fn style_delete_cancel_keeps_the_style() {
+        let mut library = StylePresetLibrary::default();
+        library.save_named(StylePreset::from_markup(&sample_markup(), "Red pen"));
+        let id = library.iter().next().unwrap().id;
+        let mut ui_state = UiState::default();
+
+        ui_state.tool_chest_delete = Some(id);
+        cancel_style_delete(&mut ui_state);
+
+        assert_eq!(library.len(), 1, "cancel must keep the style");
+        assert!(ui_state.tool_chest_delete.is_none(), "pending cleared");
+    }
+
+    #[test]
+    fn style_delete_clears_armed_preset_and_rename_draft() {
+        let mut library = StylePresetLibrary::default();
+        let preset = StylePreset::from_markup(&sample_markup(), "Red pen");
+        library.save_named(preset);
+        let id = library.iter().next().unwrap().id;
+        let mut ui_state = UiState::default();
+        ui_state.pending_style_preset = library.iter().next().cloned();
+        ui_state.tool_chest_rename = Some((id, "draft".to_string()));
+
+        assert!(confirm_style_delete(&mut library, &mut ui_state, id));
+
+        assert!(
+            ui_state.pending_style_preset.is_none(),
+            "deleting the armed style must disarm it"
+        );
+        assert!(
+            ui_state.tool_chest_rename.is_none(),
+            "deleting the style must close its rename draft"
+        );
+    }
+
+    #[test]
+    fn style_delete_of_missing_id_is_a_noop() {
+        let mut library = StylePresetLibrary::default();
+        library.save_named(StylePreset::from_markup(&sample_markup(), "Red pen"));
+        let mut ui_state = UiState::default();
+        let missing = Uuid::new_v4();
+        ui_state.tool_chest_delete = Some(missing);
+
+        assert!(!confirm_style_delete(&mut library, &mut ui_state, missing));
+        assert_eq!(library.len(), 1, "an unknown id deletes nothing");
+        assert!(ui_state.tool_chest_delete.is_none(), "pending cleared");
+    }
+
+    #[test]
+    fn set_delete_is_deferred_and_keeps_the_styles() {
+        let mut library = StylePresetLibrary::default();
+        library.save_named(StylePreset::from_markup(&sample_markup(), "Red pen"));
+        let preset_id = library.iter().next().unwrap().id;
+        let set_id = library.create_set("Walls").id;
+        assert!(library.add_to_set(set_id, preset_id));
+        set_set_filter(Some(set_id));
+        let mut ui_state = UiState::default();
+
+        // The row click parks the request: the set survives.
+        ui_state.tool_chest_set_delete = Some(set_id);
+        assert_eq!(library.sets.len(), 1, "no deletion before confirmation");
+
+        assert!(confirm_set_delete(&mut library, &mut ui_state, set_id));
+        assert!(library.sets.is_empty(), "confirmation deletes the set");
+        assert_eq!(
+            library.len(),
+            1,
+            "deleting a set keeps its styles in the library"
+        );
+        assert!(
+            set_filter().is_none(),
+            "the set filter must reset so it never points at a deleted set"
+        );
+        assert!(ui_state.tool_chest_set_delete.is_none(), "pending cleared");
+        assert!(
+            ui_state.status.contains("Walls") && ui_state.status.contains("kept"),
+            "status says the set was deleted and its styles kept, got {:?}",
+            ui_state.status
+        );
+
+        // Clean the session filter for the other tests in this binary.
+        set_set_filter(None);
+    }
+
+    #[test]
+    fn set_delete_cancel_keeps_the_set() {
+        let mut library = StylePresetLibrary::default();
+        let set_id = library.create_set("Walls").id;
+        let mut ui_state = UiState::default();
+
+        ui_state.tool_chest_set_delete = Some(set_id);
+        cancel_set_delete(&mut ui_state);
+
+        assert_eq!(library.sets.len(), 1, "cancel must keep the set");
+        assert!(ui_state.tool_chest_set_delete.is_none(), "pending cleared");
     }
 }
 

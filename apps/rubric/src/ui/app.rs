@@ -350,6 +350,14 @@ pub(crate) struct UiState {
     /// Open Tool Chest rename draft: the preset id plus the editable name, so
     /// the editor survives the per-frame panel rebuild. UI-only.
     pub(crate) tool_chest_rename: Option<(uuid::Uuid, String)>,
+    /// Pending Tool Chest style deletion (UI audit P2): the preset id whose
+    /// Delete button was clicked, awaiting the confirmation window. The style
+    /// stays in the library until the user confirms. UI-only.
+    pub(crate) tool_chest_delete: Option<uuid::Uuid>,
+    /// Pending Tool Chest set deletion (UI audit P2): the set id whose Delete
+    /// button was clicked, awaiting the confirmation window. The set survives
+    /// until the user confirms. UI-only.
+    pub(crate) tool_chest_set_delete: Option<uuid::Uuid>,
     /// Recent Tools (gap #3): session-temporary list of geometry-capturing
     /// presets auto-recorded from placed markups. Never persisted.
     pub(crate) recent_tools: Vec<StylePreset>,
@@ -442,6 +450,8 @@ impl Default for UiState {
             pending_style_preset: None,
             tool_chest_save_name: String::new(),
             tool_chest_rename: None,
+            tool_chest_delete: None,
+            tool_chest_set_delete: None,
             recent_tools: Vec::new(),
             tool_chest_max_recents: 8,
         }
@@ -3815,6 +3825,83 @@ mod kittest_tests {
         selects.next().unwrap().click();
         drop(selects);
         harness.run_steps(2);
+    }
+
+    /// UI audit P2: the Tool Chest row Delete asks for confirmation — the
+    /// first click keeps the style and parks a pending request; the
+    /// confirmation window's "Delete style" button performs the deletion.
+    #[test]
+    fn tool_chest_delete_requires_confirmation() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        app.tool_chest_library.save_named(StylePreset::from_markup(
+            &crate::domain::Markup::new(
+                0,
+                crate::domain::MarkupKind::Rectangle,
+                crate::domain::MarkupGeometry::Bounds(crate::domain::geom::Rect::new(
+                    0.0, 0.0, 10.0, 10.0,
+                )),
+                "Alice",
+            ),
+            "Red pen",
+        ));
+        // Same shell as `shell_harness`, but lenient about missing glyphs:
+        // the preset row's "⋯" menu button (U+22EF) has no glyph in the
+        // headless font set, and this click-through never snapshots, so
+        // kittest's default Panic policy must be relaxed to tofu here.
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1100.0, 720.0))
+            .allow_missing_glyphs()
+            .build_ui(|ui| {
+                app.run_logic(ui.ctx());
+                app.draw_ui(ui);
+            });
+        harness.run_steps(2);
+
+        // Switch the consolidated left panel to the My Tools tab.
+        harness.get_by_label("My Tools").click();
+        harness.run_steps(2);
+
+        // The first Delete click must NOT delete: the row stays listed and
+        // the confirmation window is up. (The harness holds the app mutably,
+        // so state is asserted through the query tree here and on `app` only
+        // after the harness is dropped.)
+        harness.get_by_label("Delete").click();
+        harness.run_steps(2);
+        assert!(
+            harness
+                .query_all(By::new().label("Red pen"))
+                .next()
+                .is_some(),
+            "the first Delete click must keep the style listed"
+        );
+        harness.get_by_label("Delete style").click();
+        harness.run_steps(2);
+
+        assert!(
+            harness
+                .query_all(By::new().label("Red pen"))
+                .next()
+                .is_none(),
+            "confirming must delete the style"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Delete style"))
+                .next()
+                .is_none(),
+            "the confirmation window closes after confirming"
+        );
+
+        drop(harness);
+        assert!(
+            app.tool_chest_library.is_empty(),
+            "confirming deletes the style from the library"
+        );
+        assert!(
+            app.ui.tool_chest_delete.is_none(),
+            "confirming clears the pending request"
+        );
     }
 
     #[test]
