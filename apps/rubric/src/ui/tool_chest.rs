@@ -347,7 +347,7 @@ pub(crate) fn draw_tool_chest(
             .cloned()
             .collect();
         if visible.is_empty() {
-            ui.label("No presets in this set yet — add from the ⋯ menu on any row");
+            ui.label("No presets in this set yet. Add from the ⋯ menu on any row.");
         } else {
             ui.label(
                 egui::RichText::new(format!(
@@ -429,7 +429,8 @@ fn draw_delete_style_confirm(
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui
-                    .add_sized(egui::vec2(88.0, 24.0), egui::Button::new("Delete style"))
+                    // Destructive action: 32 pt minimum (guide II.30.7.5).
+                    .add_sized(egui::vec2(88.0, 32.0), egui::Button::new("Delete style"))
                     .clicked()
                 {
                     confirmed = true;
@@ -474,7 +475,8 @@ fn draw_delete_set_confirm(ui: &mut Ui, library: &mut StylePresetLibrary, ui_sta
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui
-                    .add_sized(egui::vec2(88.0, 24.0), egui::Button::new("Delete set"))
+                    // Destructive action: 32 pt minimum (guide II.30.7.5).
+                    .add_sized(egui::vec2(88.0, 32.0), egui::Button::new("Delete set"))
                     .clicked()
                 {
                     confirmed = true;
@@ -550,7 +552,7 @@ pub(crate) fn confirm_set_delete(
     ui_state.set_status(
         StatusKind::Success,
         format!(
-            "Set '{name}' deleted — {count} style{} kept in the library",
+            "Set '{name}' deleted. {count} style{} kept in the library.",
             if count == 1 { "" } else { "s" }
         ),
     );

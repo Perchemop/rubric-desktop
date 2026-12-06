@@ -337,7 +337,7 @@ Ctrl+Shift+S, honest menus). The remaining queue, in priority order:
 - [x] P1-10 Unify the two tool pickers (one grouping, one source of truth) — **done**: both top bar dropdown and left panel Toolbox use TOOL_FAMILIES as single source of truth, Tool::Calibrate added to both pickers
 - [x] P1-11 Workspace prefs survive project installs; restore show_pages/focus_mode/show_minimap; expose ui_scale — **done**: prefs restored in new_headless(), View menu has UI Scale slider (50-200%)
 - [x] P1-12 Rewrite the Keyboard Shortcuts dialog + USER_GUIDE.md against the real input map — **done**: removed false claims (Ctrl+N, Esc-fullscreen), added missing shortcuts (Ctrl+I, Ctrl+P, Ctrl++/Ctrl+-, Ctrl+0, PageUp/PageDown, Tab)
-- [ ] P2 batch (see audit doc §P2): resizable Inspector/Tools, icon vocabulary, dead glyph table, type-scale tokens in overlays, guide table rendering (page-nav order shipped PR #167; comment dates and minimap navigation shipped in the P2 batch PRs #148/#157; **Delete confirmation shipped PR #294, 2026-12-06** — Tool Chest style and set deletes both ask first).
+- [ ] P2 batch (see audit doc §P2): resizable Inspector/Tools, icon vocabulary, guide table rendering (page-nav order shipped PR #167; comment dates and minimap navigation shipped in the P2 batch PRs #148/#157; **Delete confirmation shipped PR #294, 2026-12-06** — Tool Chest style and set deletes both ask first; **dead `MarkupKind::glyph()` table removed PR #296 and type-scale tokens applied to canvas overlay/sidebar chrome PR #297, 2026-12-06**).
 
 ---
 

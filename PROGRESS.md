@@ -34,6 +34,35 @@ Tool Chest paths now ask before acting.
 - 598 lib tests pass, including the six new Tool Chest deletion tests and
   the new click-through.
 
+## P2 Hygiene Batch: Dead Glyph Table + Type-Scale Tokens — 2026-12-06
+
+Two UI audit P2 items in one CI-verified batch (rolling PR, squash-merged):
+
+### Dead `MarkupKind::glyph()` table removed (PR #296, `700c0f6`)
+- The 23-kind glyph lookup had no callers: tool buttons draw painted icons
+  (`icon_button.rs` `draw_*_icon` map) and the stamp renderer uses
+  `StampPreset::glyph()`. Pure deletion, verified by `grep` for `.glyph()`
+  call sites before removal.
+
+### Type-scale tokens in canvas overlay/sidebar chrome (this PR)
+- The P2 tokens in `theme.rs` (`TEXT_SIZE_SMALL/NORMAL/LARGE`, added
+  2026-12-04) are now actually used by the chrome that previously
+  hardcoded pixels: measure badge (12→BODY_SMALL), ruler ticks (9→
+  SECONDARY), minimap "Overview" (10→SECONDARY), "Rendering page…"
+  (12→BODY_SMALL), welcome headline (17→LARGE) and subtitle (11.5→
+  BODY_SMALL), pages-sidebar captions (11→SECONDARY).
+- Content-driven sizes (zoom-scaled markup labels, stamp glyph fitting,
+  Bates text, thumbnail-derived numbers) intentionally untouched.
+- Guide compliance pass folded into this PR after a full guide.md read
+  (2026-12-06): the confirmation dialogs' destructive buttons raised to
+  32 pt (guide II.30.7.5), em dashes removed from product copy
+  (guide §20.9 — the set-delete status toast and the set empty-state
+  label), deviations logged in `docs/process-feedback.md`.
+- Snapshot round-trip: the CI snapshot jobs run with `UPDATE_SNAPSHOTS=1`
+  and upload the regenerated baselines as artifacts; the welcome-card
+  headline/subtitle deltas (17→16, 11.5→12) land in the committed
+  `apps/rubric/tests/snapshots/` baselines via artifact download + commit.
+
 ## Documentation Screenshot Pipeline — 2026-12-04
 
 Automated README/release-notes screenshot generation via egui_kittest (owner

@@ -10,12 +10,16 @@ use crate::domain::geom::Pt;
 use crate::domain::markup::Markup;
 use crate::domain::{ruler_ticks, Grid, Page, Rect as DRect, Scale};
 use crate::ui::canvas_geom::{screen_rect_page_rotated, to_screen, to_screen_rotated};
-use crate::ui::theme::ACCENT;
+use crate::ui::theme::{ACCENT, TEXT_SIZE_BODY_SMALL, TEXT_SIZE_SECONDARY};
 
 /// Draw a small dark measurement badge with white text at `anchor` (screen
 /// space). Used for measurement labels and the running count total.
 pub(crate) fn draw_measure_badge(painter: &Painter, anchor: Pos2, label: String) {
-    let galley = painter.layout_no_wrap(label, FontId::proportional(12.0), Color32::WHITE);
+    let galley = painter.layout_no_wrap(
+        label,
+        FontId::proportional(TEXT_SIZE_BODY_SMALL),
+        Color32::WHITE,
+    );
     let text_rect = galley.rect.translate(Vec2::new(anchor.x, anchor.y));
     painter.rect_filled(text_rect.expand(4.0), 4.0, Color32::from_black_alpha(180));
     painter.galley(anchor, galley, Color32::WHITE);
@@ -78,7 +82,7 @@ pub(crate) fn draw_rulers(
         text_c.a().saturating_mul(6) / 10,
     );
     let tick = egui::Stroke::new(1.0, tick_c);
-    let font = FontId::proportional(9.0);
+    let font = FontId::proportional(TEXT_SIZE_SECONDARY);
     // Aim for labelled ticks at least ~72 px apart.
     let min_step = 72.0 / (zoom as f64).max(1e-3);
 
@@ -286,7 +290,7 @@ pub(crate) fn draw_minimap(
         anchor + Vec2::new(4.0, -8.0),
         Align2::LEFT_TOP,
         "Overview",
-        FontId::proportional(10.0),
+        FontId::proportional(TEXT_SIZE_SECONDARY),
         Color32::WHITE,
     );
 }

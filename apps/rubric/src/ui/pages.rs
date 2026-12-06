@@ -204,7 +204,7 @@ pub(crate) fn draw_pages(
                         caption_rect.center(),
                         egui::Align2::CENTER_CENTER,
                         format!("{}", index + 1),
-                        FontId::proportional(11.0),
+                        FontId::proportional(crate::ui::theme::TEXT_SIZE_SECONDARY),
                         caption_colour,
                     );
                     if page_failed {
