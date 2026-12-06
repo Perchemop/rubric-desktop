@@ -128,11 +128,26 @@ mod tests {
             quantities_tab_selected: true,
             active_profile: String::new(),
             workspace: crate::domain::workspace::WorkspaceState::default(),
+            self_update_error: None,
         };
         save_prefs_to(&path, &prefs).expect("save");
         assert_eq!(load_prefs_from(&path), prefs);
         let raw = std::fs::read_to_string(&path).expect("read");
         assert!(raw.contains("dark"), "theme must be persisted: {raw}");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn self_update_error_persists_through_prefs() {
+        let path = temp_prefs_path("self_update_error");
+        let mut prefs = AppPrefs::default();
+        prefs.self_update_error = Some("update download failed: checksum mismatch".to_string());
+        save_prefs_to(&path, &prefs).expect("save");
+        assert_eq!(
+            load_prefs_from(&path).self_update_error,
+            Some("update download failed: checksum mismatch".to_string()),
+            "a failed self-update note must survive a restart via prefs"
+        );
         let _ = std::fs::remove_file(&path);
     }
 

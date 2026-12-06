@@ -114,6 +114,13 @@ pub struct AppPrefs {
     /// load unchanged; the default layout matches `WorkspaceState::default()`.
     #[serde(default)]
     pub workspace: WorkspaceState,
+    /// Error from a failed self-update attempt, persisted so the update
+    /// window can honestly show it at the next app start (it used to be
+    /// session-only while documented as "shown at next app start"). Missing
+    /// values fall back to `None`; cleared when a later update check no
+    /// longer offers an update.
+    #[serde(default)]
+    pub self_update_error: Option<String>,
 }
 
 fn default_max_recents() -> usize {
@@ -155,6 +162,7 @@ impl Default for AppPrefs {
             tool_chest_max_recents: default_max_recents(),
             active_profile: String::new(),
             workspace: WorkspaceState::default(),
+            self_update_error: None,
         }
     }
 }
@@ -215,6 +223,7 @@ mod tests {
             tool_chest_max_recents: 12,
             active_profile: String::new(),
             workspace: WorkspaceState::default(),
+            self_update_error: Some("previous self-update failed".to_string()),
         };
         let json = serde_json::to_string_pretty(&prefs).expect("serialize");
         let back: AppPrefs = serde_json::from_str(&json).expect("deserialize");
@@ -251,10 +260,27 @@ mod tests {
             tool_chest_max_recents: 8,
             active_profile: String::new(),
             workspace: WorkspaceState::default(),
+            self_update_error: None,
         };
         let json = serde_json::to_string_pretty(&prefs).expect("serialize");
         let back: AppPrefs = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back, prefs);
+    }
+
+    #[test]
+    fn self_update_error_defaults_and_roundtrips() {
+        // Legacy prefs that omit the key load as None.
+        let prefs: AppPrefs = serde_json::from_str("{}").expect("deserialize");
+        assert_eq!(prefs.self_update_error, None);
+        for message in [None, Some("update install failed".to_string())] {
+            let prefs = AppPrefs {
+                self_update_error: message,
+                ..AppPrefs::default()
+            };
+            let json = serde_json::to_string(&prefs).expect("serialize");
+            let back: AppPrefs = serde_json::from_str(&json).expect("deserialize");
+            assert_eq!(back.self_update_error, prefs.self_update_error);
+        }
     }
 
     #[test]

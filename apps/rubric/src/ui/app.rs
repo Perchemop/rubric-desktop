@@ -598,10 +598,47 @@ pub(crate) struct UpdateCheck {
     /// If an update was offered within the last 24 hours, it will not be
     /// re-offered unless the user explicitly requests a check.
     pub(crate) last_update_offered: Option<std::time::Instant>,
-    /// Error from a failed self-update, shown once at next app start.
+    /// Error from a failed self-update. Persisted through the app prefs
+    /// (`AppPrefs::self_update_error`) so the update window can honestly
+    /// show it at next app start; cleared once a later check no longer
+    /// offers an update, or the user dismisses the window.
     pub(crate) self_update_error: Option<String>,
     /// The tag of the update that was offered, for stale-version remediation.
     pub(crate) self_update_tag: Option<String>,
+    /// A portable self-replace install completed: the dialog offers a manual
+    /// "Restart now" instead of "Open installer". Never set on non-portable
+    /// layouts (installers, AppImage, system packages).
+    pub(crate) installed: bool,
+}
+
+/// Persist the self-update error through the app prefs so the update window
+/// can honestly show it at next app start (it used to be session-only while
+/// documented as "shown at next app start"). A failed save is deliberately
+/// ignored: losing the persisted note must never break the update flow.
+fn persist_self_update_error(message: Option<String>) {
+    let mut prefs = load_prefs();
+    prefs.self_update_error = message;
+    let _ = save_prefs(&prefs);
+}
+
+/// Reduce a release tag to one safe path component for the staging dir
+/// (GitHub tags may contain `/`; a bare `..` or `.` must never traverse).
+#[cfg(unix)]
+fn sanitize_update_tag(tag: &str) -> String {
+    let cleaned: String = tag
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if cleaned.is_empty() || cleaned == ".." || cleaned == "." {
+        return "untagged".to_string();
+    }
+    cleaned
 }
 
 /// A project install waiting on the "replace unsaved project?" confirmation
@@ -664,6 +701,17 @@ impl RubricApp {
         let prefs = load_prefs();
         theme::apply_theme(egui_ctx, prefs.theme, prefs.high_contrast);
         egui_ctx.set_pixels_per_point(prefs.ui_scale);
+        // A previous portable install leaves a `rubric.old` backup beside the
+        // binary; once the new version starts successfully, the backup can
+        // go. Failure is logged, never fatal (guide §7.2 fail-soft rule).
+        #[cfg(unix)]
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                if let Err(e) = update_check::install::cleanup_stale_backup(exe_dir) {
+                    tracing::warn!("stale self-update backup cleanup failed: {e}");
+                }
+            }
+        }
         let project = Project::new("Untitled Rubric Project");
         Self {
             pending_replace: None,
@@ -720,7 +768,13 @@ impl RubricApp {
                 token: String::new(),
                 open_in_browser: true,
             }),
-            update: Arc::new(Mutex::new(UpdateCheck::default())),
+            update: Arc::new(Mutex::new(UpdateCheck {
+                // A self-update that failed last session is surfaced again in
+                // the update window (honesty fix: the error is persisted
+                // through the app prefs, see `persist_self_update_error`).
+                self_update_error: prefs.self_update_error.clone(),
+                ..UpdateCheck::default()
+            })),
             render_worker: None,
             export_print_worker: None,
             export_print_next_job_id: 0,
@@ -880,12 +934,14 @@ impl RubricApp {
                     state.self_update_tag = Some(tag);
                 }
                 // When a check fails after a previous self-update attempt, retain
-                // the error so the UI can show it; otherwise clear it.
+                // the error so the UI can show it; otherwise clear it (and keep
+                // the persisted copy in sync).
                 if !matches!(
                     state.result,
                     Some(update_check::UpdateStatus::Available { .. })
-                ) {
-                    state.self_update_error = None;
+                ) && state.self_update_error.take().is_some()
+                {
+                    persist_self_update_error(None);
                 }
             }
             ctx.request_repaint();
@@ -1481,12 +1537,35 @@ impl RubricApp {
                 // Show self-update error from a previous failed install, if any.
                 if let Some(err) = &snapshot.self_update_error {
                     ui.colored_label(ui.visuals().error_fg_color, err);
-                    ui.label("The update will be retried on next launch.");
+                    ui.label("Check for Updates again to retry the download.");
                     ui.separator();
                 }
                 if snapshot.running {
                     ui.spinner();
                     ui.label("Checking GitHub Releases…");
+                    return;
+                }
+                if snapshot.installed {
+                    // Portable self-replace finished: the new binary is on
+                    // disk, but the running process is still the old one.
+                    // Restarting is always the user's call, never automatic.
+                    ui.label("Update installed. Restart to finish.");
+                    if ui.button("Restart now").clicked() {
+                        let spawn =
+                            std::env::current_exe()
+                                .map_err(|e| e.to_string())
+                                .and_then(|exe| {
+                                    std::process::Command::new(&exe)
+                                        .spawn()
+                                        .map_err(|e| format!("could not start {exe:?}: {e}"))
+                                });
+                        match spawn {
+                            Ok(_) => std::process::exit(0),
+                            Err(e) => {
+                                self.set_status(StatusKind::Error, format!("Restart failed: {e}"))
+                            }
+                        }
+                    }
                     return;
                 }
                 if snapshot.download_in_progress {
@@ -1605,8 +1684,12 @@ impl RubricApp {
             state.download_in_progress = false;
             state.download_error = None;
             state.downloaded_path = None;
-            // Clear self-update error when the user dismisses the window.
-            state.self_update_error = None;
+            // Clear self-update error when the user dismisses the window,
+            // including the persisted copy: it was shown once (honesty fix).
+            if state.self_update_error.take().is_some() {
+                persist_self_update_error(None);
+            }
+            state.installed = false;
             // Keep the window closed even while the check is still running
             // (audit M8): previously `running` kept re-opening it every frame.
             self.update_dismissed = true;
@@ -1643,24 +1726,72 @@ impl RubricApp {
                 state.download_in_progress = false;
                 match result {
                     Ok(path) => {
-                        state.downloaded_path = Some(path);
-                        // Stale-version remediation: remove previous installers
-                        // from the app-drawer before activating the new version.
-                        if let Some(ref drawer) = app_drawer {
-                            // Remove any .deb, .dmg, .msi, or .AppImage files
-                            // that match the old version pattern.
-                            if let Ok(entries) = std::fs::read_dir(drawer) {
-                                for entry in entries.flatten() {
-                                    let path = entry.path();
-                                    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                                        // Remove old installer files
-                                        if name.ends_with(".deb")
-                                            || name.ends_with(".dmg")
-                                            || name.ends_with(".msi")
-                                            || name.ends_with(".AppImage")
-                                            || name.ends_with(".zip")
+                        // Portable self-replace (Linux slice): when the app
+                        // runs from a writable, non-system, non-AppImage
+                        // directory, extract the verified zip into a staging
+                        // dir and swap the binary. Any other layout keeps the
+                        // flow below: stash the path for "Open installer".
+                        // Signature verification happened strictly upstream
+                        // in `download_and_verify_asset`; the install only
+                        // consumes its verified Ok(path).
+                        #[cfg(unix)]
+                        let portable_installed = {
+                            let portable = std::env::current_exe().is_ok_and(|exe| {
+                                Self::is_portable_layout(
+                                    &exe,
+                                    std::env::var_os("APPIMAGE").is_some(),
+                                )
+                            });
+                            if portable {
+                                match Self::install_portable_update(&path, &tag) {
+                                    Ok(()) => {
+                                        state.downloaded_path = None;
+                                        state.installed = true;
+                                        // The install succeeded; a failure
+                                        // note from an earlier attempt no
+                                        // longer describes reality.
+                                        if state.self_update_error.take().is_some() {
+                                            persist_self_update_error(None);
+                                        }
+                                        true
+                                    }
+                                    Err(install_err) => {
+                                        let message =
+                                            format!("Update install failed: {install_err}");
+                                        state.self_update_error = Some(message.clone());
+                                        persist_self_update_error(state.self_update_error.clone());
+                                        state.download_error = Some(message);
+                                        false
+                                    }
+                                }
+                            } else {
+                                false
+                            }
+                        };
+                        #[cfg(not(unix))]
+                        let portable_installed = false;
+                        if !portable_installed {
+                            state.downloaded_path = Some(path);
+                            // Stale-version remediation: remove previous installers
+                            // from the app-drawer before activating the new version.
+                            if let Some(ref drawer) = app_drawer {
+                                // Remove any .deb, .dmg, .msi, or .AppImage files
+                                // that match the old version pattern.
+                                if let Ok(entries) = std::fs::read_dir(drawer) {
+                                    for entry in entries.flatten() {
+                                        let path = entry.path();
+                                        if let Some(name) =
+                                            path.file_name().and_then(|n| n.to_str())
                                         {
-                                            let _ = std::fs::remove_file(&path);
+                                            // Remove old installer files
+                                            if name.ends_with(".deb")
+                                                || name.ends_with(".dmg")
+                                                || name.ends_with(".msi")
+                                                || name.ends_with(".AppImage")
+                                                || name.ends_with(".zip")
+                                            {
+                                                let _ = std::fs::remove_file(&path);
+                                            }
                                         }
                                     }
                                 }
@@ -1668,14 +1799,96 @@ impl RubricApp {
                         }
                     }
                     Err(err) => {
-                        // Record the failure so the UI can show it on next launch.
+                        // Record the failure so the UI can show it now and at
+                        // the next launch (persisted through the app prefs).
                         state.self_update_error = Some(format!("Update download failed: {err}"));
+                        persist_self_update_error(state.self_update_error.clone());
                         state.download_error = Some(err);
                     }
                 }
             }
             ctx.request_repaint();
         });
+    }
+
+    /// Root staging dir for portable self-replace updates, under the app
+    /// cache dir (`~/.cache/rubric/update-staging` on Linux). `None` when no
+    /// cache directory can be located.
+    #[cfg(unix)]
+    fn update_staging_root() -> Option<PathBuf> {
+        directories::ProjectDirs::from("dev", "Rubric", "Rubric")
+            .map(|dirs| dirs.cache_dir().to_path_buf())
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .map(PathBuf::from)
+                    .map(|home| home.join(".cache").join("rubric"))
+            })
+            .map(|base| base.join("update-staging"))
+    }
+
+    /// Whether the running binary's directory supports a portable
+    /// self-replace: the exe dir is writable, this is not an AppImage (its
+    /// squashfs mount is read-only and `APPIMAGE` points at the real image),
+    /// and it is not a system package location (dpkg installs to /usr/bin;
+    /// the .deb owns that path, so Rubric must not fight it).
+    #[cfg(unix)]
+    fn is_portable_layout(exe: &Path, appimage_set: bool) -> bool {
+        if appimage_set {
+            return false;
+        }
+        let Some(exe_dir) = exe.parent() else {
+            return false;
+        };
+        if matches!(
+            exe_dir.to_str(),
+            Some("/usr/bin")
+                | Some("/bin")
+                | Some("/usr/sbin")
+                | Some("/sbin")
+                | Some("/usr/local/bin")
+        ) {
+            return false;
+        }
+        // Writability probe: create and remove a marker file. This is the
+        // honest test; checking mode bits alone lies about read-only bind
+        // mounts and overlays.
+        let probe = exe_dir.join(".rubric-update-probe");
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&probe)
+        {
+            Ok(_) => {
+                let _ = std::fs::remove_file(&probe);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Extract the verified release zip into a per-tag staging dir under the
+    /// app cache dir and swap the staged `rubric` binary over the running
+    /// one. Every failure mode is an honest `Err`; the running binary is
+    /// never left half-swapped (`install_portable` rolls back).
+    #[cfg(unix)]
+    fn install_portable_update(zip_path: &Path, tag: &str) -> Result<(), String> {
+        let exe = std::env::current_exe()
+            .map_err(|e| format!("cannot locate the running binary: {e}"))?;
+        let exe_dir = exe
+            .parent()
+            .ok_or_else(|| "the running binary has no parent directory".to_string())?
+            .to_path_buf();
+        let staging = Self::update_staging_root()
+            .ok_or_else(|| "no app cache directory available for staging".to_string())?
+            .join(sanitize_update_tag(tag));
+        std::fs::create_dir_all(&staging)
+            .map_err(|e| format!("could not create staging dir {staging:?}: {e}"))?;
+        let extracted = update_check::install::extract_verified_zip(zip_path, &staging)?;
+        let staged_bin = extracted
+            .iter()
+            .find(|p| p.file_name().and_then(|n| n.to_str()) == Some("rubric"))
+            .ok_or_else(|| "the update zip contained no rubric binary".to_string())?;
+        update_check::install::install_portable(staged_bin, &exe_dir)
     }
 
     /// Return the platform-specific app-drawer/start-menu directory path for
@@ -2218,6 +2431,12 @@ impl RubricApp {
             tool_chest_max_recents: self.ui.tool_chest_max_recents.clamp(1, 32),
             active_profile: self.active_profile.clone(),
             workspace: self.persisted_workspace.clone(),
+            self_update_error: self
+                .update
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .self_update_error
+                .clone(),
         }
     }
 
@@ -4250,5 +4469,58 @@ mod docs_screenshots {
             harness.run_steps(1);
         }
         harness.snapshot("docs_10_full_ui_all_panels");
+    }
+}
+
+#[cfg(all(test, unix))]
+mod portable_install_tests {
+    //! Portable self-replace wiring tests (Linux slice): layout detection
+    //! and staging-tag sanitising. The extract/swap/rollback mechanics
+    //! themselves are tested in the update-check crate (temp dirs, injected
+    //! rename failures); these cover the app-side seam without network,
+    //! without `current_exe()` and without touching the real environment.
+
+    use super::*;
+
+    #[test]
+    fn system_package_locations_are_not_portable() {
+        // A dpkg-owned binary must not be self-replaced; the .deb owns it.
+        assert!(!RubricApp::is_portable_layout(
+            Path::new("/usr/bin/rubric"),
+            false
+        ));
+        assert!(!RubricApp::is_portable_layout(
+            Path::new("/bin/rubric"),
+            false
+        ));
+    }
+
+    #[test]
+    fn appimage_is_never_portable() {
+        // An AppImage's binary runs from a read-only squashfs mount; the
+        // APPIMAGE env var marks the layout.
+        assert!(!RubricApp::is_portable_layout(
+            Path::new("/tmp/mount/rubric"),
+            true
+        ));
+    }
+
+    #[test]
+    fn writable_non_system_dir_is_portable() {
+        let dir = std::env::temp_dir().join(format!("rubric_portable_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        assert!(
+            RubricApp::is_portable_layout(&dir.join("rubric"), false),
+            "a writable, non-system exe dir is a portable layout"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tags_are_reduced_to_safe_path_components() {
+        assert_eq!(sanitize_update_tag("v0.7.1"), "v0.7.1");
+        assert_eq!(sanitize_update_tag("release/v1"), "release_v1");
+        assert_eq!(sanitize_update_tag(".."), "untagged");
+        assert_eq!(sanitize_update_tag(""), "untagged");
     }
 }

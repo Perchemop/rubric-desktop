@@ -42,7 +42,7 @@ fn default_schema_version() -> u32 {
 /// seconds. Values are not rounded, so an unusual persisted interval stays
 /// honest in the menu.
 pub fn auto_save_interval_label(secs: u32) -> String {
-    if secs >= 60 && secs % 60 == 0 {
+    if secs >= 60 && secs.is_multiple_of(60) {
         let minutes = secs / 60;
         if minutes == 1 {
             "1 minute".to_string()
