@@ -8,6 +8,12 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ### Added
 
+- **Delete confirmation in the Tool Chest (UI audit P2)**: the row Delete
+  button (saved styles) and the set Delete button now open a confirmation
+  window instead of deleting immediately. Deleting a style states that it
+  cannot be undone; deleting a set states that its styles stay in the
+  library. Cancel keeps everything; deleting the armed style also disarms
+  it, and the set filter resets so it never points at a deleted set.
 - **Off-thread bug-report submit (UI audit P1-2 part 2)**: the Report a Bug
   dialog's HTTP submit runs on a background thread. The Send button shows
   "Sending…" (disabled) while in flight; success closes the dialog, failure
