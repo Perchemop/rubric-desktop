@@ -127,7 +127,6 @@ pub fn show(
         .collapsible(false)
         .resizable(true)
         .default_width(900.0)
-        .id_salt(42) // Unique ID for the dialog window to prevent widget ID clashes with other UI
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Ctrl+F to search commands");
@@ -177,8 +176,7 @@ pub fn show(
                         egui::ScrollArea::vertical().show(ui, |ui| {
                             for cmd in filtered {
                                 let label = format!("{} {} {}", cmd.icon, cmd.name, cmd.shortcut);
-                                let resp =
-                                    ui.selectable_label(false, label);
+                                let resp = ui.selectable_label(false, label);
                                 // Drag source
                                 if resp.drag_started() {
                                     // store dragged id in egui dnd
@@ -223,11 +221,7 @@ pub fn show(
                                                     .copied()
                                                     .unwrap_or(false);
                                                 let mut v = ov;
-                                                if ui
-                                                    .checkbox(&mut v, "unlock")
-
-                                                    .changed()
-                                                {
+                                                if ui.checkbox(&mut v, "unlock").changed() {
                                                     lock.custom_overrides.insert(id.clone(), v);
                                                     changed = true;
                                                 }
@@ -239,7 +233,6 @@ pub fn show(
                                             state.selected_toolbar.as_deref() == Some(&id),
                                             &id,
                                         )
-                                        
                                         .clicked()
                                     {
                                         state.selected_toolbar = Some(id);
@@ -419,10 +412,7 @@ pub fn show(
                                     .selected_item
                                     .is_some_and(|i| i + 1 < items_clone.len());
                             if ui
-                                .add_enabled(
-                                    down_en,
-                                    egui::Button::new("Move down"),
-                                )
+                                .add_enabled(down_en, egui::Button::new("Move down"))
                                 .clicked()
                             {
                                 if let (Some(idx), Some(id)) =
