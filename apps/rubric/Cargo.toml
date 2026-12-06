@@ -2,7 +2,7 @@
 name = "rubric"
 version = "0.7.0"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.88"
 description = "Rubric — free, cross-platform PDF markup, review & measurement."
 license = "MIT"
 readme = "../../README.md"

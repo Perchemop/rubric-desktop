@@ -2,7 +2,7 @@
 name = "update-check"
 version = "0.6.1"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.88"
 license = "MIT"
 description = "Shared update checking for Rubric suite apps: GitHub Releases API, version comparison, fail-soft offline."
 
@@ -17,4 +17,6 @@ ureq = { version = "3", features = ["json"] }
 # portable self-replace install (see DECISIONS.md 2026-12-06): std has no
 # zip reader. default-features off keeps the tree lean (no bzip2/zstd/aes);
 # deflate is the only compression .github/workflows/release.yml produces.
-zip = { version = "2", default-features = false, features = ["deflate"] }
+# 9.0.5 is the minimum: the whole 2.x line is unpatched for the critical
+# RUSTSEC-2026 zip-cloaking cluster (dual-header parser differentials).
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }

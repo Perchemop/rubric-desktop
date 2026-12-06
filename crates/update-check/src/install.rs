@@ -65,6 +65,14 @@ pub fn extract_verified_zip(zip_path: &Path, staging_dir: &Path) -> Result<Vec<P
     let file = File::open(zip_path).map_err(|e| format!("could not open {zip_path:?}: {e}"))?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| format!("could not read zip archive {zip_path:?}: {e}"))?;
+    // Defense in depth: refuse archives whose local file headers disagree
+    // with the central directory (the zip-cloaking parser differential,
+    // RUSTSEC-2026-0429). The archive was signature-verified upstream; this
+    // check still closes the gap between what was verified and what the
+    // reader extracts.
+    archive
+        .validate_header_consistency()
+        .map_err(|e| format!("zip archive failed the header-consistency check: {e}"))?;
     let mut extracted = Vec::new();
     for index in 0..archive.len() {
         let mut entry = archive
