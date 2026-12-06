@@ -3969,6 +3969,49 @@ mod kittest_tests {
         );
     }
 
+    /// UI audit P2: the User Guide dialog renders markdown tables as real
+    /// grids (cell labels, no raw pipe rows) and shows its paragraphs.
+    #[test]
+    fn user_guide_renders_tables_and_paragraphs() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        app.show_user_guide = true;
+
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1200.0, 800.0))
+            .allow_missing_glyphs()
+            .build_ui(|ui| {
+                app.run_logic(ui.ctx());
+                app.draw_ui(ui);
+            });
+        harness.run_steps(2);
+
+        // A table cell is its own accessible label...
+        assert!(
+            harness
+                .query_all(By::new().label("Select, move, and resize existing markups"))
+                .next()
+                .is_some(),
+            "table cells must render as individual labels"
+        );
+        // ...not one raw pipe row.
+        assert!(
+            harness
+                .query_all(By::new().label("| Tool | Shortcut | What it does |"))
+                .next()
+                .is_none(),
+            "no raw pipe table row may render"
+        );
+        // Paragraph prose renders (it used to be dropped).
+        assert!(
+            harness
+                .query_all(By::new().label("PDF itself."))
+                .next()
+                .is_some(),
+            "paragraph text must render"
+        );
+    }
+
     #[test]
     fn clicking_a_tool_button_activates_the_tool() {
         let ctx = egui::Context::default();

@@ -63,6 +63,31 @@ Two UI audit P2 items in one CI-verified batch (rolling PR, squash-merged):
   headline/subtitle deltas (17→16, 11.5→12) land in the committed
   `apps/rubric/tests/snapshots/` baselines via artifact download + commit.
 
+## Resizable Inspector + Guide Rendering — 2026-12-06
+
+Two UI audit P2 items, CI-green and merged (PR #298 `c0ae1bb`; guide fix in
+the following squash merge):
+
+### Resizable Inspector panel (PR #298)
+- The right Inspector panel gains `.resizable(true)` with 240–480 px bounds
+  (the left panel has been resizable since the T1 redesign, closing the
+  "Tools" half of the audit item).
+- Headless drag test `inspector_panel_resizes_by_dragging_the_separator`
+  drives the real shell with pointer press/move/release frames and asserts
+  the canvas reflow. The egui `max_size` clamp is the library's contract
+  and is deliberately not re-tested (Test Behavior, Not Implementation).
+- egui 0.37 API notes recorded in the ci-verified-development skill:
+  `Event::PointerButton` has no `repeat` field; frame rect via
+  `ctx.input(|i| i.viewport_rect())`.
+
+### User Guide markdown rendering
+- Tables (27 rows, 4 tables) render as striped `egui::Grid`s with a strong
+  header row; separator rows dropped; paragraph prose (45 lines) no longer
+  silently dropped.
+- kittest test `user_guide_renders_tables_and_paragraphs` asserts cell
+  labels exist, no raw pipe row label exists, and prose renders, over the
+  real shell with `allow_missing_glyphs`.
+
 ## Documentation Screenshot Pipeline — 2026-12-04
 
 Automated README/release-notes screenshot generation via egui_kittest (owner
