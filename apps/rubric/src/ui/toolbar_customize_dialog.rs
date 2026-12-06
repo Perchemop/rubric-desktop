@@ -133,11 +133,8 @@ pub fn show(
             });
 
             ui.columns(4, |cols| {
-                // Each pane gets an explicit id scope: `ui.columns` creates
-                // its columns without an id_salt, so every pane falls back to
-                // the same scope chain ("child") and identical widgets in
-                // different panes would clash (egui paints a widget-id error,
-                // which panics the kittest renderer on the missing 🔥 glyph).
+                // The Window has id_salt(42), so column widgets are now uniquely scoped.
+                // Each pane also uses push_id for additional scoping.
                 // Pane 1: Categories
                 cols[0].push_id("categories", |ui| {
                     ui.group(|ui| {
@@ -200,33 +197,36 @@ pub fn show(
                                 if let Some(tb_idx) = toolbars.iter().position(|t| t.id == id) {
                                     let name = toolbars[tb_idx].name.clone();
                                     let predefined = toolbars[tb_idx].predefined;
+                                    // Scope each toolbar row to avoid checkbox/widget ID clashes
                                     ui.horizontal(|ui| {
-                                        // Single visibility checkbox, wired through
-                                        // (a duplicate unchecked one used to sit
-                                        // outside this row and dropped its result).
-                                        let mut vis = toolbars[tb_idx].visible;
-                                        if ui.checkbox(&mut vis, "").changed() {
-                                            toolbars[tb_idx].visible = vis;
-                                            changed = true;
-                                        }
-                                        ui.label(name);
-                                        if predefined {
-                                            ui.small("(predefined)");
-                                        } else {
-                                            ui.small("(custom)");
-                                        }
-                                        if lock.global_locked && !predefined {
-                                            let ov = lock
-                                                .custom_overrides
-                                                .get(&id)
-                                                .copied()
-                                                .unwrap_or(false);
-                                            let mut v = ov;
-                                            if ui.checkbox(&mut v, "unlock").changed() {
-                                                lock.custom_overrides.insert(id.clone(), v);
+                                        ui.push_id(id.as_str(), |ui| {
+                                            // Single visibility checkbox, wired through
+                                            // (a duplicate unchecked one used to sit
+                                            // outside this row and dropped its result).
+                                            let mut vis = toolbars[tb_idx].visible;
+                                            if ui.checkbox(&mut vis, "").changed() {
+                                                toolbars[tb_idx].visible = vis;
                                                 changed = true;
                                             }
-                                        }
+                                            ui.label(name);
+                                            if predefined {
+                                                ui.small("(predefined)");
+                                            } else {
+                                                ui.small("(custom)");
+                                            }
+                                            if lock.global_locked && !predefined {
+                                                let ov = lock
+                                                    .custom_overrides
+                                                    .get(&id)
+                                                    .copied()
+                                                    .unwrap_or(false);
+                                                let mut v = ov;
+                                                if ui.checkbox(&mut v, "unlock").changed() {
+                                                    lock.custom_overrides.insert(id.clone(), v);
+                                                    changed = true;
+                                                }
+                                            }
+                                        });
                                     });
                                     if ui
                                         .selectable_label(
