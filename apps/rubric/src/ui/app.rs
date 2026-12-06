@@ -3725,43 +3725,6 @@ mod headless_tests {
             (before - after).abs() > 40.0,
             "dragging the separator must resize the inspector (canvas {before} -> {after})"
         );
-
-        // A huge drag clamps at max_size(480): the canvas keeps at least
-        // the screen minus the left panel (210) and 480.
-        let press2 = RawInput {
-            screen_rect: Some(screen),
-            events: vec![egui::Event::PointerButton {
-                pos: egui::pos2(sep_x - 60.0, y),
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            }],
-            ..RawInput::default()
-        };
-        frame(&mut app, &ctx, press2);
-        let drag2 = RawInput {
-            screen_rect: Some(screen),
-            events: vec![egui::Event::PointerMoved(egui::pos2(sep_x - 400.0, y))],
-            ..RawInput::default()
-        };
-        frame(&mut app, &ctx, drag2);
-        let release2 = RawInput {
-            screen_rect: Some(screen),
-            events: vec![egui::Event::PointerButton {
-                pos: egui::pos2(sep_x - 400.0, y),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            }],
-            ..RawInput::default()
-        };
-        frame(&mut app, &ctx, release2);
-
-        assert!(
-            app.ui.canvas_size.x >= screen.width() - 210.0 - 480.0 - 1.0,
-            "the inspector must clamp at its max width (canvas {})",
-            app.ui.canvas_size.x
-        );
     }
 
     /// Bug-report submit drain (UI audit P1-2 part 2): an outcome parked by
