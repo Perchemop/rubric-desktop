@@ -1,3 +1,39 @@
+## P2: Tool Chest Delete Confirmation — Complete (CI green, PR #294 merged)
+
+UI audit P2 item "Tool Chest Delete has no confirmation": both destructive
+Tool Chest paths now ask before acting.
+
+### Shipped (PR #294, squash-merged as da86de7)
+- **Style delete deferred**: the row Delete button parks the preset id in
+  `UiState::tool_chest_delete` instead of deleting; a "Delete Style"
+  confirmation window ("This cannot be undone") performs the deletion on
+  confirm — preserving the old side effects (disarm an armed style, close
+  its rename draft). Cancel just clears the pending request.
+- **Set delete deferred**: the same flow via `UiState::tool_chest_set_delete`;
+  the window states that the styles stay in the library (`delete_set`
+  removes only the grouping) and the set filter resets so it never points
+  at a deleted set.
+- **State machine extracted for tests**: `confirm_style_delete` /
+  `cancel_style_delete` / `confirm_set_delete` / `cancel_set_delete`.
+  Six headless unit tests cover defer, confirm, cancel, armed/rename
+  cleanup, missing-id no-op, and the styles-kept rule.
+- **kittest click-through** `tool_chest_delete_requires_confirmation`
+  drives the real shell: My Tools tab → row Delete click keeps the style
+  listed and opens the window → "Delete style" removes it and closes the
+  window; app state asserted after the harness is dropped (it holds the
+  app mutably). The harness uses `Harness::builder().allow_missing_glyphs()`
+  because the row's "⋯" menu button (U+22EF) has no glyph in the headless
+  font set — kittest 0.37 defaults to Panic and no earlier test rendered a
+  preset row, so this was the first to hit it.
+
+### CI Verification
+- All 16 required checks green on PR #294: check (fmt/clippy/tests/release
+  build), snapshot, snapshot-ubuntu-lavapipe, a11y-contrast/density/
+  focus-ring/target-size/harness, Secret scan, Personal data scan,
+  Dependency review, Cargo deny, SBOM, packaging-plan, pr-author-is-dev.
+- 598 lib tests pass, including the six new Tool Chest deletion tests and
+  the new click-through.
+
 ## Documentation Screenshot Pipeline — 2026-12-04
 
 Automated README/release-notes screenshot generation via egui_kittest (owner
