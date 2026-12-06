@@ -88,6 +88,18 @@ the following squash merge):
   labels exist, no raw pipe row label exists, and prose renders, over the
   real shell with `allow_missing_glyphs`.
 
+## Icon Vocabulary closes the P2 batch — 2026-12-06
+
+The last UI audit P2 item: the Tool Chest row actions menu ("⋯", U+22EF —
+the glyph the headless font set lacks), the recents show-more button and
+the set empty-state copy now use text ("More", "N more"). kittest's strict
+missing-glyph panic policy is restored on the Tool Chest click-through
+(the `allow_missing_glyphs` leniency existed only for that glyph, which no
+longer renders). With this, the entire P2 batch from
+`docs/audit-ui-2026-11-07.md` is shipped; ROADMAP marks it done with the
+PR list. The remaining audit queues need real machines (installer smoke)
+or later slices (glyph-range anchoring, signed self-replace).
+
 ## Documentation Screenshot Pipeline — 2026-12-04
 
 Automated README/release-notes screenshot generation via egui_kittest (owner

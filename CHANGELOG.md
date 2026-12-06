@@ -50,6 +50,11 @@ All notable changes to this project will be documented here. Format: semantic-is
   hint and captions keep their size but move onto the scale. Zoom-scaled
   markup labels, stamp glyphs, Bates text and thumbnail-derived numbers are
   content-driven and intentionally untouched.
+- **Icon vocabulary (UI audit P2, closes the P2 batch)**: the Tool Chest
+  row menu, the show-more button and the set empty-state copy drop the
+  U+22EF ellipsis glyph for text labels ("More"), matching the painted-icon
+  and text conventions used elsewhere. The kittest click-through runs
+  under kittest's strict missing-glyph panic policy again.
 
 ### Fixed
 

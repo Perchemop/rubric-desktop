@@ -3910,17 +3910,10 @@ mod kittest_tests {
             ),
             "Red pen",
         ));
-        // Same shell as `shell_harness`, but lenient about missing glyphs:
-        // the preset row's "⋯" menu button (U+22EF) has no glyph in the
-        // headless font set, and this click-through never snapshots, so
-        // kittest's default Panic policy must be relaxed to tofu here.
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1100.0, 720.0))
-            .allow_missing_glyphs()
-            .build_ui(|ui| {
-                app.run_logic(ui.ctx());
-                app.draw_ui(ui);
-            });
+        // Standard strict harness: the row menu is now the text "More"
+        // (UI audit P2 icon vocabulary), so no missing-glyph leniency is
+        // needed and kittest's default Panic policy stays active.
+        let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
 
         // Switch the consolidated left panel to the My Tools tab.
