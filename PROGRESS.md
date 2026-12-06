@@ -117,6 +117,27 @@ baked into the page dimensions.
   proportional), `/Rotate 90` display-space anchoring + snap / no-snap
   (pdfium-gated fixture with a `/Rotate 90` page).
 
+## Portable Self-Replace Install — 2026-12-06 (PR #302, `d241f8c`)
+
+The last code item in the post-v0.3.0 queue: a signature- and
+checksum-verified release zip now installs itself on Linux. Extraction to a
+staging dir, atomic two-rename swap over the running binary (rollback on any
+failure, backup `rubric.old` cleaned at the next successful start), manual
+"Restart now" (never automatic), non-portable layouts keep the
+download-and-open flow, and `self_update_error` now persists through prefs
+(it claimed to survive restart but did not).
+
+Security posture: signature + SHA-256 verification stays strictly upstream
+of any swap; extraction additionally refuses zip-slip paths and archives
+whose local headers disagree with the central directory
+(`ZipArchive::validate_header_consistency`). `zip` is pinned to 9.0.5+ (the
+whole 2.x line is unpatched for the RUSTSEC-2026 zip-cloaking cluster),
+which moved the workspace MSRV from 1.82 to 1.88 (zip 9 is edition 2024).
+Dependency decision recorded in `DECISIONS.md`. 13 new headless tests.
+Also closed this session: the UI audit P2 batch (PRs #294/#296/#297/#298/
+#299/#300) and glyph-range anchoring with rotated-page fidelity (PR #301,
+`669fb73`).
+
 ## Documentation Screenshot Pipeline — 2026-12-04
 
 Automated README/release-notes screenshot generation via egui_kittest (owner
