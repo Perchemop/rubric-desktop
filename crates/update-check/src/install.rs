@@ -79,7 +79,10 @@ pub fn extract_verified_zip(zip_path: &Path, staging_dir: &Path) -> Result<Vec<P
             .by_index(index)
             .map_err(|e| format!("could not read zip entry {index}: {e}"))?;
         // Own the name so the borrow of `entry` ends before the copy below.
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .map_err(|e| format!("could not read zip entry {index} name: {e}"))?
+            .into_owned();
         let target = safe_entry_path(staging_dir, &name)?;
         if entry.is_dir() {
             std::fs::create_dir_all(&target)
