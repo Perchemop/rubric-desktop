@@ -20,16 +20,17 @@ marketing figures and estimated savings never appear here or in a release note
 
 ## Releases
 
-| Version | Date | Tokens this release | Tokens cumulative | Notes |
-|---|---|---:|---:|---|
-| v0.3.0 | 2026-11-06 | 0 | 0 | Migrated from `docs/tokens.json`; metering not yet wired — honest zero |
-| v0.4.10 | 2026-11-16 | 0 | 0 | Migrated from `docs/tokens.json`; metering not yet wired — honest zero |
-| v0.5.0 | 2026-11-23 | 0 | 0 | Release published; metering not yet wired — honest zero |
-| v0.5.1 | 2026-11-28 | 0 | 0 | Release published; metering not yet wired — honest zero |
-| v0.6.0 | 2026-11-29 | 0 | 0 | P1-9–P1-12 audit fixes + F-606 profile infrastructure; metering not yet wired — honest zero |
-| v0.6.1 | 2026-11-30 | 0 | 0 | Update-download manifest-signature verification (security) + dependency bumps; metering not yet wired — honest zero |
+|| Version | Date | Tokens this release | Tokens cumulative | Notes ||
+||---|---|---:|---:|---|
+|| v0.3.0 | 2026-11-06 | 0 | 0 | Migrated from `docs/tokens.json`; metering not yet wired — honest zero |
+|| v0.4.10 | 2026-11-16 | 0 | 0 | Migrated from `docs/tokens.json`; metering not yet wired — honest zero |
+|| v0.5.0 | 2026-11-23 | 0 | 0 | Release published; metering not yet wired — honest zero |
+|| v0.5.1 | 2026-11-28 | 0 | 0 | Release published; metering not yet wired — honest zero |
+|| v0.6.0 | 2026-11-29 | 0 | 0 | P1-9–P1-12 audit fixes + F-606 profile infrastructure; metering not yet wired — honest zero |
+|| v0.6.1 | 2026-11-30 | 0 | 0 | Update-download manifest-signature verification (security) + dependency bumps; metering not yet wired — honest zero |
+|| v0.7.0 | 2026-12-04 | 0 | 0 | F-607 Panel Docking & Splitting + F-608 Toolbar Customization + portable self-replace install (Linux); metering not yet wired — honest zero |
 
-Ledger updated 2026-11-23 from `docs/tokens.json` and release notes
+Ledger updated 2026-12-09 with v0.7.0 entry
 (`total_tokens_since_start: 0`, and `release_tokens: 0` for both recorded
 releases). Release dates come from `CHANGELOG.md`. No numbers were invented.
 
