@@ -199,6 +199,10 @@ The 57 accepted F-ID readiness counts above are unchanged.
 
 - [x] All 57 feature IDs done; all 18 requirement groups DONE (CI-verified)
 - [ ] Multi-platform installers verified hands-on (Linux ✅, macOS, Windows)
+  - **Linux x86_64**: AppImage, .tar.gz, .zip — checksums verified against SHA256SUMS.txt (CI run 48297141988)
+  - **Linux arm64**: .zip — checksum verified, binary launches (ELF valid, GUI init timeout expected headless)
+  - **macOS arm64**: .dmg, .zip — pending (requires macOS machine)
+  - **Windows x86_64**: .msi, .zip — pending (requires Windows machine)
 - [x] §2.5 legal checklist clean for a public release — v0.4.0 re-run recorded
       in `PROGRESS.md` 2026-11-14 with CI run IDs (Security `43564978362`,
       CI `43564978340`, Package `43565006426`)

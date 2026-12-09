@@ -95,3 +95,4 @@ CI run.
 | Date | Scope | CI run | Outcome |
 |---|---|---|---|
 | 2026-10-18 | Phase 0 | `39121051225` | Pass (8/8 steps) |
+| 2026-12-09 | v0.7.0 release + F-606 | `48297141988` | Pass — all checks green; Linux installers checksum-verified |
