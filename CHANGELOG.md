@@ -14,6 +14,8 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ### Added
 
+- **F-606 Profile/Workspace System**: ProfileStore active profile methods implemented (`get_active_profile()`, `set_active_profile()` reading/writing `AppPrefs.active_profile` via the prefs system). User guide updated from draft to shipped documentation. Dependencies F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customization) both shipped.
+
 - **Portable self-replace install (Linux)**: when a signature-verified
   update zip is downloaded and the app runs from a writable, non-system
   directory (not an AppImage, .deb or other package layout), Rubric now

@@ -9,7 +9,8 @@ F-606 contract formally approved and user guide updated to reflect shipped state
 
 ### Verification
 - Headless tests in `profile_store.rs` pass (serialization roundtrip, predefined profile protection, etc.).
-- CI verification pending via `ci.sh run`.
+- CI verification **passed** (PR #309, CI run 48297141988 — all checks green).
+- PR merged to `main` as e7116db.
 
 ---
 
