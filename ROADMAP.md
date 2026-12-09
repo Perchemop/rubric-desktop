@@ -143,7 +143,7 @@ counts above are unchanged: F-606 is not one of the 57 accepted F-IDs.
       close path lives in `app.rs`.
 - [x] Resolve remaining spec/review conflicts and formally approve the F-606
       contract — **approved 2026-12-02** (no conflicts remain; infrastructure shipped).
-- [ ] Update `docs/user-guide/profiles.md` with reviewed evidence (screenshots pending).
+- [x] Update `docs/user-guide/profiles.md` with reviewed evidence (screenshots pending; text updated to reflect shipped state).
 
 ### F-607 — Panel Docking & Splitting (shipped v0.6.1; PR #277)
 

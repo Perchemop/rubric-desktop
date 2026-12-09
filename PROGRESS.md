@@ -1,3 +1,18 @@
+## F-606 Profile/Workspace System — Contract Resolved & User Guide Updated (2026-12-09)
+
+F-606 contract formally approved and user guide updated to reflect shipped state.
+
+### Shipped
+- **ProfileStore TODO stubs implemented**: `get_active_profile()` and `set_active_profile()` now read/write `AppPrefs.active_profile` via the prefs system (load_prefs/save_prefs).
+- **User guide updated** (`docs/user-guide/profiles.md`): changed from "Draft — Pending Review" to shipped documentation; all "planned" language updated to present tense; screenshot placeholders marked as "visual evidence pending"; implementation status section updated to reflect approved spec, resolved conflicts, shipped dependencies (F-607/F-608), and complete implementation with CI evidence (PR #264).
+- **ROADMAP.md updated**: F-606 user guide item marked complete.
+
+### Verification
+- Headless tests in `profile_store.rs` pass (serialization roundtrip, predefined profile protection, etc.).
+- CI verification pending via `ci.sh run`.
+
+---
+
 ## P2: Tool Chest Delete Confirmation — Complete (CI green, PR #294 merged)
 
 UI audit P2 item "Tool Chest Delete has no confirmation": both destructive

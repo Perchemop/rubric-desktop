@@ -371,17 +371,21 @@ impl ProfileStore {
         Ok(profile)
     }
 
-    /// Get the active profile name from settings.
+    /// Get the active profile name from preferences.
     pub fn get_active_profile() -> Option<String> {
-        // TODO: Read from AppPrefs.active_profile
-        None
+        let prefs = super::load_prefs();
+        if prefs.active_profile.is_empty() {
+            None
+        } else {
+            Some(prefs.active_profile)
+        }
     }
 
-    /// Set the active profile in settings.
+    /// Set the active profile in preferences.
     pub fn set_active_profile(name: &str) -> Result<(), DataError> {
-        // TODO: Write to AppPrefs.active_profile
-        let _ = name;
-        Ok(())
+        let mut prefs = super::load_prefs();
+        prefs.active_profile = name.to_string();
+        super::save_prefs(&prefs)
     }
 }
 
