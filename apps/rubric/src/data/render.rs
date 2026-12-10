@@ -19,7 +19,7 @@ use crate::data::error::DataError;
 use crate::data::pdf;
 use crate::domain::geom::Pt;
 use crate::domain::Project;
-use crate::ui::app::{DrawState, UiState};
+use crate::domain::session::{DrawState, UiState};
 use crate::ui::canvas;
 
 /// Dots per inch used by page-image export and print rasterisation.

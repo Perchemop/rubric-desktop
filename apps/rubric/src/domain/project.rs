@@ -11,8 +11,7 @@ use super::takeoff::{
     quantity_rows, ConditionKind, TakeoffCondition, TakeoffError, TakeoffSettings,
 };
 use super::units::{clamp_precision, MeasureKind, DEFAULT_PRECISION};
-use crate::data::export::write_quantities_csv;
-use crate::data::DataError;
+use crate::domain::export_error::ExportError;
 use crate::domain::style::Color;
 
 /// Schema version written into every `.rubric.json` project file.
@@ -634,9 +633,9 @@ impl Project {
     pub fn export_quantities_csv<P: AsRef<std::path::Path>>(
         &self,
         path: P,
-    ) -> Result<std::path::PathBuf, DataError> {
+    ) -> Result<std::path::PathBuf, ExportError> {
         let rows = quantity_rows(self);
-        write_quantities_csv(path.as_ref(), &rows)?;
+        crate::data::export::write_quantities_csv(path.as_ref(), &rows)?;
         Ok(path.as_ref().to_path_buf())
     }
 }

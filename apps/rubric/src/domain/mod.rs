@@ -33,6 +33,9 @@ pub mod units;
 pub mod view;
 pub mod workspace;
 
+pub mod export_error;
+pub mod session;
+
 pub use a11y::{audit, contrast_ratio, meets, relative_luminance, A11yIssue, AuditPair, WcagLevel};
 pub use action::EditorAction;
 pub use bates::{
@@ -93,4 +96,7 @@ pub use units::{
     clamp_precision, format_value, format_value_precise, MeasureKind, MeasureUnit, Scale,
     DEFAULT_PRECISION, MAX_PRECISION,
 };
-pub use workspace::{PanelId, Region, WorkspaceState};
+pub use export_error::ExportError;
+pub use session::{
+    DrawState, EditorAction, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState,
+};
