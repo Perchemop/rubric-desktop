@@ -2351,8 +2351,8 @@ impl RubricApp {
     /// Enqueues a snapshot request on the export/print worker and returns
     /// immediately; the outcome is handled asynchronously in `run_logic`
     /// (success/error toast with the written path).
-    pub(crate) fn export_page_image(&mut self, ctx: &egui::Context, path: PathBuf) {
-        let worker = Self::ensure_export_print_worker(&mut self.export_print_worker, ctx);
+    pub(crate) fn export_page_image(&mut self, ui: &mut Ui, path: PathBuf) {
+        let worker = Self::ensure_export_print_worker(&mut self.export_print_worker, ui);
         let job_id = self.export_print_next_job_id;
         self.export_print_next_job_id += 1;
 
@@ -2374,8 +2374,8 @@ impl RubricApp {
     /// P1-2). Enqueues a snapshot request on the export/print worker and
     /// returns immediately; the outcome is handled asynchronously in
     /// `run_logic` (success/error toast).
-    pub(crate) fn print_page(&mut self, ctx: &egui::Context) {
-        let worker = Self::ensure_export_print_worker(&mut self.export_print_worker, ctx);
+    pub(crate) fn print_page(&mut self, ui: &mut Ui) {
+        let worker = Self::ensure_export_print_worker(&mut self.export_print_worker, ui);
         let job_id = self.export_print_next_job_id;
         self.export_print_next_job_id += 1;
 

@@ -6,118 +6,80 @@ use crate::data::profile_store::build_profile_from_state;
 use crate::domain::panel::PanelLayout;
 use crate::domain::profile::MeasurementDefaults;
 use crate::domain::CanvasSettings;
-use eframe::egui;
+use cpui::{Button, Dialog, Side, Ui};
 
 const OPEN_KEY: &str = "rubric.save_profile.open";
 const NAME_KEY: &str = "rubric.save_profile.name";
 const DESC_KEY: &str = "rubric.save_profile.desc";
 const ACTIVE_KEY: &str = "rubric.save_profile.active";
 
-#[allow(deprecated)]
-pub fn open(ctx: &egui::Context) {
-    ctx.data_mut(|d| {
-        d.insert_temp(egui::Id::new(OPEN_KEY), true);
-        if d.get_temp::<String>(egui::Id::new(NAME_KEY)).is_none() {
-            d.insert_temp(egui::Id::new(NAME_KEY), String::new());
-        }
-        if d.get_temp::<String>(egui::Id::new(DESC_KEY)).is_none() {
-            d.insert_temp(egui::Id::new(DESC_KEY), String::new());
-        }
-        if d.get_temp::<bool>(egui::Id::new(ACTIVE_KEY)).is_none() {
-            d.insert_temp(egui::Id::new(ACTIVE_KEY), true);
-        }
-    });
+pub fn open(ui: &mut Ui) {
+    ui.open_dialog("save_profile");
 }
 
-#[allow(deprecated)]
-pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
-    let mut open = ctx
-        .data(|d| d.get_temp::<bool>(egui::Id::new(OPEN_KEY)))
-        .unwrap_or(false);
-    if !open {
-        return;
-    }
+pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
+    let mut open = true;
+    let mut name = String::new();
+    let mut desc = String::new();
+    let mut active = true;
 
-    let mut name = ctx
-        .data(|d| d.get_temp::<String>(egui::Id::new(NAME_KEY)))
-        .unwrap_or_default();
-    let mut desc = ctx
-        .data(|d| d.get_temp::<String>(egui::Id::new(DESC_KEY)))
-        .unwrap_or_default();
-    let mut active = ctx
-        .data(|d| d.get_temp::<bool>(egui::Id::new(ACTIVE_KEY)))
-        .unwrap_or(true);
+    // Restore from local state
+    name = ui.local("save_profile_name", || String::new());
+    desc = ui.local("save_profile_desc", || String::new());
+    active = ui.local("save_profile_active", || true);
 
     let mut close = false;
     let mut commit = false;
 
-    egui::Window::new("Save Profile")
-        .open(&mut open)
-        .resizable(false)
-        .default_size(egui::vec2(420.0, 260.0))
-        .show(ctx, |ui| {
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+    let dialog = ui.dialog("save_profile")
+        .title("Save Profile")
+        .side(Side::Center)
+        .size(420.0, 260.0)
+        .resizable(false);
+
+    dialog.children(|ui| {
+        if ui.key_pressed(cpui::Key::Escape) {
+            close = true;
+        }
+        ui.label("Name (max 64 chars)");
+        ui.text_input(&mut name).w(320.0).char_limit(64);
+        let name_trimmed = name.trim();
+        let name_empty = name_trimmed.is_empty();
+        let name_too_long = name_trimmed.chars().count() > 64;
+        if name_empty {
+            ui.small("Name cannot be empty").text_color(ui.theme().danger);
+        }
+        if name_too_long {
+            ui.small("Name exceeds 64 characters").text_color(ui.theme().danger);
+        }
+
+        ui.label("Description (optional, max 256 chars)");
+        ui.text_input(&mut desc).w(320.0).multiline(3);
+        if desc.chars().count() > 256 {
+            ui.small("Description exceeds 256 characters").text_color(ui.theme().danger);
+        }
+
+        ui.checkbox(&mut active, "Set as active profile");
+
+        ui.separator();
+        ui.label("Layout preview: current panels, toolbars, theme, measurement defaults.");
+
+        ui.separator();
+        ui.row().gap(8).justify_end().children(|ui| {
+            let can_commit = !name_empty && !name_too_long && desc.chars().count() <= 256;
+            if ui.button("OK").enabled(can_commit).primary().clicked() {
+                commit = true;
+            }
+            if ui.button("Cancel").clicked() {
                 close = true;
             }
-            ui.label("Name (max 64 chars)");
-            ui.add(
-                egui::TextEdit::singleline(&mut name)
-                    .desired_width(320.0)
-                    .char_limit(64),
-            );
-            let name_trimmed = name.trim();
-            let name_empty = name_trimmed.is_empty();
-            let name_too_long = name_trimmed.chars().count() > 64;
-            if name_empty {
-                ui.small(
-                    egui::RichText::new("Name cannot be empty").color(ui.visuals().error_fg_color),
-                );
-            }
-            if name_too_long {
-                ui.small(
-                    egui::RichText::new("Name exceeds 64 characters")
-                        .color(ui.visuals().error_fg_color),
-                );
-            }
-
-            ui.label("Description (optional, max 256 chars)");
-            ui.add(
-                egui::TextEdit::multiline(&mut desc)
-                    .desired_width(320.0)
-                    .desired_rows(3),
-            );
-            if desc.chars().count() > 256 {
-                ui.small(
-                    egui::RichText::new("Description exceeds 256 characters")
-                        .color(ui.visuals().error_fg_color),
-                );
-            }
-
-            ui.checkbox(&mut active, "Set as active profile");
-
-            ui.separator();
-            ui.label("Layout preview: current panels, toolbars, theme, measurement defaults.");
-
-            ui.separator();
-            ui.horizontal(|ui| {
-                let can_commit = !name_empty && !name_too_long && desc.chars().count() <= 256;
-                if ui
-                    .add_enabled(can_commit, egui::Button::new("OK"))
-                    .clicked()
-                {
-                    commit = true;
-                }
-                if ui.button("Cancel").clicked() {
-                    close = true;
-                }
-            });
         });
-
-    ctx.data_mut(|d| {
-        d.insert_temp(egui::Id::new(NAME_KEY), name.clone());
-        d.insert_temp(egui::Id::new(DESC_KEY), desc.clone());
-        d.insert_temp(egui::Id::new(ACTIVE_KEY), active);
     });
+
+    // Save to local state
+    ui.local_mut("save_profile_name", || String::new(), |s| *s = name.clone());
+    ui.local_mut("save_profile_desc", || String::new(), |s| *s = desc.clone());
+    ui.local_mut("save_profile_active", || true, |s| *s = active);
 
     if commit {
         // Build profile from current UI state
@@ -153,7 +115,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
         close = true;
     }
 
-    if close || !open {
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new(OPEN_KEY), false));
+    if close {
+        ui.close_dialog("save_profile");
     }
 }

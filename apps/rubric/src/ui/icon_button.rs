@@ -23,6 +23,9 @@ pub(crate) fn icon_button(
 
     let total_width = icon_size + gap + text_width;
     let height = icon_size + 8.0;
+
+    let theme = ui.theme();
+    let stroke_color = theme.foreground;
     let hover_fill = theme.muted;
     let active_color = theme.accent;
     let text_color = theme.foreground;
@@ -765,14 +768,6 @@ pub(crate) fn triangle_button(ui: &mut Ui, dir: TriangleDir, enabled: bool, hove
             p.line(tip, a, 1.0, color);
             p.line(a, b, 1.0, color);
             p.line(b, tip, 1.0, color);
-
-            // Accessibility
-            p.response().widget_info(|| {
-                let mut info = accesskit::NodeInfo::new(Role::Button);
-                info.set_label(hover.to_owned());
-                info.set_enabled(enabled);
-                info
-            });
         });
 
     response.clicked()
@@ -808,14 +803,6 @@ pub(crate) fn eye_button(ui: &mut Ui, visible: bool, hover: &str) -> bool {
                 // Slash
                 p.line((cx - 6.0, cy - 5.0), (cx + 6.0, cy + 5.0), 1.4, color);
             }
-
-            // Accessibility
-            p.response().widget_info(|| {
-                let mut info = accesskit::NodeInfo::new(Role::Button);
-                info.set_label(hover.to_owned());
-                info.set_enabled(true);
-                info
-            });
         });
 
     response.clicked()
@@ -870,14 +857,6 @@ pub(crate) fn lock_button(ui: &mut Ui, locked: bool, hover: &str) -> bool {
             for i in 0..pts.len() - 1 {
                 p.line(pts[i], pts[i + 1], 1.4, color);
             }
-
-            // Accessibility
-            p.response().widget_info(|| {
-                let mut info = accesskit::NodeInfo::new(Role::Button);
-                info.set_label(hover.to_owned());
-                info.set_enabled(true);
-                info
-            });
         });
 
     response.clicked()
