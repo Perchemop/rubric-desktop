@@ -306,7 +306,6 @@ pub(crate) fn draw_calibration_dialog(app: &mut RubricApp, ctx: &egui::Context) 
 /// Validates name (non-empty, unique case-insensitively) and height (> 0 for WallSurface).
 pub(crate) fn draw_takeoff_dialog(app: &mut RubricApp, ctx: &egui::Context) {
     use crate::domain::style::Color;
-    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
     use crate::domain::takeoff::ConditionKind;
 
     // Take the dialog state out, work with it, and put it back if needed

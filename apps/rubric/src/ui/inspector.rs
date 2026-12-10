@@ -6,6 +6,8 @@ use eframe::egui::{self, ComboBox, Ui};
 
 use crate::domain::action::EditorAction;
 use crate::domain::{
+    session::StatusKind,
+
     markup_geometry::MarkupGeometry,
     style::{Color, DashPattern, FillMode},
     takeoff::{ConditionKind, TakeoffCondition},
