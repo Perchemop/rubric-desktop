@@ -6,8 +6,7 @@ use eframe::egui::{self, ComboBox, Ui};
 
 use crate::domain::action::EditorAction;
 use crate::domain::{
-    session::StatusKind,
-
+    session::{StatusKind, UiState},
     markup_geometry::MarkupGeometry,
     style::{Color, DashPattern, FillMode},
     takeoff::{ConditionKind, TakeoffCondition},
@@ -15,7 +14,6 @@ use crate::domain::{
     BatesCorner, LayerError, MarkupKind, Project, ReviewStatus, Scale, StampPreset,
     MAX_BATES_DIGITS, MAX_BATES_START, MIN_BATES_DIGITS,
 };
-use crate::ui::app::{InspectorMode, StatusKind, UiState};
 use crate::ui::icon_button::{eye_button, lock_button, triangle_button, TriangleDir};
 
 fn color32_to_domain(c: egui::Color32) -> Color {

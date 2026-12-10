@@ -15,14 +15,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use eframe::egui::{self, ComboBox, RichText, Ui};
 use uuid::Uuid;
 
-use crate::domain::units::{MeasureKind, MeasureUnit, Scale};
 use crate::domain::{
-    session::StatusKind,
-
+    session::{StatusKind, MarkupLayerFilter, UiState},
     MarkupGroupKey, MarkupKind, MarkupList, MarkupListFilter, MarkupListSort, Project,
     ReviewStatus, NONE_LABEL,
 };
-use crate::ui::app::{MarkupLayerFilter, StatusKind, UiState};
 
 /// A column shown in the Markups List table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
