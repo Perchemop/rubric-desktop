@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use eframe::egui::{self, ComboBox, Ui};
 
-use crate::domain::action::EditorAction;
 use crate::domain::{
+    action::EditorAction,
     session::{StatusKind, UiState},
     markup_geometry::MarkupGeometry,
     style::{Color, DashPattern, FillMode},
