@@ -15,6 +15,8 @@ use crate::data::{
 use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
+    session::StatusKind,
+
     view, AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey,
     MarkupKind, MarkupListSort, MarkupStyle, MeasureUnit, Project, Pt, Report, ReportGroupKey,
     ReviewStatus, StampPreset, StylePreset, StylePresetLibrary, Theme, Tool,

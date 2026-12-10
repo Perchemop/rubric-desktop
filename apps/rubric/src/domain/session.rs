@@ -13,7 +13,7 @@ use crate::domain::style::MarkupStyle;
 use crate::domain::style_preset::StylePreset;
 use crate::domain::takeoff::TakeoffCondition;
 use crate::domain::units::MeasureUnit;
-use crate::domain::workspace::{Grid, WorkspaceState};
+use crate::domain::{Grid, WorkspaceState};
 
 /// Drawing state for the canvas — mirrors ui/app.rs DrawState but without
 /// egui-specific types. Used by the render and export/print workers.
@@ -85,9 +85,6 @@ impl UiState {
         Self::default()
     }
 }
-
-/// Editor action types — re-exported from action module for convenience.
-pub use crate::domain::action::EditorAction;
 
 /// Inspector tab mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]

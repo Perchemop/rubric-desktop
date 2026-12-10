@@ -5,6 +5,7 @@
 //! Integrates with ProfileStore.
 
 use crate::domain::profile::ProfileSummary;
+use crate::domain::session::StatusKind;
 use anyhow;
 use eframe::egui;
 use rfd::FileDialog;

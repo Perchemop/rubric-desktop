@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::data::pdf;
 use crate::domain::project::Project;
-    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
+use crate::domain::session::StatusKind;
 use crate::ui::app::RubricApp;
 
 /// Draw the top menu bar. Called from [`RubricApp::draw_ui`].
