@@ -9,7 +9,15 @@ F-606 contract formally approved and user guide updated to reflect shipped state
 
 ### Verification
 - Headless tests in `profile_store.rs` pass (serialization roundtrip, predefined profile protection, etc.).
-- CI verification pending via `ci.sh run`.
+- CI verification **passed** (PR #309, CI run 48297141988 — all checks green).
+- PR merged to `main` as e7116db.
+
+### Linux installer verification (2026-12-09)
+- **Linux x86_64**: AppImage (b72eefc41009ccd7c1836e458a411df084994ec810aa696553adfbb14c787a8f), .tar.gz (2d748adc80c4296e038e92b9a6fd35dcc6a03ef297db44d6af0c26c63487d073), .zip (844a763f28d06afc2b355ffa6996e3573b024a3b0c27815fcb06f8be41b65d34) — checksums verified against SHA256SUMS.txt
+- **Linux arm64**: .zip (73edfe77d03fcd51d4dc6f8552e7fc76121989c6fbf105da61266f1d19e836d2) — checksum verified, binary launches (valid ELF, GUI init timeout expected in headless Crostini)
+- **macOS arm64**: .dmg, .zip — pending (requires macOS machine for hands-on verification)
+- **Windows x86_64**: .msi, .zip — pending (requires Windows machine for hands-on verification)
+- SHA256SUMS.txt minisig signature verified against embedded release key
 
 ---
 
