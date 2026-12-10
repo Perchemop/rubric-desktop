@@ -18,6 +18,7 @@ use crate::domain::{
     view, AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey,
     MarkupKind, MarkupListSort, MarkupStyle, MeasureUnit, Project, Pt, Report, ReportGroupKey,
     ReviewStatus, StampPreset, StylePreset, StylePresetLibrary, Theme, Tool,
+    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState},
 };
 use crate::ui::{app_dialogs, canvas, pages, theme};
 use uuid::Uuid;
@@ -26,90 +27,6 @@ use uuid::Uuid;
 /// means the guide works in a packaged binary, where a source-checkout
 /// relative path would not resolve.
 pub(crate) const USER_GUIDE: &str = include_str!("../../../../USER_GUIDE.md");
-
-#[derive(Debug, Clone, PartialEq)]
-#[allow(dead_code)]
-pub(crate) enum DrawState {
-    /// No active draft.
-    Idle,
-    /// Freehand ink path under construction.
-    Ink {
-        strokes: Vec<Vec<Pt>>,
-        current: Vec<Pt>,
-    },
-    /// Drawing a bounds-based shape (rectangle, ellipse, cloud, text box, ...).
-    Bounds {
-        start: Pt,
-        kind: MarkupKind,
-        end: Pt,
-    },
-    /// Drawing a segment (line, arrow, measure length/diameter/radius).
-    Segment {
-        start: Pt,
-        end: Pt,
-        kind: MarkupKind,
-    },
-    /// Dragging a text-anchored markup (highlight, strikeout, underline,
-    /// squiggly) across a text line. The anchored line is re-extracted at
-    /// commit time from `start`, so no per-frame PDF work is done.
-    TextRange { start: Pt, end: Pt },
-    /// Drawing a path (polyline, polygon, measure perimeter/area).
-    Path {
-        points: Vec<Pt>,
-        kind: MarkupKind,
-        closed: bool,
-    },
-    /// Drawing a three-point angle.
-    Angle {
-        a: Pt,
-        vertex: Option<Pt>,
-        kind: MarkupKind,
-    },
-    /// Placing a count marker.
-    Count { kind: MarkupKind },
-    /// Two-click page-scale calibration (v0.4 gap #4): `start` is set by the
-    /// first click, `end` tracks the cursor until the second click commits
-    /// the reference segment and opens the calibration dialog.
-    Calibrate { start: Option<Pt>, end: Pt },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
-pub(crate) enum InspectorMode {
-    Selection,
-    Properties,
-    Comments,
-    Measurements,
-    Settings,
-}
-
-/// Visual severity for the status bar (UI audit P1-1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum StatusKind {
-    #[default]
-    Info,
-    Success,
-    Warning,
-    Error,
-}
-
-/// Layer criterion in the Markups List. The default layer is a distinct case
-/// because markups on it store `layer_id: None` in the domain model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum MarkupLayerFilter {
-    #[default]
-    All,
-    DefaultLayer,
-    Layer(Uuid),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct TextEditState {
-    pub(crate) id: Uuid,
-    pub(crate) original: String,
-    pub(crate) text: String,
-    pub(crate) focus_requested: bool,
-}
 
 /// Session-only state for the calibration dialog (v0.4 gap #4): the drawn
 /// reference segment plus the user-editable real-world distance it represents.
