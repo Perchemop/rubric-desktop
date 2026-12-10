@@ -23,9 +23,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::domain::{Color, Markup, MarkupKind, Project, StylePreset, StylePresetLibrary};
+use crate::domain::{
+    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
+Color, Markup, MarkupKind, Project, StylePreset, StylePresetLibrary};
 
-use super::app::{StatusKind, UiState};
 use super::theme::{to_color32, TEXT_CAPTION};
 
 // Session-only Drawing/Style mode per preset id. `true` = Drawing mode
@@ -1043,8 +1044,9 @@ fn draw_recent_row(
 mod tests {
     use super::*;
     use crate::domain::geom::Rect;
-    use crate::domain::{Markup, MarkupGeometry, MarkupKind};
-    use crate::ui::app::UiState;
+    use crate::domain::{
+    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
+Markup, MarkupGeometry, MarkupKind};
 
     fn sample_markup() -> Markup {
         Markup::new(

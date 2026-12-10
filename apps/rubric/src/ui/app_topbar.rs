@@ -4,7 +4,8 @@
 
 use eframe::egui::{self, Align, Ui};
 
-use crate::ui::app::{RubricApp, StatusKind};
+use crate::domain::session::StatusKind;
+use crate::ui::app::RubricApp;
 use crate::ui::app_status::severity_text_color;
 use crate::ui::icon_button::{triangle_button, TriangleDir};
 use crate::ui::toolbar_runtime::ToolbarDock;

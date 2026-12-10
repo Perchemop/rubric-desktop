@@ -8,7 +8,8 @@
 
 use egui::Ui;
 
-use crate::ui::app::{RubricApp, UiState};
+use crate::domain::session::UiState;
+use crate::ui::app::RubricApp;
 use crate::ui::menu;
 
 /// Which tab the unified bottom panel is showing.
