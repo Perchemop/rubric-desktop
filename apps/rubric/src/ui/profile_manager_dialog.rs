@@ -144,12 +144,12 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
                         match app.profile_store.import_profile(&path) {
                             Ok(profile) => {
                                 app.set_status(
-                                    crate::ui::app::StatusKind::Success,
+                                    StatusKind::Success,
                                     format!("Imported profile '{}'", profile.name),
                                 );
                             }
                             Err(e) => app.set_status(
-                                crate::ui::app::StatusKind::Error,
+                                StatusKind::Error,
                                 format!("Import failed: {}", e),
                             ),
                         }
@@ -159,7 +159,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
                     if let Some(selected) = filtered.first() {
                         app.active_profile = selected.name.clone();
                         app.set_status(
-                            crate::ui::app::StatusKind::Success,
+                            StatusKind::Success,
                             format!("Default profile set to '{}'", selected.name),
                         );
                     }
@@ -236,11 +236,11 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
     if let Some(name) = delete_target {
         match app.profile_store.delete_profile(&name) {
             Ok(()) => app.set_status(
-                crate::ui::app::StatusKind::Success,
+                StatusKind::Success,
                 format!("Deleted profile '{}'", name),
             ),
             Err(e) => app.set_status(
-                crate::ui::app::StatusKind::Error,
+                StatusKind::Error,
                 format!("Delete failed: {}", e),
             ),
         }
@@ -249,11 +249,11 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
         // Implemented via ProfileStore rename (delete + save with new name)
         match rename_profile(&mut app.profile_store, &old_name, &new_name) {
             Ok(()) => app.set_status(
-                crate::ui::app::StatusKind::Success,
+                StatusKind::Success,
                 format!("Renamed '{}' to '{}'", old_name, new_name),
             ),
             Err(e) => app.set_status(
-                crate::ui::app::StatusKind::Error,
+                StatusKind::Error,
                 format!("Rename failed: {}", e),
             ),
         }
@@ -261,11 +261,11 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
     if let Some(name) = duplicate_target {
         match duplicate_profile(&mut app.profile_store, &name) {
             Ok(new_name) => app.set_status(
-                crate::ui::app::StatusKind::Success,
+                StatusKind::Success,
                 format!("Duplicated '{}' as '{}'", name, new_name),
             ),
             Err(e) => app.set_status(
-                crate::ui::app::StatusKind::Error,
+                StatusKind::Error,
                 format!("Duplicate failed: {}", e),
             ),
         }
@@ -273,7 +273,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
     if let Some(name) = export_target {
         if let Err(e) = export_profile_dialog(&app.profile_store, &name) {
             app.set_status(
-                crate::ui::app::StatusKind::Error,
+                StatusKind::Error,
                 format!("Export failed: {}", e),
             );
         }

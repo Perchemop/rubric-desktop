@@ -13,6 +13,7 @@ use crate::domain::{
     angle_degrees, format_value, Corner, GlyphBox, GlyphLine, GlyphRange, Markup, MarkupGeometry,
     MarkupKind, MeasureKind, Project, Pt, Rect as DRect, ReviewStatus, StampPreset, StylePreset,
     Tool,
+    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
 };
 
 use super::theme::{to_color32, TEXT_SIZE_BODY_SMALL, TEXT_SIZE_LARGE};
@@ -48,7 +49,7 @@ use crate::ui::canvas_hit::{handle_at, pick_markup_id, point_handle_at};
 /// locked default layer would commit instantly uneditable markups. Returns
 /// `false` when no document is open (nothing to add markups to) or when the
 /// default layer is locked.
-fn creation_allowed(project: &Project, ui_state: &mut super::app::UiState) -> bool {
+fn creation_allowed(project: &Project, ui_state: &mut UiState) -> bool {
     let has_document = project.active().is_some();
     let locked = project
         .active()
@@ -57,7 +58,7 @@ fn creation_allowed(project: &Project, ui_state: &mut super::app::UiState) -> bo
     let allowed = has_document && !locked;
     if has_document && locked {
         ui_state.set_status(
-            super::app::StatusKind::Warning,
+            StatusKind::Warning,
             "Layer locked — new markups cannot be created",
         );
     }
@@ -141,7 +142,7 @@ fn ink_stroke_ok(strokes: &[Vec<Pt>]) -> bool {
 
 /// Apply the active stamp preset to a freshly created stamp markup. Non-stamp
 /// markups pass through untouched.
-fn finish_markup(mut m: Markup, ui_state: &super::app::UiState) -> Markup {
+fn finish_markup(mut m: Markup, ui_state: &UiState) -> Markup {
     if m.kind == MarkupKind::Stamp {
         let preset = ui_state.active_stamp;
         let mut m = m.with_stamp(preset);
@@ -184,7 +185,7 @@ pub(crate) fn placed_geometry(preset: &StylePreset, at: Pt) -> Option<MarkupGeom
 /// `None`, so the canvas falls through to its normal per-kind drawing path
 /// with the preset styling the new markup — the pre-Drawing-Mode behaviour.
 fn drawing_placement(
-    ui_state: &super::app::UiState,
+    ui_state: &UiState,
     kind: MarkupKind,
     at: Pt,
 ) -> Option<(StylePreset, MarkupGeometry)> {
@@ -698,7 +699,7 @@ fn draw_markup(
 
 /// Commit a pending in-canvas text edit (if any) using focus-loss semantics.
 /// Returns `true` when the text actually changed and was written back.
-pub(crate) fn commit_text_edit(ui_state: &mut super::app::UiState, project: &mut Project) -> bool {
+pub(crate) fn commit_text_edit(ui_state: &mut UiState, project: &mut Project) -> bool {
     let Some(edit) = ui_state.text_edit.clone() else {
         return false;
     };
@@ -722,7 +723,7 @@ pub(crate) fn commit_text_edit(ui_state: &mut super::app::UiState, project: &mut
             }
             doc.touch();
         }
-        ui_state.set_status(super::app::StatusKind::Success, "Text updated");
+        ui_state.set_status(StatusKind::Success, "Text updated");
     }
     // A fresh Text/Callout that never received any text is removed on cancel/
     // commit so no empty markup is left behind.
@@ -732,7 +733,7 @@ pub(crate) fn commit_text_edit(ui_state: &mut super::app::UiState, project: &mut
             doc.remove_markup(id);
             doc.touch();
         }
-        ui_state.set_status(super::app::StatusKind::Info, "Text edit cancelled");
+        ui_state.set_status(StatusKind::Info, "Text edit cancelled");
     }
     ui_state.text_edit = None;
     if fresh_empty {
@@ -751,7 +752,7 @@ pub(crate) fn commit_text_edit(ui_state: &mut super::app::UiState, project: &mut
 pub(crate) fn draw_canvas(
     ui: &mut Ui,
     project: &mut Project,
-    ui_state: &mut super::app::UiState,
+    ui_state: &mut UiState,
     draw_state: &mut super::app::DrawState,
     last_page_pos: &mut Option<Pt>,
     page_textures: &mut std::collections::HashMap<String, egui::TextureHandle>,
@@ -768,7 +769,7 @@ pub(crate) fn draw_canvas(
     // path/angle must not survive (and later commit) under a different tool.
     // Discarded without a snapshot, since nothing was committed.
     if ui_state.active_tool != ui_state.last_tool {
-        *draw_state = super::app::DrawState::Idle;
+        *draw_state = DrawState::Idle;
         ui_state.last_tool = ui_state.active_tool;
     }
 
@@ -951,7 +952,7 @@ pub(crate) fn draw_canvas(
                                     let msg = format!("PDF background unavailable: {e}");
                                     if bg_error.as_ref() != Some(&msg) {
                                         ui_state
-                                            .set_status(super::app::StatusKind::Error, msg.clone());
+                                            .set_status(StatusKind::Error, msg.clone());
                                         *bg_error = Some(msg);
                                     }
                                 }
@@ -960,7 +961,7 @@ pub(crate) fn draw_canvas(
                                 failed_page_textures.insert(attempt_key.clone());
                                 let msg = format!("PDF background unavailable: {e}");
                                 if bg_error.as_ref() != Some(&msg) {
-                                    ui_state.set_status(super::app::StatusKind::Error, msg.clone());
+                                    ui_state.set_status(StatusKind::Error, msg.clone());
                                     *bg_error = Some(msg);
                                 }
                             }
@@ -1029,7 +1030,7 @@ pub(crate) fn draw_canvas(
                     failed_page_textures.insert(attempt_key.clone());
                     let msg = format!("PDF background unavailable: {e}");
                     if bg_error.as_ref() != Some(&msg) {
-                        ui_state.set_status(super::app::StatusKind::Error, msg.clone());
+                        ui_state.set_status(StatusKind::Error, msg.clone());
                         *bg_error = Some(msg);
                     }
                 }
@@ -1391,7 +1392,7 @@ pub(crate) fn draw_canvas(
                             .is_some()
                         {
                             ui_state.note_draft.clear();
-                            ui_state.set_status(super::app::StatusKind::Success, "Comment added");
+                            ui_state.set_status(StatusKind::Success, "Comment added");
                             m.touch();
                             doc.touch();
                         }
@@ -1551,13 +1552,13 @@ pub(crate) fn draw_canvas(
             ui_state.pan += delta;
         }
         // Cancel any in-progress draw while panning.
-        *draw_state = super::app::DrawState::Idle;
+        *draw_state = DrawState::Idle;
         ui_state.draw_cancelled = true;
     }
 
     // Cancel in-progress draw if Space pressed mid-drag.
-    if space_held && !matches!(*draw_state, super::app::DrawState::Idle) {
-        *draw_state = super::app::DrawState::Idle;
+    if space_held && !matches!(*draw_state, DrawState::Idle) {
+        *draw_state = DrawState::Idle;
         ui_state.draw_cancelled = true;
     }
 
@@ -1565,7 +1566,7 @@ pub(crate) fn draw_canvas(
     // gesture the segment end follows the cursor, so the preview below stays
     // attached to it between the two clicks.
     if let Some(pp) = page_pos {
-        if let super::app::DrawState::Calibrate { end, .. } = &mut *draw_state {
+        if let DrawState::Calibrate { end, .. } = &mut *draw_state {
             *end = pp;
         }
     }
@@ -1573,7 +1574,7 @@ pub(crate) fn draw_canvas(
     // Preview for in-progress draw.
     let preview_color = Color32::from_rgb(30, 144, 255);
     match &*draw_state {
-        super::app::DrawState::Bounds { start, end, .. } => {
+        DrawState::Bounds { start, end, .. } => {
             let r = DRect::from_corners(*start, *end);
             let sr = screen_rect_page_rotated(
                 r,
@@ -1591,7 +1592,7 @@ pub(crate) fn draw_canvas(
                 egui::StrokeKind::Middle,
             );
         }
-        super::app::DrawState::Segment { start, end, .. } => {
+        DrawState::Segment { start, end, .. } => {
             let sa = to_screen_rotated(
                 *start,
                 ui_state.pan,
@@ -1612,7 +1613,7 @@ pub(crate) fn draw_canvas(
             );
             painter.line_segment([sa, sb], egui::Stroke::new(1.5, preview_color));
         }
-        super::app::DrawState::Ink { strokes, current } => {
+        DrawState::Ink { strokes, current } => {
             let stroke = egui::Stroke::new(2.0, preview_color);
             for s in strokes.iter().chain(std::iter::once(current)) {
                 let pts: Vec<Pos2> = s
@@ -1634,7 +1635,7 @@ pub(crate) fn draw_canvas(
                 }
             }
         }
-        super::app::DrawState::Path { points, closed, .. } => {
+        DrawState::Path { points, closed, .. } => {
             let stroke = egui::Stroke::new(1.5, preview_color);
             let mut pts: Vec<Pos2> = points
                 .iter()
@@ -1682,7 +1683,7 @@ pub(crate) fn draw_canvas(
                 }
             }
         }
-        super::app::DrawState::Angle { a, vertex, .. } => {
+        DrawState::Angle { a, vertex, .. } => {
             let stroke = egui::Stroke::new(1.5, preview_color);
             let sa = to_screen_rotated(
                 *a,
@@ -1729,7 +1730,7 @@ pub(crate) fn draw_canvas(
                 painter.line_segment([sa, sc], stroke);
             }
         }
-        super::app::DrawState::Calibrate {
+        DrawState::Calibrate {
             start: Some(start),
             end,
         } => {
@@ -1823,20 +1824,20 @@ pub(crate) fn draw_canvas(
                             if ui_state.selected.contains(&id) {
                                 ui_state.selected.remove(&id);
                                 ui_state.set_status(
-                                    super::app::StatusKind::Info,
+                                    StatusKind::Info,
                                     format!("Selected {} markup(s)", ui_state.selected.len()),
                                 );
                             } else {
                                 ui_state.selected.insert(id);
                                 ui_state.set_status(
-                                    super::app::StatusKind::Info,
+                                    StatusKind::Info,
                                     format!("Selected {} markup(s)", ui_state.selected.len()),
                                 );
                             }
                         } else {
                             ui_state.selected.clear();
                             ui_state.selected.insert(id);
-                            ui_state.set_status(super::app::StatusKind::Info, "Selected 1 markup");
+                            ui_state.set_status(StatusKind::Info, "Selected 1 markup");
                         }
                         // Note pins open a floating comment popover (F-103);
                         // selecting anything else closes an open one.
@@ -1878,20 +1879,20 @@ pub(crate) fn draw_canvas(
                             if kind_ok {
                                 if !editable {
                                     ui_state.set_status(
-                                        super::app::StatusKind::Warning,
+                                        StatusKind::Warning,
                                         "Locked layer — edits disabled",
                                     );
                                 } else if !visible {
                                     // not pickable when hidden; nothing to do
                                 } else {
-                                    ui_state.text_edit = Some(super::app::TextEditState {
+                                    ui_state.text_edit = Some(TextEditState {
                                         id,
                                         original: original.clone(),
                                         text: original,
                                         focus_requested: false,
                                     });
                                     ui_state
-                                        .set_status(super::app::StatusKind::Info, "Editing text");
+                                        .set_status(StatusKind::Info, "Editing text");
                                 }
                             }
                         }
@@ -1945,11 +1946,11 @@ pub(crate) fn draw_canvas(
                     let n = ui_state.selected.len();
                     if n > 0 {
                         ui_state.set_status(
-                            super::app::StatusKind::Info,
+                            StatusKind::Info,
                             format!("Selected {} markup{}", n, if n == 1 { "" } else { "s" }),
                         );
                     } else {
-                        ui_state.set_status(super::app::StatusKind::Info, "Nothing selected");
+                        ui_state.set_status(StatusKind::Info, "Nothing selected");
                     }
                 }
             } else if let Some(kind) = ui_state.active_tool.to_kind() {
@@ -1960,7 +1961,7 @@ pub(crate) fn draw_canvas(
                 // fires on a fresh click (no half-drawn multi-point draft) and
                 // in every other case the per-kind paths below are untouched,
                 // so a style-only preset behaves exactly as before.
-                let duplicate = if matches!(*draw_state, super::app::DrawState::Idle) {
+                let duplicate = if matches!(*draw_state, DrawState::Idle) {
                     drawing_placement(ui_state, kind, pp)
                 } else {
                     None
@@ -1996,7 +1997,7 @@ pub(crate) fn draw_canvas(
                             doc.add_markup(m);
                         }
                         ui_state.set_status(
-                            super::app::StatusKind::Success,
+                            StatusKind::Success,
                             format!("Placed '{}'", preset.name),
                         );
                         mutated = true;
@@ -2007,7 +2008,7 @@ pub(crate) fn draw_canvas(
                     // that release must not be appended before committing.
                     if response.double_clicked() {
                         let commit_points = match &*draw_state {
-                            super::app::DrawState::Path { points, .. } => points.clone(),
+                            DrawState::Path { points, .. } => points.clone(),
                             _ => Vec::new(),
                         };
                         let min = if closed { 3 } else { 2 };
@@ -2026,22 +2027,22 @@ pub(crate) fn draw_canvas(
                                 doc.add_markup(m);
                             }
                             ui_state.set_status(
-                                super::app::StatusKind::Success,
+                                StatusKind::Success,
                                 format!("Added {}", kind.label()),
                             );
                             mutated = true;
                         }
-                        *draw_state = super::app::DrawState::Idle;
+                        *draw_state = DrawState::Idle;
                     } else {
                         // Append point to in-progress path (or start one).
                         match draw_state {
-                            super::app::DrawState::Path { points, .. } => {
+                            DrawState::Path { points, .. } => {
                                 points.push(pp);
                             }
                             // Refused: the default layer is locked.
                             _ if !creation_allowed(project, ui_state) => {}
                             _ => {
-                                *draw_state = super::app::DrawState::Path {
+                                *draw_state = DrawState::Path {
                                     points: vec![pp],
                                     kind,
                                     closed,
@@ -2051,7 +2052,7 @@ pub(crate) fn draw_canvas(
                     }
                 } else if kind == MarkupKind::MeasureAngle {
                     match draw_state {
-                        super::app::DrawState::Angle {
+                        DrawState::Angle {
                             a,
                             vertex: Some(_v),
                             ..
@@ -2077,14 +2078,14 @@ pub(crate) fn draw_canvas(
                                     doc.add_markup(m);
                                 }
                                 ui_state.set_status(
-                                    super::app::StatusKind::Success,
+                                    StatusKind::Success,
                                     format!("Added {}", kind.label()),
                                 );
                                 mutated = true;
                             }
-                            *draw_state = super::app::DrawState::Idle;
+                            *draw_state = DrawState::Idle;
                         }
-                        super::app::DrawState::Angle { vertex, .. } => {
+                        DrawState::Angle { vertex, .. } => {
                             // Second click: set vertex.
                             *vertex = Some(pp);
                         }
@@ -2092,7 +2093,7 @@ pub(crate) fn draw_canvas(
                             // First click starts the sequence: refuse it when
                             // the default layer is locked.
                             if creation_allowed(project, ui_state) {
-                                *draw_state = super::app::DrawState::Angle {
+                                *draw_state = DrawState::Angle {
                                     a: pp,
                                     vertex: None,
                                     kind,
@@ -2171,24 +2172,24 @@ pub(crate) fn draw_canvas(
                         doc.add_markup(m);
                     }
                     ui_state.set_status(
-                        super::app::StatusKind::Success,
+                        StatusKind::Success,
                         format!("Added {}", kind.label()),
                     );
                     mutated = true;
                     if is_text {
-                        ui_state.text_edit = Some(super::app::TextEditState {
+                        ui_state.text_edit = Some(TextEditState {
                             id: new_id,
                             original: String::new(),
                             text: String::new(),
                             focus_requested: false,
                         });
-                        ui_state.set_status(super::app::StatusKind::Info, "Editing text");
+                        ui_state.set_status(StatusKind::Info, "Editing text");
                     }
                     if kind == MarkupKind::Note {
                         ui_state.note_popover = Some(new_id);
                         ui_state.note_draft.clear();
                         ui_state.set_status(
-                            super::app::StatusKind::Success,
+                            StatusKind::Success,
                             "Note added — add a comment",
                         );
                     }
@@ -2201,7 +2202,7 @@ pub(crate) fn draw_canvas(
                     // The dialog owns the flow; ignore canvas clicks behind it.
                 } else {
                     let anchored = match &*draw_state {
-                        super::app::DrawState::Calibrate {
+                        DrawState::Calibrate {
                             start: Some(start), ..
                         } => Some(*start),
                         _ => None,
@@ -2214,9 +2215,9 @@ pub(crate) fn draw_canvas(
                         if !calibration_segment_ok(len) {
                             // A zero-length reference calibrates nothing:
                             // cancel without a snapshot.
-                            *draw_state = super::app::DrawState::Idle;
+                            *draw_state = DrawState::Idle;
                             ui_state.set_status(
-                                super::app::StatusKind::Warning,
+                                StatusKind::Warning,
                                 "Calibration cancelled — segment too short",
                             );
                         } else {
@@ -2227,20 +2228,20 @@ pub(crate) fn draw_canvas(
                                 real_units: measured.max(f64::EPSILON),
                                 unit: page.scale.unit,
                             });
-                            *draw_state = super::app::DrawState::Idle;
+                            *draw_state = DrawState::Idle;
                             ui_state.set_status(
-                                super::app::StatusKind::Info,
+                                StatusKind::Info,
                                 "Calibrating — enter the real distance",
                             );
                         }
                     } else {
                         // First click anchors the known-distance segment.
-                        *draw_state = super::app::DrawState::Calibrate {
+                        *draw_state = DrawState::Calibrate {
                             start: Some(pp),
                             end: pp,
                         };
                         ui_state.set_status(
-                            super::app::StatusKind::Info,
+                            StatusKind::Info,
                             "Calibrate: click the second point of the known distance",
                         );
                     }
@@ -2252,7 +2253,7 @@ pub(crate) fn draw_canvas(
     // Context menu (spec F-603). Attached only when no multi-point draft is in
     // progress: a right-click during a draft commits that draft (below) rather
     // than opening the menu.
-    if matches!(*draw_state, super::app::DrawState::Idle) {
+    if matches!(*draw_state, DrawState::Idle) {
         let _ = response.context_menu(|ui| {
             super::menu::draw_editor_context_menu(ui, ui_state, project);
         });
@@ -2261,7 +2262,7 @@ pub(crate) fn draw_canvas(
     // Right-click commits an in-progress multi-point sequence.
     if response.clicked_by(egui::PointerButton::Secondary) && !panning {
         match draw_state {
-            super::app::DrawState::Path {
+            DrawState::Path {
                 points,
                 kind,
                 closed,
@@ -2279,14 +2280,14 @@ pub(crate) fn draw_canvas(
                         doc.add_markup(m);
                     }
                     ui_state.set_status(
-                        super::app::StatusKind::Success,
+                        StatusKind::Success,
                         format!("Added {}", kind.label()),
                     );
                     mutated = true;
                 }
-                *draw_state = super::app::DrawState::Idle;
+                *draw_state = DrawState::Idle;
             }
-            super::app::DrawState::Angle {
+            DrawState::Angle {
                 a,
                 vertex: Some(v),
                 kind,
@@ -2309,19 +2310,19 @@ pub(crate) fn draw_canvas(
                             doc.add_markup(m);
                         }
                         ui_state.set_status(
-                            super::app::StatusKind::Success,
+                            StatusKind::Success,
                             format!("Added {}", kind.label()),
                         );
                         mutated = true;
                     }
                 }
-                *draw_state = super::app::DrawState::Idle;
+                *draw_state = DrawState::Idle;
             }
-            super::app::DrawState::Calibrate { .. } => {
+            DrawState::Calibrate { .. } => {
                 // Right-click abandons the reference segment (no snapshot);
                 // the context menu stays closed while a draft is in progress.
-                *draw_state = super::app::DrawState::Idle;
-                ui_state.set_status(super::app::StatusKind::Info, "Calibration cancelled");
+                *draw_state = DrawState::Idle;
+                ui_state.set_status(StatusKind::Info, "Calibration cancelled");
             }
             _ => {}
         }
@@ -2333,7 +2334,7 @@ pub(crate) fn draw_canvas(
     let keyboard_taken = ui.ctx().text_edit_focused();
     if enter_pressed && !keyboard_taken && !panning {
         match draw_state {
-            super::app::DrawState::Path {
+            DrawState::Path {
                 points,
                 kind,
                 closed,
@@ -2351,14 +2352,14 @@ pub(crate) fn draw_canvas(
                         doc.add_markup(m);
                     }
                     ui_state.set_status(
-                        super::app::StatusKind::Success,
+                        StatusKind::Success,
                         format!("Added {}", kind.label()),
                     );
                     mutated = true;
                 }
-                *draw_state = super::app::DrawState::Idle;
+                *draw_state = DrawState::Idle;
             }
-            super::app::DrawState::Angle {
+            DrawState::Angle {
                 a,
                 vertex: Some(v),
                 kind,
@@ -2380,13 +2381,13 @@ pub(crate) fn draw_canvas(
                             doc.add_markup(m);
                         }
                         ui_state.set_status(
-                            super::app::StatusKind::Success,
+                            StatusKind::Success,
                             format!("Added {}", kind.label()),
                         );
                         mutated = true;
                     }
                 }
-                *draw_state = super::app::DrawState::Idle;
+                *draw_state = DrawState::Idle;
             }
             _ => {}
         }
@@ -2435,7 +2436,7 @@ pub(crate) fn draw_canvas(
             // Start a new draw if idle and this drag was not cancelled.
             // `creation_allowed` refuses the draft when the default layer is
             // locked (and reports it in the status bar).
-            if matches!(*draw_state, super::app::DrawState::Idle)
+            if matches!(*draw_state, DrawState::Idle)
                 && !ui_state.draw_cancelled
                 && creation_allowed(project, ui_state)
             {
@@ -2443,7 +2444,7 @@ pub(crate) fn draw_canvas(
                     if let Some(kind) = ui_state.active_tool.to_kind() {
                         match kind {
                             MarkupKind::Ink => {
-                                *draw_state = super::app::DrawState::Ink {
+                                *draw_state = DrawState::Ink {
                                     strokes: Vec::new(),
                                     current: vec![pp],
                                 };
@@ -2453,7 +2454,7 @@ pub(crate) fn draw_canvas(
                             | MarkupKind::MeasureLength
                             | MarkupKind::MeasureDiameter
                             | MarkupKind::MeasureRadius => {
-                                *draw_state = super::app::DrawState::Segment {
+                                *draw_state = DrawState::Segment {
                                     start: pp,
                                     end: pp,
                                     kind,
@@ -2464,10 +2465,10 @@ pub(crate) fn draw_canvas(
                             | MarkupKind::Underline
                             | MarkupKind::Squiggly => {
                                 *draw_state =
-                                    super::app::DrawState::TextRange { start: pp, end: pp };
+                                    DrawState::TextRange { start: pp, end: pp };
                             }
                             _ => {
-                                *draw_state = super::app::DrawState::Bounds {
+                                *draw_state = DrawState::Bounds {
                                     start: pp,
                                     end: pp,
                                     kind,
@@ -2480,7 +2481,7 @@ pub(crate) fn draw_canvas(
             // Update in-progress draw.
             if let Some(pp) = page_pos {
                 match draw_state {
-                    super::app::DrawState::Bounds { start, end, kind } => {
+                    DrawState::Bounds { start, end, kind } => {
                         let start = *start;
                         let kind = *kind;
                         if shift_held && matches!(kind, MarkupKind::Rectangle | MarkupKind::Ellipse)
@@ -2492,7 +2493,7 @@ pub(crate) fn draw_canvas(
                             *end = pp;
                         }
                     }
-                    super::app::DrawState::Segment { start, end, kind } => {
+                    DrawState::Segment { start, end, kind } => {
                         let start = *start;
                         let kind = *kind;
                         if shift_held && matches!(kind, MarkupKind::Line | MarkupKind::Arrow) {
@@ -2504,10 +2505,10 @@ pub(crate) fn draw_canvas(
                             *end = pp;
                         }
                     }
-                    super::app::DrawState::TextRange { end, .. } => {
+                    DrawState::TextRange { end, .. } => {
                         *end = pp;
                     }
-                    super::app::DrawState::Ink { current, .. } => {
+                    DrawState::Ink { current, .. } => {
                         if let Some(last) = current.last().copied() {
                             let dscreen = to_screen_rotated(
                                 pp,
@@ -2543,8 +2544,8 @@ pub(crate) fn draw_canvas(
             // Commit.
             if ui_state.active_tool.to_kind().is_some() {
                 let author = project.settings.author.clone();
-                match std::mem::replace(draw_state, super::app::DrawState::Idle) {
-                    super::app::DrawState::Bounds { start, end, kind } => {
+                match std::mem::replace(draw_state, DrawState::Idle) {
+                    DrawState::Bounds { start, end, kind } => {
                         let r = DRect::from_corners(start, end);
                         // Drop degenerate (near-zero extent) drags without a
                         // snapshot.
@@ -2577,30 +2578,30 @@ pub(crate) fn draw_canvas(
                                 doc.add_markup(m);
                             }
                             ui_state.set_status(
-                                super::app::StatusKind::Success,
+                                StatusKind::Success,
                                 format!("Added {}", kind.label()),
                             );
                             mutated = true;
                             if is_text {
-                                ui_state.text_edit = Some(super::app::TextEditState {
+                                ui_state.text_edit = Some(TextEditState {
                                     id: new_id,
                                     original: String::new(),
                                     text: String::new(),
                                     focus_requested: false,
                                 });
-                                ui_state.set_status(super::app::StatusKind::Info, "Editing text");
+                                ui_state.set_status(StatusKind::Info, "Editing text");
                             }
                             if kind == MarkupKind::Note {
                                 ui_state.note_popover = Some(new_id);
                                 ui_state.note_draft.clear();
                                 ui_state.set_status(
-                                    super::app::StatusKind::Success,
+                                    StatusKind::Success,
                                     "Note added — add a comment",
                                 );
                             }
                         }
                     }
-                    super::app::DrawState::Segment { start, end, kind } => {
+                    DrawState::Segment { start, end, kind } => {
                         if start.distance(end) < 1.0 {
                             // drop degenerate
                         } else {
@@ -2614,13 +2615,13 @@ pub(crate) fn draw_canvas(
                                 doc.add_markup(m);
                             }
                             ui_state.set_status(
-                                super::app::StatusKind::Success,
+                                StatusKind::Success,
                                 format!("Added {}", kind.label()),
                             );
                             mutated = true;
                         }
                     }
-                    super::app::DrawState::TextRange { start, end } => {
+                    DrawState::TextRange { start, end } => {
                         let author = project.settings.author.clone();
                         let inv = 1.0 / ui_state.zoom.max(0.1);
                         let line = line_at(project, page.index, start);
@@ -2645,12 +2646,12 @@ pub(crate) fn draw_canvas(
                             doc.add_markup(m);
                         }
                         ui_state.set_status(
-                            super::app::StatusKind::Success,
+                            StatusKind::Success,
                             format!("Added {}", kind.label()),
                         );
                         mutated = true;
                     }
-                    super::app::DrawState::Ink {
+                    DrawState::Ink {
                         mut strokes,
                         current,
                     } => {
@@ -2667,7 +2668,7 @@ pub(crate) fn draw_canvas(
                                 crate::ui::tool_chest::record_recent(ui_state, &m);
                                 doc.add_markup(m);
                             }
-                            ui_state.set_status(super::app::StatusKind::Success, "Added Ink");
+                            ui_state.set_status(StatusKind::Success, "Added Ink");
                             mutated = true;
                         }
                     }
@@ -2676,7 +2677,7 @@ pub(crate) fn draw_canvas(
                     }
                 }
             }
-            *draw_state = super::app::DrawState::Idle;
+            *draw_state = DrawState::Idle;
         }
     }
 
@@ -2942,7 +2943,7 @@ pub(crate) fn draw_canvas(
             }
             ui_state.text_edit = None;
             mutated = true;
-            ui_state.set_status(super::app::StatusKind::Info, "Text edit cancelled");
+            ui_state.set_status(StatusKind::Info, "Text edit cancelled");
             ui.ctx()
                 .input_mut(|i| i.consume_key(egui::Modifiers::default(), egui::Key::Escape));
         }

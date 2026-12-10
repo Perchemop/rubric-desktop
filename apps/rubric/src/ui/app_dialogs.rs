@@ -306,6 +306,7 @@ pub(crate) fn draw_calibration_dialog(app: &mut RubricApp, ctx: &egui::Context) 
 /// Validates name (non-empty, unique case-insensitively) and height (> 0 for WallSurface).
 pub(crate) fn draw_takeoff_dialog(app: &mut RubricApp, ctx: &egui::Context) {
     use crate::domain::style::Color;
+    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
     use crate::domain::takeoff::ConditionKind;
 
     // Take the dialog state out, work with it, and put it back if needed
@@ -575,7 +576,7 @@ pub(crate) fn draw_takeoff_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                 let unassigned = app.history.current_mut().delete_condition(id).unwrap_or(0);
                 app.push_snapshot("delete condition");
                 app.set_status(
-                    crate::ui::app::StatusKind::Info,
+                    StatusKind::Info,
                     format!("Deleted '{}' ({} unassigned)", condition_name, unassigned),
                 );
             }
@@ -610,7 +611,7 @@ pub(crate) fn draw_takeoff_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                 .current_mut()
                 .rename_condition(editing_id, &name)
             {
-                app.set_status(crate::ui::app::StatusKind::Error, format!("{}", e));
+                app.set_status(StatusKind::Error, format!("{}", e));
             } else {
                 // Update kind, height, colour, notes
                 if let Some(cond) = app
@@ -629,7 +630,7 @@ pub(crate) fn draw_takeoff_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                 }
                 app.push_snapshot("edit condition");
                 app.set_status(
-                    crate::ui::app::StatusKind::Success,
+                    StatusKind::Success,
                     format!("Updated condition '{}'", name),
                 );
             }
@@ -656,12 +657,12 @@ pub(crate) fn draw_takeoff_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                     }
                     app.push_snapshot("create condition");
                     app.set_status(
-                        crate::ui::app::StatusKind::Success,
+                        StatusKind::Success,
                         format!("Created condition '{}'", name),
                     );
                 }
                 Err(e) => {
-                    app.set_status(crate::ui::app::StatusKind::Error, format!("{}", e));
+                    app.set_status(StatusKind::Error, format!("{}", e));
                 }
             }
         }
