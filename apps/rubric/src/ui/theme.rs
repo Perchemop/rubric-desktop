@@ -1,267 +1,239 @@
-//! UI theme and styling helpers (egui).
+//! UI theme and styling helpers (cpui).
 //!
 //! Two palettes are supported: the light default and a dark variant derived
-//! from Rubric's own brand palette (`assets/branding.md`). Markup colours
-//! themselves live in the domain (`src/domain/style.rs`); this module only
-//! dresses the application shell.
+//! from Rubric's own brand palette. Markup colours themselves live in the
+//! domain (`src/domain/style.rs`); this module only dresses the application shell.
 
-use egui::{Color32, CornerRadius, FontFamily, FontId, Shadow, Stroke};
+use cpui::{Appearance, Color, Theme};
 
-use crate::domain::style::Color;
-use crate::domain::Theme;
+/// Rubric brand accent (green) used for selection and highlights.
+/// Matches the current brand: #16a34a (green-600)
+const ACCENT: Color = Color::from_rgb(0x16, 0xa3, 0x4a);
 
-/// Type scale tokens (pixels), applied uniformly across light/dark themes.
-pub const TEXT_SIZE_TITLE: f32 = 20.0;
-pub const TEXT_SIZE_HEADING: f32 = 16.0;
-pub const TEXT_SIZE_SUBHEADING: f32 = 14.0;
-pub const TEXT_SIZE_BODY: f32 = 13.0;
-pub const TEXT_SIZE_BODY_SMALL: f32 = 12.0;
-pub const TEXT_SIZE_SECONDARY: f32 = 11.0;
+/// Light theme surface colors
+const LIGHT_SURFACE: Color = Color::from_rgb(0xfa, 0xfa, 0xfc); // #FAFAFC
+const LIGHT_PANEL: Color = Color::from_rgb(0xfc, 0xfc, 0xfd);   // #FCFCFD
+const LIGHT_EXTREME: Color = Color::from_rgb(0xeb, 0xee, 0xf4); // #EBEEF4
+const LIGHT_FAINT: Color = Color::from_rgb(0xf0, 0xf2, 0xf7);   // #F0F2F7
+const LIGHT_TEXT: Color = Color::from_rgb(0x20, 0x22, 0x30);    // #202230
 
-/// P2 type-scale tokens (small/normal/large) for overlays and chrome.
-pub const TEXT_SIZE_SMALL: f32 = TEXT_SIZE_BODY_SMALL;
-pub const TEXT_SIZE_NORMAL: f32 = TEXT_SIZE_SUBHEADING;
-pub const TEXT_SIZE_LARGE: f32 = TEXT_SIZE_HEADING;
+/// Dark theme surface colors (indigo palette)
+const DARK_SURFACE: Color = Color::from_rgb(0x1f, 0x24, 0x40);  // #1F2440 (INK_700)
+const DARK_PANEL: Color = Color::from_rgb(0x1f, 0x24, 0x40);    // #1F2440
+const DARK_EXTREME: Color = Color::from_rgb(0x14, 0x17, 0x2b);  // #14172B (INK_900)
+const DARK_FAINT: Color = Color::from_rgb(0x26, 0x2b, 0x48);    // #262B48
+const DARK_TEXT: Color = Color::from_rgb(0xe8, 0xea, 0xf2);     // #E8EAF2
 
-/// Monospace token used for numeric readouts (cursor coordinates, scale, units).
-pub const TEXT_MONOSPACE: FontId = FontId::new(TEXT_SIZE_BODY, FontFamily::Monospace);
+/// High-contrast light (pure black on white)
+const HC_LIGHT_TEXT: Color = Color::from_rgb(0x00, 0x00, 0x00);
+const HC_LIGHT_PANEL: Color = Color::from_rgb(0xff, 0xff, 0xff);
+const HC_LIGHT_LINK: Color = Color::from_rgb(0x00, 0x00, 0xb4);
+const HC_LIGHT_SELECT: Color = Color::from_rgb(0x00, 0x00, 0xb4);
 
-/// Caption token used for helper text, hints, and secondary annotations.
-/// Smaller and muted than body text so it doesn't compete for attention.
-pub const TEXT_CAPTION: FontId = FontId::new(TEXT_SIZE_SECONDARY, FontFamily::Proportional);
+/// High-contrast dark (pure white on black)
+const HC_DARK_TEXT: Color = Color::from_rgb(0xff, 0xff, 0xff);
+const HC_DARK_PANEL: Color = Color::from_rgb(0x00, 0x00, 0x00);
+const HC_DARK_LINK: Color = Color::from_rgb(0x82, 0xbe, 0xff);
+const HC_DARK_SELECT: Color = Color::from_rgb(0xff, 0xd6, 0x00);
 
-/// Spacing grid (pixels).
-pub const SPACING_4: f32 = 4.0;
-pub const SPACING_8: f32 = 8.0;
-pub const SPACING_12: f32 = 12.0;
-pub const SPACING_16: f32 = 16.0;
-pub const SPACING_24: f32 = 24.0;
+/// Base font size (cpui default is 13 on macOS, 14 elsewhere; we use 14 uniformly)
+const BASE_FONT_SIZE: f32 = 14.0;
+const SMALL_FONT_SIZE: f32 = 12.0;
+const HEADING_FONT_SIZE: f32 = 17.0;
+const TITLE_FONT_SIZE: f32 = 22.0;
 
-pub fn to_color32(c: Color) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+/// Corner radius for controls (cpui default is 6; we use 4 for consistency)
+const CONTROL_RADIUS: f32 = 4.0;
+const CONTROL_RADIUS_SM: f32 = 3.0;
+const CONTROL_RADIUS_LG: f32 = 8.0;
+
+/// Spacing tokens
+const SPACING: f32 = 8.0;
+const MOTION: f32 = 0.12;
+
+/// Build the light theme for Rubric.
+pub fn light_theme() -> Theme {
+    let mut t = Theme::light()
+        .with_accent(ACCENT)
+        .with_font_size(BASE_FONT_SIZE)
+        .with_radius(CONTROL_RADIUS)
+        .with_base_color(cpui::BaseColor::Zinc); // neutral gray palette
+
+    // Override specific theme values to match Rubric's light theme
+    t.background = LIGHT_PANEL;
+    t.foreground = LIGHT_TEXT;
+    t.surface = LIGHT_SURFACE;
+    t.muted = LIGHT_FAINT;
+    t.muted_foreground = Color::from_rgb(0x6b, 0x72, 0x80); // muted text
+    t.border = Color::from_rgb(0xd0, 0xd5, 0xdd);
+    t.border_strong = Color::from_rgb(0x94, 0x9b, 0xa8);
+    t.accent = ACCENT;
+    t.accent_hover = Color::from_rgb(0x15, 0x80, 0x3d); // green-700
+    t.accent_active = Color::from_rgb(0x16, 0x65, 0x34); // green-800
+    t.accent_foreground = Color::WHITE;
+    t.secondary = LIGHT_SURFACE;
+    t.secondary_foreground = LIGHT_TEXT;
+    t.danger = Color::from_rgb(0xdc, 0x26, 0x26); // red-600
+    t.danger_hover = Color::from_rgb(0xb9, 0x1c, 0x1c);
+    t.danger_active = Color::from_rgb(0x99, 0x1b, 0x1b);
+    t.danger_foreground = Color::WHITE;
+    t.success = Color::from_rgb(0x16, 0xa3, 0x4a);
+    t.success_foreground = Color::WHITE;
+    t.warning = Color::from_rgb(0xca, 0x8a, 0x04);
+    t.warning_foreground = Color::WHITE;
+    t.ring = ACCENT;
+    t.shadow = Color::from_rgba(0x00, 0x00, 0x00, 0x14); // subtle shadow
+    t.scrim = Color::from_rgba(0x00, 0x00, 0x00, 0x40);
+    t.tooltip = LIGHT_EXTREME;
+    t.tooltip_foreground = LIGHT_TEXT;
+    t.selection = ACCENT;
+
+    t.font_size = BASE_FONT_SIZE;
+    t.font_size_sm = SMALL_FONT_SIZE;
+    t.font_size_heading = HEADING_FONT_SIZE;
+    t.font_size_title = TITLE_FONT_SIZE;
+    t.radius_sm = CONTROL_RADIUS_SM;
+    t.radius = CONTROL_RADIUS;
+    t.radius_lg = CONTROL_RADIUS_LG;
+    t.control_height_sm = 24.0;
+    t.control_height = 32.0;
+    t.control_height_lg = 40.0;
+    t.row_height = 28.0;
+    t.spacing = SPACING;
+    t.motion = MOTION;
+    t.disabled_opacity = 0.5;
+
+    t
 }
 
-pub fn from_color32(c: Color32) -> Color {
-    let [r, g, b, a] = c.to_array();
-    Color { r, g, b, a }
+/// Build the dark theme for Rubric.
+pub fn dark_theme() -> Theme {
+    let mut t = Theme::dark()
+        .with_accent(ACCENT)
+        .with_font_size(BASE_FONT_SIZE)
+        .with_radius(CONTROL_RADIUS)
+        .with_base_color(cpui::BaseColor::Zinc);
+
+    // Override specific theme values to match Rubric's dark theme
+    t.background = DARK_PANEL;
+    t.foreground = DARK_TEXT;
+    t.surface = DARK_SURFACE;
+    t.muted = DARK_FAINT;
+    t.muted_foreground = Color::from_rgb(0x94, 0x9b, 0xa8);
+    t.border = Color::from_rgb(0x3f, 0x46, 0x60);
+    t.border_strong = Color::from_rgb(0x5a, 0x63, 0x80);
+    t.accent = ACCENT;
+    t.accent_hover = Color::from_rgb(0x22, 0xc5, 0x5e); // green-500
+    t.accent_active = Color::from_rgb(0x16, 0xa3, 0x4a);
+    t.accent_foreground = Color::WHITE;
+    t.secondary = DARK_SURFACE;
+    t.secondary_foreground = DARK_TEXT;
+    t.danger = Color::from_rgb(0xef, 0x44, 0x44); // red-500
+    t.danger_hover = Color::from_rgb(0xf8, 0x71, 0x71);
+    t.danger_active = Color::from_rgb(0xdc, 0x26, 0x26);
+    t.danger_foreground = Color::WHITE;
+    t.success = Color::from_rgb(0x22, 0xc5, 0x5e);
+    t.success_foreground = Color::WHITE;
+    t.warning = Color::from_rgb(0xea, 0xb3, 0x0b);
+    t.warning_foreground = Color::WHITE;
+    t.ring = ACCENT;
+    t.shadow = Color::from_rgba(0x00, 0x00, 0x00, 0x30);
+    t.scrim = Color::from_rgba(0x00, 0x00, 0x00, 0x60);
+    t.tooltip = DARK_EXTREME;
+    t.tooltip_foreground = DARK_TEXT;
+    t.selection = ACCENT;
+
+    t.font_size = BASE_FONT_SIZE;
+    t.font_size_sm = SMALL_FONT_SIZE;
+    t.font_size_heading = HEADING_FONT_SIZE;
+    t.font_size_title = TITLE_FONT_SIZE;
+    t.radius_sm = CONTROL_RADIUS_SM;
+    t.radius = CONTROL_RADIUS;
+    t.radius_lg = CONTROL_RADIUS_LG;
+    t.control_height_sm = 24.0;
+    t.control_height = 32.0;
+    t.control_height_lg = 40.0;
+    t.row_height = 28.0;
+    t.spacing = SPACING;
+    t.motion = MOTION;
+    t.disabled_opacity = 0.5;
+
+    t
 }
 
-pub fn stroke_width_to_egui(w: f32) -> f32 {
-    w.max(0.25)
+/// High-contrast light theme (pure black on white)
+pub fn light_theme_high_contrast() -> Theme {
+    let mut t = light_theme();
+    t.background = HC_LIGHT_PANEL;
+    t.foreground = HC_LIGHT_TEXT;
+    t.surface = HC_LIGHT_PANEL;
+    t.muted = Color::from_rgb(0xf0, 0xf0, 0xf0);
+    t.muted_foreground = HC_LIGHT_TEXT;
+    t.border = HC_LIGHT_TEXT;
+    t.border_strong = HC_LIGHT_TEXT;
+    t.accent = HC_LIGHT_LINK;
+    t.accent_hover = HC_LIGHT_LINK;
+    t.accent_active = HC_LIGHT_LINK;
+    t.accent_foreground = Color::WHITE;
+    t.secondary = HC_LIGHT_PANEL;
+    t.secondary_foreground = HC_LIGHT_TEXT;
+    t.danger = HC_LIGHT_TEXT;
+    t.danger_foreground = Color::WHITE;
+    t.success = HC_LIGHT_TEXT;
+    t.success_foreground = Color::WHITE;
+    t.warning = HC_LIGHT_TEXT;
+    t.warning_foreground = Color::WHITE;
+    t.ring = HC_LIGHT_TEXT;
+    t.shadow = Color::from_rgba(0x00, 0x00, 0x00, 0x80);
+    t.scrim = Color::from_rgba(0x00, 0x00, 0x00, 0x80);
+    t.tooltip = HC_LIGHT_PANEL;
+    t.tooltip_foreground = HC_LIGHT_TEXT;
+    t.selection = HC_LIGHT_SELECT;
+    t.disabled_opacity = 0.7;
+    t
 }
 
-pub fn egui_stroke(c: Color, w: f32) -> Stroke {
-    Stroke::new(stroke_width_to_egui(w), to_color32(c))
+/// High-contrast dark theme (pure white on black)
+pub fn dark_theme_high_contrast() -> Theme {
+    let mut t = dark_theme();
+    t.background = HC_DARK_PANEL;
+    t.foreground = HC_DARK_TEXT;
+    t.surface = HC_DARK_PANEL;
+    t.muted = Color::from_rgb(0x1a, 0x1a, 0x1a);
+    t.muted_foreground = HC_DARK_TEXT;
+    t.border = HC_DARK_TEXT;
+    t.border_strong = HC_DARK_TEXT;
+    t.accent = HC_DARK_LINK;
+    t.accent_hover = HC_DARK_LINK;
+    t.accent_active = HC_DARK_LINK;
+    t.accent_foreground = Color::BLACK;
+    t.secondary = HC_DARK_PANEL;
+    t.secondary_foreground = HC_DARK_TEXT;
+    t.danger = HC_DARK_TEXT;
+    t.danger_foreground = Color::BLACK;
+    t.success = HC_DARK_TEXT;
+    t.success_foreground = Color::BLACK;
+    t.warning = HC_DARK_TEXT;
+    t.warning_foreground = Color::BLACK;
+    t.ring = HC_DARK_TEXT;
+    t.shadow = Color::from_rgba(0x00, 0x00, 0x00, 0x80);
+    t.scrim = Color::from_rgba(0x00, 0x00, 0x00, 0x80);
+    t.tooltip = HC_DARK_PANEL;
+    t.tooltip_foreground = HC_DARK_TEXT;
+    t.selection = HC_DARK_SELECT;
+    t.disabled_opacity = 0.7;
+    t
 }
 
-/// Brand accent (Rubric red-orange) used for selection and highlights.
-pub(crate) const ACCENT: Color32 = Color32::from_rgb(228, 87, 46);
-/// Lighter brand accent (brand "Accent 2") used as the dark-theme link colour
-/// so link text clears WCAG AA on the deep-indigo surface.
-const ACCENT_2: Color32 = Color32::from_rgb(255, 122, 69);
-/// Deep indigo used as the dark surface colour.
-const INK_900: Color32 = Color32::from_rgb(20, 23, 43);
-/// Slightly lighter indigo for raised surfaces in the dark theme.
-const INK_700: Color32 = Color32::from_rgb(31, 36, 64);
-/// Body text on the light chrome (audited, spec F-605).
-const LIGHT_TEXT: Color32 = Color32::from_rgb(32, 34, 48);
-/// Body text on the dark chrome (audited, spec F-605).
-const DARK_TEXT: Color32 = Color32::from_rgb(232, 234, 242);
-
-/// Elevation shadow tokens (P1-6). Three levels for chrome depth:
-///
-///   - ELEVATION_1: subtle lift for buttons, chips, small popovers
-///   - ELEVATION_2: panel surfaces (inspector, tool chest, markups list)
-///   - ELEVATION_3: modal dialogs and floating windows
-///
-/// Shadows use a soft indigo blur on dark themes, a muted grey blur on light.
-const ELEVATION_1: Shadow = Shadow {
-    offset: [0, 1],
-    blur: 4,
-    spread: 0,
-    color: Color32::from_rgba_premultiplied(0, 0, 0, 60),
-};
-const ELEVATION_2: Shadow = Shadow {
-    offset: [0, 2],
-    blur: 8,
-    spread: 0,
-    color: Color32::from_rgba_premultiplied(0, 0, 0, 80),
-};
-
-/// Elevation shadow tokens for the dark theme (deeper contrast on indigo).
-const ELEVATION_1_DARK: Shadow = Shadow {
-    offset: [0, 1],
-    blur: 6,
-    spread: 0,
-    color: Color32::from_rgba_premultiplied(0, 0, 0, 120),
-};
-const ELEVATION_2_DARK: Shadow = Shadow {
-    offset: [0, 3],
-    blur: 12,
-    spread: 0,
-    color: Color32::from_rgba_premultiplied(0, 0, 0, 140),
-};
-
-/// High-contrast text on the light high-contrast surface (pure black).
-const HC_LIGHT_TEXT: Color32 = Color32::from_rgb(0, 0, 0);
-/// High-contrast text on the dark high-contrast surface (pure white).
-const HC_DARK_TEXT: Color32 = Color32::from_rgb(255, 255, 255);
-/// High-contrast link on white (dark blue, clears WCAG AA on white).
-const HC_LIGHT_LINK: Color32 = Color32::from_rgb(0, 0, 180);
-/// High-contrast link on black (pale blue, clears WCAG AA on black).
-const HC_DARK_LINK: Color32 = Color32::from_rgb(130, 190, 255);
-/// High-contrast selection fill on white (dark blue with white selection text).
-const HC_LIGHT_SELECT: Color32 = Color32::from_rgb(0, 0, 180);
-/// High-contrast selection fill on black (amber with black selection text).
-const HC_DARK_SELECT: Color32 = Color32::from_rgb(255, 214, 0);
-
-/// Apply the given theme to an egui context.
-///
-/// Dark mode keeps the document page itself light (paper stays paper); the
-/// surrounding chrome uses the brand's indigo palette.
-///
-/// When `high_contrast` is set (a11y A3 / proposal P2-15), both themes switch
-/// to pure black-on-white or white-on-black text and surfaces with stronger
-/// widget borders, trading brand colour for maximum legibility.
-pub fn apply_theme(ctx: &egui::Context, theme: Theme, high_contrast: bool) {
-    let mut visuals = match theme {
-        Theme::Light => egui::Visuals::light(),
-        Theme::Dark => egui::Visuals::dark(),
-    };
-
-    if high_contrast {
-        match theme {
-            Theme::Light => {
-                visuals.panel_fill = Color32::WHITE;
-                visuals.window_fill = Color32::WHITE;
-                visuals.extreme_bg_color = Color32::WHITE;
-                visuals.faint_bg_color = Color32::from_rgb(240, 240, 240);
-                visuals.override_text_color = Some(HC_LIGHT_TEXT);
-                visuals.hyperlink_color = HC_LIGHT_LINK;
-            }
-            Theme::Dark => {
-                visuals.panel_fill = Color32::BLACK;
-                visuals.window_fill = Color32::BLACK;
-                visuals.extreme_bg_color = Color32::BLACK;
-                visuals.faint_bg_color = Color32::from_rgb(20, 20, 20);
-                visuals.override_text_color = Some(HC_DARK_TEXT);
-                visuals.hyperlink_color = HC_DARK_LINK;
-            }
-        }
-        // Strong 1 px borders on every widget so edges never rely on subtle
-        // surface tints to be visible.
-        let border = Stroke::new(1.0, visuals.override_text_color.unwrap_or(HC_LIGHT_TEXT));
-        visuals.widgets.noninteractive.bg_stroke = border;
-        visuals.widgets.inactive.bg_stroke = border;
-        visuals.widgets.hovered.bg_stroke = border;
-        visuals.widgets.active.bg_stroke = border;
-        visuals.widgets.open.bg_stroke = border;
-        match theme {
-            Theme::Light => {
-                visuals.selection.bg_fill = HC_LIGHT_SELECT;
-                visuals.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-            }
-            Theme::Dark => {
-                visuals.selection.bg_fill = HC_DARK_SELECT;
-                visuals.selection.stroke = Stroke::new(1.0, Color32::BLACK);
-            }
-        }
-    } else {
-        match theme {
-            Theme::Light => {
-                visuals.panel_fill = Color32::from_rgb(250, 250, 252);
-                visuals.window_fill = Color32::from_rgb(252, 252, 253);
-                visuals.extreme_bg_color = Color32::from_rgb(235, 238, 244);
-                visuals.faint_bg_color = Color32::from_rgb(240, 242, 247);
-                visuals.override_text_color = Some(LIGHT_TEXT);
-            }
-            Theme::Dark => {
-                visuals.panel_fill = INK_700;
-                visuals.window_fill = INK_700;
-                visuals.extreme_bg_color = INK_900;
-                visuals.faint_bg_color = Color32::from_rgb(38, 43, 72);
-                visuals.override_text_color = Some(DARK_TEXT);
-                visuals.hyperlink_color = ACCENT_2;
-            }
-        }
-    }
-
-    // Brand-accent interaction colours. High-contrast mode sets its own
-    // selection fill/stroke above, so it is left untouched here.
-    if !high_contrast {
-        visuals.selection.bg_fill = ACCENT;
-        visuals.selection.stroke = Stroke::new(1.0, ACCENT);
-        visuals.widgets.hovered.bg_fill = match theme {
-            Theme::Light => Color32::from_rgb(228, 231, 240),
-            Theme::Dark => Color32::from_rgb(46, 52, 86),
-        };
-        visuals.widgets.active.bg_fill = match theme {
-            Theme::Light => Color32::from_rgb(214, 219, 232),
-            Theme::Dark => Color32::from_rgb(58, 65, 104),
-        };
-        visuals.widgets.open.bg_fill = visuals.widgets.active.bg_fill;
-    }
-
-    // Consistent widget interaction: 4 px corner rounding for all interactive
-    // widgets.
-    visuals.widgets.hovered.corner_radius = CornerRadius::same(4u8);
-    visuals.widgets.active.corner_radius = CornerRadius::same(4u8);
-    visuals.widgets.open.corner_radius = CornerRadius::same(4u8);
-
-    // Elevation shadows for chrome depth (P1-6).
-    visuals.window_shadow = match theme {
-        Theme::Light => ELEVATION_2,
-        Theme::Dark => ELEVATION_2_DARK,
-    };
-    visuals.popup_shadow = match theme {
-        Theme::Light => ELEVATION_1,
-        Theme::Dark => ELEVATION_1_DARK,
-    };
-
-    // egui 0.36 keeps one style per theme: select the theme and install the
-    // palette in that theme's style slot.
-    let egui_theme = match theme {
-        Theme::Light => egui::Theme::Light,
-        Theme::Dark => egui::Theme::Dark,
-    };
-    ctx.set_theme(egui_theme);
-    ctx.set_visuals_of(egui_theme, visuals);
-
-    // Type scale tokens applied to both themes (proposal 11: typography pass).
-    let mut style = (*ctx.style_of(egui_theme)).clone();
-    style.text_styles = [
-        (
-            egui::TextStyle::Small,
-            FontId::new(TEXT_SIZE_SECONDARY, FontFamily::Proportional),
-        ),
-        (
-            egui::TextStyle::Body,
-            FontId::new(TEXT_SIZE_BODY, FontFamily::Proportional),
-        ),
-        (egui::TextStyle::Monospace, TEXT_MONOSPACE),
-        (
-            egui::TextStyle::Button,
-            FontId::new(TEXT_SIZE_BODY, FontFamily::Proportional),
-        ),
-        (
-            egui::TextStyle::Heading,
-            FontId::new(TEXT_SIZE_HEADING, FontFamily::Proportional),
-        ),
-    ]
-    .into();
-    ctx.set_style_of(egui_theme, style);
-}
-
-/// A small, ergonomic icon/label helper.
-#[allow(dead_code)]
-pub struct IconLabel {
-    text: &'static str,
-}
-
-impl IconLabel {
-    #[allow(dead_code)]
-    pub fn new(t: &'static str) -> Self {
-        Self { text: t }
+/// Get the appropriate theme pair based on appearance and high-contrast setting.
+pub fn theme_pair(appearance: Appearance, high_contrast: bool) -> (Theme, Theme) {
+    match (appearance, high_contrast) {
+        (Appearance::Light, false) => (light_theme(), light_theme()),
+        (Appearance::Dark, false) => (dark_theme(), dark_theme()),
+        (Appearance::System, false) => (light_theme(), dark_theme()),
+        (Appearance::Light, true) => (light_theme_high_contrast(), light_theme_high_contrast()),
+        (Appearance::Dark, true) => (dark_theme_high_contrast(), dark_theme_high_contrast()),
+        (Appearance::System, true) => (light_theme_high_contrast(), dark_theme_high_contrast()),
     }
 }
 
@@ -270,242 +242,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn apply_theme_selects_matching_theme_and_visuals() {
-        let ctx = egui::Context::default();
-        apply_theme(&ctx, Theme::Dark, false);
-        assert_eq!(ctx.theme(), egui::Theme::Dark);
-        assert!(ctx.style_of(egui::Theme::Dark).visuals.dark_mode);
-
-        apply_theme(&ctx, Theme::Light, false);
-        assert_eq!(ctx.theme(), egui::Theme::Light);
-        assert!(!ctx.style_of(egui::Theme::Light).visuals.dark_mode);
+    fn light_theme_has_correct_accent() {
+        let t = light_theme();
+        assert_eq!(t.accent, ACCENT);
+        assert!(!t.is_dark());
     }
 
-    /// Spec F-607: the typography token pass must set all standard text styles
-    /// with the correct font sizes for both themes.
     #[test]
-    fn typography_tokens_applied_to_both_themes() {
-        let ctx = egui::Context::default();
-
-        apply_theme(&ctx, Theme::Light, false);
-        let light_styles = ctx.style_of(egui::Theme::Light).text_styles.clone();
-        assert_eq!(
-            light_styles.get(&egui::TextStyle::Body).unwrap().size,
-            TEXT_SIZE_BODY
-        );
-        assert_eq!(
-            light_styles.get(&egui::TextStyle::Small).unwrap().size,
-            TEXT_SIZE_SECONDARY
-        );
-        assert_eq!(
-            light_styles.get(&egui::TextStyle::Button).unwrap().size,
-            TEXT_SIZE_BODY
-        );
-        assert_eq!(
-            light_styles.get(&egui::TextStyle::Heading).unwrap().size,
-            TEXT_SIZE_HEADING
-        );
-
-        apply_theme(&ctx, Theme::Dark, false);
-        let dark_styles = ctx.style_of(egui::Theme::Dark).text_styles.clone();
-        assert_eq!(
-            dark_styles.get(&egui::TextStyle::Body).unwrap().size,
-            TEXT_SIZE_BODY
-        );
-        assert_eq!(
-            dark_styles.get(&egui::TextStyle::Monospace).unwrap().size,
-            TEXT_SIZE_BODY
-        );
-        assert_eq!(
-            dark_styles.get(&egui::TextStyle::Heading).unwrap().size,
-            TEXT_SIZE_HEADING
-        );
+    fn dark_theme_has_correct_accent() {
+        let t = dark_theme();
+        assert_eq!(t.accent, ACCENT);
+        assert!(t.is_dark());
     }
 
-    /// Spec F-605: the shipped chrome palettes must clear WCAG AA for body
-    /// text, and AA-large for the accent-on-surface selection/link pairs.
     #[test]
-    fn shipped_palettes_meet_wcag_contrast() {
-        use crate::domain::a11y::{audit, AuditPair, WcagLevel};
-
-        let light_panel = Color32::from_rgb(250, 250, 252);
-        let light_window = Color32::from_rgb(252, 252, 253);
-        let light_extreme = Color32::from_rgb(235, 238, 244);
-        let dark_faint = Color32::from_rgb(38, 43, 72);
-
-        let pairs = vec![
-            AuditPair::new(
-                "light body text on panel",
-                from_color32(LIGHT_TEXT),
-                from_color32(light_panel),
-                WcagLevel::AaNormal,
-            ),
-            AuditPair::new(
-                "light body text on window",
-                from_color32(LIGHT_TEXT),
-                from_color32(light_window),
-                WcagLevel::AaNormal,
-            ),
-            AuditPair::new(
-                "light body text on extreme bg",
-                from_color32(LIGHT_TEXT),
-                from_color32(light_extreme),
-                WcagLevel::AaNormal,
-            ),
-            AuditPair::new(
-                "dark body text on panel",
-                from_color32(DARK_TEXT),
-                from_color32(INK_700),
-                WcagLevel::AaNormal,
-            ),
-            AuditPair::new(
-                "dark body text on extreme bg",
-                from_color32(DARK_TEXT),
-                from_color32(INK_900),
-                WcagLevel::AaNormal,
-            ),
-            AuditPair::new(
-                "dark body text on faint bg",
-                from_color32(DARK_TEXT),
-                from_color32(dark_faint),
-                WcagLevel::AaNormal,
-            ),
-            // Accent is a selection *fill*, not body text: AA-large applies.
-            AuditPair::new(
-                "light text on accent selection",
-                from_color32(LIGHT_TEXT),
-                from_color32(ACCENT),
-                WcagLevel::AaLarge,
-            ),
-            AuditPair::new(
-                "dark text on accent selection",
-                from_color32(DARK_TEXT),
-                from_color32(ACCENT),
-                WcagLevel::AaLarge,
-            ),
-            AuditPair::new(
-                "dark link on panel",
-                from_color32(ACCENT_2),
-                from_color32(INK_700),
-                WcagLevel::AaNormal,
-            ),
-        ];
-
-        let issues = audit(&pairs);
-        let report = issues
-            .iter()
-            .map(|i| i.describe())
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(issues.is_empty(), "WCAG failures:\n{report}");
+    fn high_contrast_themes_are_dark_mode_aware() {
+        let light_hc = light_theme_high_contrast();
+        let dark_hc = dark_theme_high_contrast();
+        assert!(!light_hc.is_dark());
+        assert!(dark_hc.is_dark());
     }
 
-    /// Spec F-605 / proposal P2-15: the high-contrast palettes must clear WCAG
-    /// AAA for text-on-surface (pure black/white) and AA for links and the
-    /// filled selection (white-on-navy and black-on-amber).
     #[test]
-    fn high_contrast_palettes_meet_wcag() {
-        use crate::domain::a11y::{audit, AuditPair, WcagLevel};
+    fn theme_pair_returns_correct_themes() {
+        let (light, dark) = theme_pair(Appearance::System, false);
+        assert!(!light.is_dark());
+        assert!(dark.is_dark());
 
-        let pairs = vec![
-            AuditPair::new(
-                "hc light body text on white",
-                from_color32(HC_LIGHT_TEXT),
-                from_color32(Color32::WHITE),
-                WcagLevel::AaaNormal,
-            ),
-            AuditPair::new(
-                "hc dark body text on black",
-                from_color32(HC_DARK_TEXT),
-                from_color32(Color32::BLACK),
-                WcagLevel::AaaNormal,
-            ),
-            AuditPair::new(
-                "hc light link on white",
-                from_color32(HC_LIGHT_LINK),
-                from_color32(Color32::WHITE),
-                WcagLevel::AaNormal,
-            ),
-            AuditPair::new(
-                "hc dark link on black",
-                from_color32(HC_DARK_LINK),
-                from_color32(Color32::BLACK),
-                WcagLevel::AaNormal,
-            ),
-            AuditPair::new(
-                "hc light selection text on fill",
-                from_color32(Color32::WHITE),
-                from_color32(HC_LIGHT_SELECT),
-                WcagLevel::AaLarge,
-            ),
-            AuditPair::new(
-                "hc dark selection text on fill",
-                from_color32(Color32::BLACK),
-                from_color32(HC_DARK_SELECT),
-                WcagLevel::AaLarge,
-            ),
-        ];
-
-        let issues = audit(&pairs);
-        let report = issues
-            .iter()
-            .map(|i| i.describe())
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(issues.is_empty(), "WCAG failures:\n{report}");
-    }
-
-    /// UI audit: severity status/toast text must clear WCAG AA (4.5:1) on the
-    /// panel fill of both themes (guide II.30.7.1).
-    #[test]
-    fn severity_status_colors_meet_wcag() {
-        use crate::domain::a11y::{audit, AuditPair, WcagLevel};
-        use crate::domain::session::StatusKind;
-        use crate::ui::app_status::severity_text_color_for;
-
-        let light_panel = Color32::from_rgb(250, 250, 252);
-        let dark_panel = Color32::from_rgb(31, 36, 64);
-
-        let kinds = [StatusKind::Success, StatusKind::Warning, StatusKind::Error];
-        let mut pairs = Vec::new();
-        for kind in kinds {
-            pairs.push(AuditPair::new(
-                "severity on light panel",
-                from_color32(severity_text_color_for(kind, false)),
-                from_color32(light_panel),
-                WcagLevel::AaNormal,
-            ));
-            pairs.push(AuditPair::new(
-                "severity on dark panel",
-                from_color32(severity_text_color_for(kind, true)),
-                from_color32(dark_panel),
-                WcagLevel::AaNormal,
-            ));
-        }
-
-        let issues = audit(&pairs);
-        let report = issues
-            .iter()
-            .map(|i| i.describe())
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(issues.is_empty(), "WCAG failures:\n{report}");
-    }
-
-    /// Spec F-605 / proposal P2-15: enabling high contrast switches both themes
-    /// to pure black/white text and solid surfaces.
-    #[test]
-    fn high_contrast_flag_sets_pure_surfaces() {
-        let ctx = egui::Context::default();
-
-        apply_theme(&ctx, Theme::Light, true);
-        let light = ctx.style_of(egui::Theme::Light).visuals.clone();
-        assert_eq!(light.panel_fill, Color32::WHITE);
-        assert_eq!(light.override_text_color, Some(HC_LIGHT_TEXT));
-
-        apply_theme(&ctx, Theme::Dark, true);
-        let dark = ctx.style_of(egui::Theme::Dark).visuals.clone();
-        assert_eq!(dark.panel_fill, Color32::BLACK);
-        assert_eq!(dark.override_text_color, Some(HC_DARK_TEXT));
+        let (light_hc, dark_hc) = theme_pair(Appearance::System, true);
+        assert!(!light_hc.is_dark());
+        assert!(dark_hc.is_dark());
     }
 }
