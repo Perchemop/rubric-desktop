@@ -6,6 +6,8 @@
 
 use cpui::{Appearance, Color, Theme};
 
+use crate::domain::style::Color as DomainColor;
+
 /// Rubric brand accent (green) used for selection and highlights.
 /// Matches the current brand: #16a34a (green-600)
 const ACCENT: Color = Color::from_rgb(0x16, 0xa3, 0x4a);
@@ -50,6 +52,11 @@ const CONTROL_RADIUS_LG: f32 = 8.0;
 /// Spacing tokens
 const SPACING: f32 = 8.0;
 const MOTION: f32 = 0.12;
+
+/// Convert domain Color to cpui Color.
+pub fn to_color(c: DomainColor) -> Color {
+    Color::from_rgba(c.r, c.g, c.b, c.a)
+}
 
 /// Build the light theme for Rubric.
 pub fn light_theme() -> Theme {

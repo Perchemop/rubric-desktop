@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use cpui::{App, Bitmap, Color, Options, Point, Rect, Ui, Vec2, Window};
+use cpui::{Align2, App, Bitmap, Color, Event, Key, Modifiers, Options, PointerButton, Point, Rect, RichText, Side, Style, TextAntialias, TextScale, Tooltip, Ui, Vec2, Window, Appearance, AppControl, Waker};
 
 use crate::data::{
     autosave, autosave_due, load_prefs, load_project, load_recent, normalise_project_filename,
@@ -2266,8 +2266,8 @@ impl RubricApp {
     pub(crate) fn set_theme(&mut self, ui: &mut Ui, theme: Theme) {
         self.theme = theme;
         ui.set_themes(
-            cpui::Theme::light().with_accent(cpui::Color::hex(0x16a34a)),
-            cpui::Theme::dark().with_accent(cpui::Color::hex(0x16a34a)),
+            cpui::Theme::light().with_accent(Color::hex(0x16a34a)),
+            cpui::Theme::dark().with_accent(Color::hex(0x16a34a)),
         );
         match save_prefs(&self.build_prefs()) {
             Ok(()) => self.set_status(StatusKind::Success, format!("Theme: {}", theme.label())),
@@ -2282,7 +2282,7 @@ impl RubricApp {
     /// (a11y A3 / proposal P2-15).
     pub(crate) fn set_high_contrast(&mut self, ui: &mut Ui, enabled: bool) {
         self.high_contrast = enabled;
-        let accent = cpui::Color::hex(0x16a34a);
+        let accent = Color::hex(0x16a34a);
         if enabled {
             ui.set_themes(
                 cpui::Theme::light().with_accent(accent).with_high_contrast(true),
@@ -2976,24 +2976,21 @@ fn key_to_shortcut_char(key: Key) -> Option<char> {
 
 impl RubricApp {
     /// Headless-friendly logic pass: input processing and state updates with
-    /// no painting. The eframe `App::logic` shim delegates here, and so can
-    /// headless harnesses (guide II.27.12, gap G4 seam) — no `Frame` needed.
-    pub fn run_logic(&mut self, ctx: &egui::Context) {
+    /// no painting. The cpui `App::ui` shim delegates here, and so can
+    /// headless harnesses (guide II.27.12, gap G4 seam).
+    pub fn run_logic(&mut self, ui: &mut Ui) {
         // Drag-and-drop import (UI audit P0-2): a dropped PDF enters the
         // same pipeline as File ▸ Import PDF… (including the dirty-check
         // park); other extensions are ignored. Only the first PDF in a
         // multi-file drop is taken — installing two would just replace one
-        // with the other. egui clears `dropped_files` next frame.
-        let dropped_pdf = ctx
-            .input(|i| i.raw.dropped_files.clone())
-            .into_iter()
-            .find(|f| {
-                f.path()
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
-            });
+        // with the other.
+        let dropped_files = ui.dropped_files();
+        let dropped_pdf = dropped_files.iter().find(|f| {
+            f.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        });
         if let Some(file) = dropped_pdf {
-            self.import_pdf_from_path(file.path());
+            self.import_pdf_from_path(file);
         }
 
         // Split Wheel overlay (F-607-T2): while a panel is being dragged out
@@ -3002,12 +2999,12 @@ impl RubricApp {
         // releasing the pointer over a zone commits it — the dropped panel
         // group becomes visible and focused.
         if self.panel_manager.dragging.is_some() {
-            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if ui.key_pressed(Key::Escape) {
                 self.panel_manager.cancel_drag();
                 self.split_wheel.hide();
                 self.set_toast(StatusKind::Info, "Panel move cancelled");
             } else {
-                let pointer = ctx.input(|i| i.pointer.hover_pos());
+                let pointer = ui.pointer();
                 if let Some(pos) = pointer {
                     // Only restart the fade-in on the first frame of the drag;
                     // afterwards just track the pointer so the 100 ms
@@ -3019,7 +3016,7 @@ impl RubricApp {
                     }
                 }
                 self.panel_manager.active_zone = pointer.and_then(|p| self.split_wheel.hit_zone(p));
-                if ctx.input(|i| i.pointer.any_released()) {
+                if ui.input().pointer.any_released() {
                     let zone = self.panel_manager.active_zone;
                     let dragged = self.panel_manager.dragging.clone();
                     self.panel_manager.cancel_drag();
@@ -3078,254 +3075,204 @@ impl RubricApp {
             })
         });
         self.ui.can_delete = can_delete;
-        // Computed before `ctx.input` so the immutable borrow of `ctx` for
-        // `egui_wants_keyboard_input` does not overlap the input closure.
-        let wants_kb = ctx.egui_wants_keyboard_input();
-        ctx.input(|i| {
-            let editing = self.ui.text_edit.is_some();
-            // `wants_kb` gates every destructive/shortcut branch: while the
-            // user is typing in ANY egui text field (Markups List search,
-            // inspector subject/author/layer-rename/comment), Backspace and
-            // Delete must edit the text, not delete the selected markup, and
-            // Ctrl+Z/Ctrl+Y must not run history under the user's hands
-            // (full-app audit B1).
-            if (i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
-                && !editing
-                && !wants_kb
+        // `wants_kb` gates every destructive/shortcut branch: while the
+        // user is typing in ANY text field (Markups List search,
+        // inspector subject/author/layer-rename/comment), Backspace and
+        // Delete must edit the text, not delete the selected markup, and
+        // Ctrl+Z/Ctrl+Y must not run history under the user's hands
+        // (full-app audit B1).
+        let wants_kb = ui.wants_keyboard_input();
+        let editing = self.ui.text_edit.is_some();
+        if (ui.key_pressed(Key::Delete) || ui.key_pressed(Key::Backspace))
+            && !editing
+            && !wants_kb
+        {
+            self.delete_selected();
+        }
+        // Arrow keys nudge the selected markup(s) (P1-9 accessibility).
+        if !editing && !wants_kb {
+            let (dx, dy) = if ui.key_pressed(Key::ArrowLeft) {
+                (-1.0, 0.0)
+            } else if ui.key_pressed(Key::ArrowRight) {
+                (1.0, 0.0)
+            } else if ui.key_pressed(Key::ArrowUp) {
+                (0.0, -1.0)
+            } else if ui.key_pressed(Key::ArrowDown) {
+                (0.0, 1.0)
+            } else {
+                (0.0, 0.0)
+            };
+            if dx != 0.0 || dy != 0.0 {
+                self.nudge_selected(dx, dy);
+            }
+        }
+        let mods = ui.input().modifiers;
+        if mods.command && ui.key_pressed(Key::Z) && !mods.shift && !wants_kb {
+            // Never mutate history mid-edit: undoing past the markup's
+            // creation would leave a stale `text_edit` pointing at a
+            // markup that no longer exists.
+            if self.ui.text_edit.is_some() {
+                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
+            } else if self.history.undo() {
+                self.ui.dirty = true;
+                self.clear_selection();
+            }
+        }
+        if mods.command && ui.key_pressed(Key::Y) && !wants_kb {
+            if self.ui.text_edit.is_some() {
+                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
+            } else if self.history.redo() {
+                self.ui.dirty = true;
+                self.clear_selection();
+            }
+        }
+        if mods.command && ui.key_pressed(Key::O) {
+            // Native dialog must run on the main thread; the logic() handler
+            // runs on it, so calling rfd here is safe.
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Rubric project", &["rubric.json"])
+                .pick_file()
             {
-                self.delete_selected();
+                self.open_project_path(path);
             }
-            // Arrow keys nudge the selected markup(s) (P1-9 accessibility).
-            if !editing && !wants_kb {
-                let (dx, dy) = if i.key_pressed(egui::Key::ArrowLeft) {
-                    (-1.0, 0.0)
-                } else if i.key_pressed(egui::Key::ArrowRight) {
-                    (1.0, 0.0)
-                } else if i.key_pressed(egui::Key::ArrowUp) {
-                    (0.0, -1.0)
-                } else if i.key_pressed(egui::Key::ArrowDown) {
-                    (0.0, 1.0)
-                } else {
-                    (0.0, 0.0)
-                };
-                if dx != 0.0 || dy != 0.0 {
-                    self.nudge_selected(dx, dy);
+        }
+        if mods.command && !mods.shift && ui.key_pressed(Key::S) {
+            // save_project_to sets an accurate "Saved" / "Save failed: …"
+            // status; no override here. The shift guard keeps Ctrl+Shift+S
+            // (Save As) from also firing the plain save (UI audit P1-4).
+            self.save_project_action();
+        }
+        if mods.command && mods.shift && ui.key_pressed(Key::S) {
+            self.save_project_as_action();
+        }
+        if mods.command && ui.key_pressed(Key::I) {
+            self.import_pdf_dialog();
+        }
+        if mods.command && ui.key_pressed(Key::P) {
+            self.print_page(ui);
+        }
+        if mods.command && ui.key_pressed(Key::Plus) {
+            self.set_zoom_level(self.ui.zoom * 1.25);
+        }
+        if mods.command && ui.key_pressed(Key::Minus) {
+            self.set_zoom_level(self.ui.zoom * 0.8);
+        }
+        if mods.command && ui.key_pressed(Key::Num0) {
+            self.fit_page();
+        }
+        // Panel toggles (UI redesign T5): Ctrl+1 left panel, Ctrl+2
+        // inspector, Ctrl+3 bottom panel. Focus mode hides everything, so
+        // Ctrl+0 (or the View menu) leaves it.
+        if mods.command && ui.key_pressed(Key::Num1) && !wants_kb {
+            self.toggle_left_panel();
+        }
+        if mods.command && ui.key_pressed(Key::Num2) && !wants_kb {
+            self.toggle_inspector();
+        }
+        if mods.command && ui.key_pressed(Key::Num3) && !wants_kb {
+            self.toggle_bottom_panel();
+        }
+        if mods.command && ui.key_pressed(Key::A) && !wants_kb {
+            // Select All on the current page (full-app audit M5/M10); the
+            // same path as Edit ▸ Select All.
+            if self.ui.text_edit.is_some() {
+                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
+            } else {
+                self.select_all_on_page();
+            }
+        }
+        if mods.command && ui.key_pressed(Key::D) && !wants_kb {
+            // Duplicate the selection (v0.4 gap #6); same path as the menu.
+            if self.ui.text_edit.is_some() {
+                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
+            } else {
+                self.duplicate_selected();
+            }
+        }
+        if mods.command && ui.key_pressed(Key::Tab) && !wants_kb {
+            let project = self.history.current();
+            let n = project.documents.len();
+            if n > 1 {
+                let cur = project.active_document;
+                let next = (cur + 1) % n;
+                if let Some(id) = project.documents.get(next).map(|d| d.id) {
+                    self.switch_active_document(id);
                 }
             }
-            if i.modifiers.command && i.key_pressed(egui::Key::Z) && !i.modifiers.shift && !wants_kb
-            {
-                // Never mutate history mid-edit: undoing past the markup's
-                // creation would leave a stale `text_edit` pointing at a
-                // markup that no longer exists.
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else if self.history.undo() {
-                    self.ui.dirty = true;
-                    self.clear_selection();
+        }
+        if ui.key_pressed(Key::PageUp) && !wants_kb {
+            // Never switch pages mid-edit: the edit context would be lost
+            // and the text could be committed onto the wrong page.
+            if self.ui.text_edit.is_some() {
+                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
+            } else if self.ui.current_page > 0 {
+                self.jump_to_page(self.ui.current_page - 1);
+            }
+        }
+        if ui.key_pressed(Key::PageDown) && !wants_kb {
+            // Never switch pages mid-edit: the edit context would be lost
+            // and the text could be committed onto the wrong page.
+            if self.ui.text_edit.is_some() {
+                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
+            } else {
+                let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
+                if count > 0 && self.ui.current_page + 1 < count {
+                    self.jump_to_page(self.ui.current_page + 1);
                 }
             }
-            if i.modifiers.command && i.key_pressed(egui::Key::Y) && !wants_kb {
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else if self.history.redo() {
-                    self.ui.dirty = true;
-                    self.clear_selection();
-                }
+        }
+        if ui.key_pressed(Key::Escape) {
+            if self.report_export.is_some() {
+                self.report_export = None;
+            } else if self.ui.calibration.is_some() {
+                // Close the calibration dialog without touching the scale
+                // (v0.4 gap #4): no snapshot, nothing changed.
+                self.cancel_calibration();
+            } else if self.ui.text_edit.is_some() {
+                // Discard the in-progress text edit, no snapshot.
+                self.ui.text_edit = None;
+                self.set_toast(StatusKind::Info, "Text edit cancelled");
+            } else {
+                // Abort the draft and consume the current (still held) drag, so
+                // canvas.rs does not immediately start a new one.
+                self.ui.draw_cancelled = true;
+                self.draw = DrawState::Idle;
+                self.ui.move_selection = false;
+                self.clear_selection();
             }
-            if i.modifiers.command && i.key_pressed(egui::Key::O) {
-                // Native dialog must run on the main thread; the logic() handler
-                // runs on it, so calling rfd here is safe.
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("Rubric project", &["rubric.json"])
-                    .pick_file()
-                {
-                    self.open_project_path(path);
-                }
-            }
-            if i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::S) {
-                // save_project_to sets an accurate "Saved" / "Save failed: …"
-                // status; no override here. The shift guard keeps Ctrl+Shift+S
-                // (Save As) from also firing the plain save (UI audit P1-4).
-                self.save_project_action();
-            }
-            if i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::S) {
-                self.save_project_as_action();
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::I) {
-                self.import_pdf_dialog();
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::P) {
-                self.print_page(ctx);
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::Plus) {
-                self.set_zoom_level(self.ui.zoom * 1.25);
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::Minus) {
-                self.set_zoom_level(self.ui.zoom * 0.8);
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::Num0) {
-                self.fit_page();
-            }
-            // Panel toggles (UI redesign T5): Ctrl+1 left panel, Ctrl+2
-            // inspector, Ctrl+3 bottom panel. Focus mode hides everything, so
-            // Ctrl+0 (or the View menu) leaves it.
-            if i.modifiers.command && i.key_pressed(egui::Key::Num1) && !wants_kb {
-                self.toggle_left_panel();
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::Num2) && !wants_kb {
-                self.toggle_inspector();
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::Num3) && !wants_kb {
-                self.toggle_bottom_panel();
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::A) && !wants_kb {
-                // Select All on the current page (full-app audit M5/M10); the
-                // same path as Edit ▸ Select All.
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else {
-                    self.select_all_on_page();
-                }
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::D) && !wants_kb {
-                // Duplicate the selection (v0.4 gap #6); same path as the menu.
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else {
-                    self.duplicate_selected();
-                }
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::Tab) && !wants_kb {
-                let project = self.history.current();
-                let n = project.documents.len();
-                if n > 1 {
-                    let cur = project.active_document;
-                    let next = (cur + 1) % n;
-                    if let Some(id) = project.documents.get(next).map(|d| d.id) {
-                        self.switch_active_document(id);
-                    }
-                }
-            }
-            if i.key_pressed(egui::Key::PageUp) && !wants_kb {
-                // Never switch pages mid-edit: the edit context would be lost
-                // and the text could be committed onto the wrong page.
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else if self.ui.current_page > 0 {
-                    self.jump_to_page(self.ui.current_page - 1);
-                }
-            }
-            if i.key_pressed(egui::Key::PageDown) && !wants_kb {
-                // Never switch pages mid-edit: the edit context would be lost
-                // and the text could be committed onto the wrong page.
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else {
-                    let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
-                    if count > 0 && self.ui.current_page + 1 < count {
-                        self.jump_to_page(self.ui.current_page + 1);
-                    }
-                }
-            }
-            if i.key_pressed(egui::Key::Escape) {
-                if self.report_export.is_some() {
-                    self.report_export = None;
-                } else if self.ui.calibration.is_some() {
-                    // Close the calibration dialog without touching the scale
-                    // (v0.4 gap #4): no snapshot, nothing changed.
-                    self.cancel_calibration();
-                } else if self.ui.text_edit.is_some() {
-                    // Discard the in-progress text edit, no snapshot.
-                    self.ui.text_edit = None;
-                    self.set_toast(StatusKind::Info, "Text edit cancelled");
-                } else {
-                    // Abort the draft and consume the current (still held) drag, so
-                    // canvas.rs does not immediately start a new one.
-                    self.ui.draw_cancelled = true;
-                    self.draw = DrawState::Idle;
-                    self.ui.move_selection = false;
-                    self.clear_selection();
-                }
-            }
+        }
 
-            // Unmodified-key tool shortcuts (V = Select, R = Rectangle,
-            // 1 = Measure Length, ...). Blocked while editing text, while any
-            // widget wants the keyboard, or when Ctrl/Alt/Super is held (so
-            // Ctrl+Z/O/S etc. keep working). Shift is allowed: we match the
-            // egui `Key` variant, not the typed character.
-            if !editing
-                && !wants_kb
-                && !i.modifiers.ctrl
-                && !i.modifiers.alt
-                && !i.modifiers.command
-            {
-                for event in &i.events {
-                    if let egui::Event::Key {
-                        key, pressed: true, ..
-                    } = event
-                    {
-                        if let Some(c) = key_to_shortcut_char(*key) {
-                            if let Some(tool) = Tool::from_shortcut_key(c) {
-                                self.select_tool(tool);
-                                break;
-                            }
+        // Unmodified-key tool shortcuts (V = Select, R = Rectangle,
+        // 1 = Measure Length, ...). Blocked while editing text, while any
+        // widget wants the keyboard, or when Ctrl/Alt/Super is held (so
+        // Ctrl+Z/O/S etc. keep working). Shift is allowed: we match the
+        // cpui `Key` variant, not the typed character.
+        if !editing
+            && !wants_kb
+            && !mods.ctrl
+            && !mods.alt
+            && !mods.command
+        {
+            for event in &ui.input().events {
+                if let Event::Key { key, pressed: true, .. } = event {
+                    if let Some(c) = key_to_shortcut_char(*key) {
+                        if let Some(tool) = Tool::from_shortcut_key(c) {
+                            self.select_tool(tool);
+                            break;
                         }
                     }
                 }
             }
-        });
+        }
 
         // Audit M1: the OS close button (and any window-manager close) must not
-        // discard unsaved work. egui 0.36 exits the root viewport after this
-        // frame unless `CancelClose` is sent, so veto the close while the
-        // project is dirty and route it through the same confirmation as
-        // File ▸ Quit.
-        let close_requested = ctx.input(|i| i.viewport().close_requested());
-        if close_requested && !self.force_close {
-            match crate::ui::auto_save_profile::preference(&self.settings) {
-                Some(true) => {
-                    let profile = crate::data::profile_store::build_profile_from_state(
-                        self.active_profile.clone(),
-                        "Auto-saved on close".to_string(),
-                        self.panel_manager.serialize_layout(),
-                        Some(self.toolbar_manager.to_profile_config()),
-                        self.theme,
-                        self.measurement_defaults(),
-                        self.canvas_settings(),
-                    );
-                    if let Err(e) = self.profile_store.save_profile(&profile) {
-                        self.set_status(
-                            crate::ui::app::StatusKind::Error,
-                            format!("Auto-save failed: {}", e),
-                        );
-                    }
-                }
-                // Some(false) => auto-save disabled, nothing to do
-                Some(false) => { /* auto-save disabled, nothing to do */ }
-                None => {
-                    crate::ui::auto_save_profile::prompt_on_close(&mut self.settings);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                    self.set_status(
-                        crate::ui::app::StatusKind::Info,
-                        "Update active profile with current layout?",
-                    );
-                }
-            }
-
-            if self.ui.dirty && !self.force_close {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.ui.quit_confirm = true;
-                self.set_status(
-                    crate::ui::app::StatusKind::Warning,
-                    "The project has unsaved changes \u{2014} save or confirm to quit",
-                );
-            }
-        }
-        self.force_close = false;
+        // discard unsaved work. cpui handles close requests via `App::close_requested`.
+        // The `force_close` flag is set when the user explicitly confirms quit.
+        // This is now handled in `close_requested` method.
     }
 
     /// Headless-friendly paint pass: every panel and the canvas, drawn into a
-    /// plain root `egui::Ui`. The eframe `App::ui` shim delegates here, and so
+    /// plain root `Ui`. The cpui `App::ui` shim delegates here, and so
     /// can headless harnesses (guide II.27.12, gap G4 seam) — no `Frame`
     /// needed.
     pub fn draw_ui(&mut self, ui: &mut Ui) {
@@ -3344,13 +3291,12 @@ impl RubricApp {
             } else {
                 base
             };
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::Title(title));
+            ui.set_title(title);
             self.title_shown_dirty = self.ui.dirty;
             self.title_dirty = false;
         }
-        egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
-        egui::Panel::top("toolbar").show(ui, |ui| self.top_bar(ui));
+        ui.menu_bar(|ui| self.menu_bar(ui));
+        ui.top_bar(|ui| self.top_bar(ui));
 
         // Panel Access Bar (F-607-T4): left-edge strip listing the app's
         // panel groups. Click toggles the panel (same path as Ctrl+1..3);
@@ -3379,11 +3325,7 @@ impl RubricApp {
             ];
             let bar = &mut self.access_bar;
             let width = bar.width();
-            egui::Panel::left("panel_access_bar")
-                .resizable(false)
-                .exact_size(width)
-                .show(ui, |ui| bar.show(ui, &entries))
-                .inner
+            ui.sidebar_left(width, |ui| bar.show(ui, &entries))
         };
         match bar_action {
             crate::ui::panel_access_bar::AccessBarAction::Toggled(0) => self.toggle_left_panel(),
@@ -3416,8 +3358,7 @@ impl RubricApp {
         } else {
             false
         };
-        egui::Panel::bottom("status")
-            .show(ui, |ui| crate::ui::app_status::draw_status_bar(self, ui));
+        ui.bottom_bar(|ui| crate::ui::app_status::draw_status_bar(self, ui));
 
         // Unified bottom panel (UI redesign T3): Markups List | Quantities in
         // one tabbed container. Opens the condition dialog on request and
@@ -3449,29 +3390,29 @@ impl RubricApp {
 
         // Update-check result (guide §7.2): honest state — running, up to date,
         // available, or could-not-check. Never blocks the UI loop.
-        self.draw_update_result(ui.ctx());
+        self.draw_update_result(ui);
 
         // Release-notes popup (guide §9, §12.1): opened from the subtle
         // bottom-right version label. Content is embedded at build time.
-        crate::ui::release_notes::draw_release_notes(self, ui.ctx());
+        crate::ui::release_notes::draw_release_notes(self, ui);
 
         // Bug report dialog (guide §7.1): preview + editable notes; nothing is
         // sent until the user explicitly chooses to.
-        self.draw_bug_report(ui.ctx());
+        self.draw_bug_report(ui);
 
         // Calibration dialog (v0.4 gap #4): confirm the real distance of the
         // drawn reference segment and rewrite the page scale.
         // Dialog drawing code extracted to ui/app_dialogs.rs
-        app_dialogs::draw_calibration_dialog(self, ui.ctx());
-        app_dialogs::draw_takeoff_dialog(self, ui.ctx());
-        app_dialogs::draw_about_window(self, ui.ctx());
-        app_dialogs::draw_keyboard_shortcuts(self, ui.ctx());
-        app_dialogs::draw_user_guide(self, ui.ctx());
-        app_dialogs::draw_quit_confirm(self, ui.ctx());
-        app_dialogs::draw_replace_unsaved(self, ui.ctx());
-        crate::ui::profile_manager_dialog::draw(self, ui.ctx());
-        crate::ui::save_profile_dialog::draw(self, ui.ctx());
-        crate::ui::auto_save_profile::draw(self, ui.ctx());
+        app_dialogs::draw_calibration_dialog(self, ui);
+        app_dialogs::draw_takeoff_dialog(self, ui);
+        app_dialogs::draw_about_window(self, ui);
+        app_dialogs::draw_keyboard_shortcuts(self, ui);
+        app_dialogs::draw_user_guide(self, ui);
+        app_dialogs::draw_quit_confirm(self, ui);
+        app_dialogs::draw_replace_unsaved(self, ui);
+        crate::ui::profile_manager_dialog::draw(self, ui);
+        crate::ui::save_profile_dialog::draw(self, ui);
+        crate::ui::auto_save_profile::draw(self, ui);
 
         // Toolbar customization dialog (F-608): 4-pane live-preview editor.
         // Returns true when the config changed; the toolbar manager marks
@@ -3481,7 +3422,7 @@ impl RubricApp {
             let state = &mut self.toolbar_customize_state;
             let toolbars = &mut self.toolbar_manager.toolbars;
             let lock = &mut self.toolbar_manager.lock;
-            if crate::ui::toolbar_customize_dialog::show(ui.ctx(), state, &commands, toolbars, lock)
+            if crate::ui::toolbar_customize_dialog::show(ui, state, &commands, toolbars, lock)
             {
                 self.toolbar_manager.set_dirty();
             }
@@ -3504,27 +3445,25 @@ impl RubricApp {
             for (id, name, dock) in custom {
                 let anchor = match dock {
                     crate::ui::toolbar_runtime::ToolbarDock::Left => {
-                        Some((egui::Align2::LEFT_CENTER, egui::vec2(6.0, 0.0)))
+                        Some((Align2::LEFT_CENTER, Vec2::new(6.0, 0.0)))
                     }
                     crate::ui::toolbar_runtime::ToolbarDock::Right => {
-                        Some((egui::Align2::RIGHT_CENTER, egui::vec2(-6.0, 0.0)))
+                        Some((Align2::RIGHT_CENTER, Vec2::new(-6.0, 0.0)))
                     }
                     crate::ui::toolbar_runtime::ToolbarDock::Bottom => {
-                        Some((egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -30.0)))
+                        Some((Align2::CENTER_BOTTOM, Vec2::new(0.0, -30.0)))
                     }
                     _ => None,
                 };
                 let mut active_command: Option<String> = None;
-                let mut win = egui::Window::new(name).resizable(false).collapsible(false);
-                if let Some((a, o)) = anchor {
-                    win = win.anchor(a, o);
-                }
-                win.show(ui.ctx(), |ui| {
-                    self.toolbar_manager
-                        .render_custom_toolbar(ui, &id, &mut active_command);
+                ui.dialog(name, &mut true, |ui| {
+                    ui.container(Style::default().resizable(false).collapsible(false), |ui| {
+                        self.toolbar_manager
+                            .render_custom_toolbar(ui, &id, &mut active_command);
+                    });
                 });
                 if let Some(cmd_id) = active_command {
-                    self.execute_toolbar_command(ui.ctx(), &cmd_id);
+                    self.execute_toolbar_command(ui, &cmd_id);
                 }
             }
         }
@@ -3539,17 +3478,13 @@ impl RubricApp {
         let mut do_export = false;
         let mut open = true;
         if let Some(state) = self.report_export.as_mut() {
-            egui::Window::new("Export Report")
-                .open(&mut open)
-                .show(ui.ctx(), |ui| {
+            ui.dialog("Export Report", &mut open, |ui| {
                     ui.label(format!(
                         "Project: {}  ·  {} markups",
                         state.project_title, state.total_markups
                     ));
                     ui.separator();
-                    egui::ComboBox::from_label("Group by")
-                        .selected_text(state.group_key.as_str())
-                        .show_ui(ui, |ui| {
+                    ui.select(&mut state.group_key, ReportGroupKey::ALL, |k| k.as_str());
                             for key in ReportGroupKey::ALL {
                                 ui.selectable_value(&mut state.group_key, key, key.as_str());
                             }
@@ -3617,8 +3552,7 @@ impl RubricApp {
         // rate-limited like the autosave above.
         self.maybe_evict_disk_cache();
 
-        ui.ctx()
-            .request_repaint_after(Duration::from_secs_f32(0.25));
+        ui.request_repaint_after(Duration::from_secs_f32(0.25));
     }
 }
 
@@ -3650,12 +3584,64 @@ impl RubricApp {
 }
 
 impl App for RubricApp {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut Frame) {
-        self.run_logic(ctx);
+    fn ui(&mut self, ui: &mut Ui) {
+        self.run_logic(ui);
+        self.draw_ui(ui);
     }
 
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
-        self.draw_ui(ui);
+    fn close_requested(&mut self, _window: Window) -> bool {
+        if self.ui.dirty && !self.force_close {
+            self.ui.quit_confirm = true;
+            self.set_status(
+                StatusKind::Warning,
+                "The project has unsaved changes \u{2014} save or confirm to quit",
+            );
+            false
+        } else {
+            true
+        }
+    }
+
+    fn update(&mut self, app: &mut AppControl<'_>) {
+        // Handle auto-save profile on close preference
+        if self.ui.quit_confirm && !self.force_close {
+            match crate::ui::auto_save_profile::preference(&self.settings) {
+                Some(true) => {
+                    let profile = crate::data::profile_store::build_profile_from_state(
+                        self.active_profile.clone(),
+                        "Auto-saved on close".to_string(),
+                        self.panel_manager.serialize_layout(),
+                        Some(self.toolbar_manager.to_profile_config()),
+                        self.theme,
+                        self.measurement_defaults(),
+                        self.canvas_settings(),
+                    );
+                    if let Err(e) = self.profile_store.save_profile(&profile) {
+                        self.set_status(
+                            StatusKind::Error,
+                            format!("Auto-save failed: {}", e),
+                        );
+                    }
+                    self.force_close = true;
+                    app.quit();
+                }
+                Some(false) => {
+                    // auto-save disabled, nothing to do
+                }
+                None => {
+                    crate::ui::auto_save_profile::prompt_on_close(&mut self.settings);
+                    self.set_status(
+                        StatusKind::Info,
+                        "Update active profile with current layout?",
+                    );
+                }
+            }
+        }
+        
+        // Default behavior: quit when no windows open
+        if app.windows().is_empty() {
+            app.quit();
+        }
     }
 }
 
@@ -3796,7 +3782,7 @@ mod headless_tests {
         let mut input = RawInput::default();
         input.screen_rect = Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
-            egui::vec2(1200.0, 800.0),
+            Vec2::new(1200.0, 800.0),
         ));
         frame(&mut app, &ctx, input);
         let screen = ctx.input(|i| i.viewport_rect());
@@ -3975,7 +3961,7 @@ mod kittest_tests {
     /// (logic pass, then paint pass with the root Ui).
     fn shell_harness(app: &mut RubricApp) -> egui_kittest::Harness<'_> {
         egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1100.0, 720.0))
+            .with_size(Vec2::new(1100.0, 720.0))
             .build_ui(|ui| {
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
@@ -4085,7 +4071,7 @@ mod kittest_tests {
         app.show_user_guide = true;
 
         let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1200.0, 800.0))
+            .with_size(Vec2::new(1200.0, 800.0))
             .allow_missing_glyphs()
             .build_ui(|ui| {
                 app.run_logic(ui.ctx());
@@ -4185,7 +4171,7 @@ mod docs_screenshots {
     /// show the real palette instead of egui's default).
     fn docs_harness_styled(app: &mut RubricApp, theme: Theme, high_contrast: bool) -> Harness<'_> {
         egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1400.0, 900.0))
+            .with_size(Vec2::new(1400.0, 900.0))
             .build_ui(move |ui| {
                 crate::ui::theme::apply_theme(ui.ctx(), theme, high_contrast);
                 app.run_logic(ui.ctx());

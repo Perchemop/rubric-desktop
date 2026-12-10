@@ -3,7 +3,7 @@
 //! The sidebar only renders when a document is open and has pages; a project
 //! with no PDF still shows numbered placeholders so navigation stays available.
 
-use eframe::egui::{self, Color32, FontId, Rect, Sense, StrokeKind, TextureHandle, Vec2};
+use cpui::{Button, Color, FontId, Rect, Sense, StrokeKind, TextureHandle, Ui, Vec2, Align2};
 
 use crate::data::render_worker::RenderWorker;
 use crate::domain::thumb_layout;
@@ -33,15 +33,15 @@ impl ThumbCache {
         &mut self,
         key_str: &str,
         pixels: &crate::data::render_worker::ThumbPixels,
-        ctx: &egui::Context,
+        ctx: &cpui::Context,
     ) {
         self.pending.remove(key_str);
         if pixels.outcome.is_ok() {
-            let image = egui::ColorImage::from_rgba_unmultiplied(
+            let image = cpui::ColorImage::from_rgba_unmultiplied(
                 [pixels.width as usize, pixels.height as usize],
                 &pixels.rgba,
             );
-            let texture = ctx.load_texture(key_str.to_owned(), image, egui::TextureOptions::LINEAR);
+            let texture = ctx.load_texture(key_str.to_owned(), image, cpui::TextureOptions::LINEAR);
             self.textures.insert(key_str.to_owned(), texture);
         } else {
             self.failed.insert(key_str.to_owned());
@@ -64,7 +64,7 @@ pub(crate) const THUMB_WIDTH_PX: u32 = 192;
 /// Returns `None` when nothing was clicked; the caller owns the document-level
 /// side effects (text-edit commit, undo snapshot) so this module stays a view.
 pub(crate) fn draw_pages(
-    ui: &mut egui::Ui,
+    ui: &mut Ui,
     page_count: usize,
     current_page: usize,
     source_pdf: Option<&Path>,
@@ -73,15 +73,15 @@ pub(crate) fn draw_pages(
 ) -> Option<usize> {
     let mut jumped = None;
 
-    ui.horizontal(|ui| {
+    ui.row().gap(8).children(|ui| {
         ui.heading("Pages");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(cpui::Layout::right_to_left(Align::Center), |ui| {
             ui.small(format!("{} page(s)", page_count))
         });
     });
     ui.separator();
 
-    egui::ScrollArea::vertical().show(ui, |ui| {
+    ui.scroll().h_fill().children(|ui| {
         let available = ui.available_width() as f64;
         let layout = thumb_layout(available, page_count, MIN_CELL, GAP);
         let cell_w = layout.cell_w as f32;
@@ -89,9 +89,7 @@ pub(crate) fn draw_pages(
         let per_row = layout.per_row.max(1);
 
         for row in 0..layout.rows {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = GAP as f32;
-                ui.spacing_mut().item_spacing.y = 0.0;
+            ui.row().gap(GAP as f32).children(|ui| {
                 for col in 0..per_row {
                     let index = row * per_row + col;
                     if index >= page_count {
@@ -102,8 +100,8 @@ pub(crate) fn draw_pages(
                         Sense::click(),
                     );
                     response.widget_info(|| {
-                        egui::WidgetInfo::labeled(
-                            egui::Role::Button,
+                        cpui::WidgetInfo::labeled(
+                            cpui::Role::Button,
                             true,
                             format!("Page {} thumbnail", index + 1),
                         )
@@ -123,16 +121,16 @@ pub(crate) fn draw_pages(
                         cache.failed.contains(&key.to_string())
                     });
                     let stroke = if is_current {
-                        egui::Stroke::new(2.0, ui.visuals().selection.bg_fill)
+                        cpui::Stroke::new(2.0, ui.theme().selection)
                     } else if page_failed {
-                        egui::Stroke::new(1.0, ui.visuals().error_fg_color)
+                        cpui::Stroke::new(1.0, ui.theme().danger)
                     } else {
-                        egui::Stroke::new(1.0, ui.visuals().widgets.inactive.bg_fill)
+                        cpui::Stroke::new(1.0, ui.theme().border)
                     };
                     let fill = if page_failed {
-                        ui.visuals().faint_bg_color
+                        ui.theme().faint_bg
                     } else {
-                        ui.visuals().extreme_bg_color
+                        ui.theme().extreme_bg
                     };
                     ui.painter()
                         .rect(thumb_rect, 3.0, fill, stroke, StrokeKind::Middle);
@@ -164,27 +162,27 @@ pub(crate) fn draw_pages(
                         match loaded {
                             Some(texture) => {
                                 let uv =
-                                    Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                                    Rect::from_min_max(cpui::pos2(0.0, 0.0), cpui::pos2(1.0, 1.0));
                                 ui.painter()
-                                    .image(texture.id(), thumb_rect, uv, Color32::WHITE);
+                                    .image(texture.id(), thumb_rect, uv, Color::WHITE);
                             }
                             None => {
                                 let centre = thumb_rect.center();
                                 if page_failed {
                                     ui.painter().text(
                                         centre,
-                                        egui::Align2::CENTER_CENTER,
+                                        Align2::CENTER_CENTER,
                                         "Failed",
                                         FontId::proportional(thumb_h * 0.25),
-                                        ui.visuals().error_fg_color,
+                                        ui.theme().danger,
                                     );
                                 } else {
                                     ui.painter().text(
                                         centre,
-                                        egui::Align2::CENTER_CENTER,
+                                        Align2::CENTER_CENTER,
                                         format!("{}", index + 1),
                                         FontId::proportional(thumb_h * 0.45),
-                                        ui.visuals().text_color(),
+                                        ui.theme().text,
                                     );
                                 }
                             }
@@ -196,13 +194,13 @@ pub(crate) fn draw_pages(
                         Vec2::new(cell_w, layout.caption_h as f32),
                     );
                     let caption_colour = if is_current {
-                        ui.visuals().selection.bg_fill
+                        ui.theme().selection
                     } else {
-                        ui.visuals().text_color()
+                        ui.theme().text
                     };
                     ui.painter().text(
                         caption_rect.center(),
-                        egui::Align2::CENTER_CENTER,
+                        Align2::CENTER_CENTER,
                         format!("{}", index + 1),
                         FontId::proportional(crate::ui::theme::TEXT_SIZE_SECONDARY),
                         caption_colour,

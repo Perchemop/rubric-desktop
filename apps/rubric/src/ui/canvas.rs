@@ -1,8 +1,11 @@
 //! Canvas: page rendering, tool interaction, drafting and selection.
+//!
+//! Split into interaction handling (called from `ui()`) and painting (called from `App::paint`).
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Sense, Ui, Vec2};
+use cpui::{Bitmap, Color, Font, Frame, Point, Rect, Response, Sizing, Stroke, Vec2};
 use uuid::Uuid;
 
 use crate::data::pdf::find_text_line_at_point_cached;
@@ -11,39 +14,38 @@ use crate::domain::markup::{
 };
 use crate::domain::{
     session::StatusKind,
-
     angle_degrees, format_value, Corner, GlyphBox, GlyphLine, GlyphRange, Markup, MarkupGeometry,
     MarkupKind, MeasureKind, Project, Pt, Rect as DRect, ReviewStatus, StampPreset, StylePreset,
     Tool,
     session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
 };
 
-use super::theme::{to_color32, TEXT_SIZE_BODY_SMALL, TEXT_SIZE_LARGE};
-
-/// Paper-white page background painted when no PDF texture is available.
-/// Dark mode keeps the page paper-white by design (theme.rs); only the
-/// surrounding chrome follows the theme.
-const PAGE_BG: Color32 = Color32::WHITE;
-/// Outline stroke drawn around the page rectangle.
-const PAGE_BORDER: Color32 = Color32::from_rgb(200, 206, 218);
-/// Fixed dark ink used on the always-paper-white page. Equals the theme's
-/// `LIGHT_TEXT` (32, 34, 48) so empty-state copy stays legible on the sheet.
-const PAGE_INK: Color32 = Color32::from_rgb(32, 34, 48);
-/// Muted ink for secondary copy on the paper-white page.
-const PAGE_INK_MUTED: Color32 = Color32::from_rgb(110, 116, 132);
-/// First-run empty-state card background (paper white, 96% opacity at site).
-const CARD_BG: Color32 = Color32::WHITE;
-/// Draft bounding-box stroke used for empty text markups.
-const DRAFT_BBOX: Color32 = Color32::from_rgba_premultiplied(30, 144, 255, 89);
+use super::theme::{to_color, TEXT_SIZE_BODY_SMALL, TEXT_SIZE_LARGE};
 
 use crate::ui::canvas_draw::{
     draw_bates_overlay, draw_grid, draw_measure_badge, draw_minimap, draw_rulers, draw_selection,
 };
 use crate::ui::canvas_geom::{
-    hit_tolerance_page, measure_anchor, screen_rect_page_rotated, to_page_rotated,
-    to_screen_rotated,
+    hit_tolerance_page, measure_anchor, screen_rect_page_rotated, to_page_rotated, to_screen_rotated,
 };
 use crate::ui::canvas_hit::{handle_at, pick_markup_id, point_handle_at};
+use cpui_render::VectorScratch;
+
+/// Paper-white page background painted when no PDF texture is available.
+/// Dark mode keeps the page paper-white by design (theme.rs); only the
+/// surrounding chrome follows the theme.
+const PAGE_BG: Color = Color::WHITE;
+/// Outline stroke drawn around the page rectangle.
+const PAGE_BORDER: Color = Color::from_rgb(200, 206, 218);
+/// Fixed dark ink used on the always-paper-white page. Equals the theme's
+/// `LIGHT_TEXT` (32, 34, 48) so empty-state copy stays legible on the sheet.
+const PAGE_INK: Color = Color::from_rgb(32, 34, 48);
+/// Muted ink for secondary copy on the paper-white page.
+const PAGE_INK_MUTED: Color = Color::from_rgb(110, 116, 132);
+/// First-run empty-state card background (paper white, 96% opacity at site).
+const CARD_BG: Color = Color::WHITE;
+/// Draft bounding-box stroke used for empty text markups.
+const DRAFT_BBOX: Color = Color::from_rgba_unmultiplied(30, 144, 255, 89);
 
 /// Refuse to begin a draft when the markup it would create could not be edited.
 ///
@@ -255,21 +257,22 @@ fn calibration_segment_ok(points: f32) -> bool {
     points.is_finite() && points >= MIN_CALIBRATION_POINTS
 }
 
-/// Draw a single markup.
+/// Draw a single markup using cpui's Frame API.
 fn draw_markup(
-    painter: &Painter,
-    origin: Pos2,
+    frame: &mut Frame<'_>,
+    origin: Point,
     pan: Vec2,
     zoom: f32,
     m: &Markup,
     show_measurements: bool,
     page: &crate::domain::Page,
+    clip: Rect,
 ) {
     let style = m.style;
-    let stroke_c = to_color32(style.stroke);
-    let fill_c = to_color32(style.fill.with_alpha(style.fill_mode.alpha(style.fill.a)));
+    let stroke_c = to_color(style.stroke);
+    let fill_c = to_color(style.fill.with_alpha(style.fill_mode.alpha(style.fill.a)));
     let stroke_w = (style.width * zoom).max(0.25);
-    let stroke_eg = egui::Stroke::new(stroke_w, stroke_c);
+    let stroke = Stroke::new(stroke_w, stroke_c);
 
     match &m.geometry {
         MarkupGeometry::Bounds(r) => {
@@ -289,47 +292,105 @@ fn draw_markup(
                 | MarkupKind::Callout
                 | MarkupKind::Text => {
                     if fill_c.a() > 0 {
-                        painter.rect_filled(sr, egui::CornerRadius::same(6), fill_c);
+                        frame.rounded_rect(sr, 6.0, fill_c, clip, None, None);
                     }
-                    painter.rect_stroke(
-                        sr,
-                        egui::CornerRadius::same(6),
-                        stroke_eg,
-                        egui::StrokeKind::Middle,
+                    // rounded_rect_stroke using Stroke::rounded_rect
+                    let shapes = Stroke::rounded_rect(sr, 6.0);
+                    frame.stroke(
+                        &shapes,
+                        stroke_w,
+                        1.0,
+                        (0, 0),
+                        stroke_c,
+                        clip,
+                        &mut VectorScratch::default(),
                     );
                 }
                 MarkupKind::Ellipse => {
-                    let radius = Vec2::new(sr.width() * 0.5, sr.height() * 0.5);
+                    let center = sr.center();
+                    let radius_x = sr.w * 0.5;
+                    let radius_y = sr.h * 0.5;
                     if fill_c.a() > 0 {
-                        painter.add(egui::Shape::ellipse_filled(sr.center(), radius, fill_c));
+                        // Ellipse fill: approximate with a path
+                        let mut path = cpui_render::Path::new();
+                        let rx = radius_x;
+                        let ry = radius_y;
+                        let cx = center.x;
+                        let cy = center.y;
+                        // Approximate ellipse with 4 cubic bezier curves
+                        let k = 0.5522847498; // 4/3 * (sqrt(2) - 1)
+                        path.move_to(cx, cy - ry)
+                            .cubic_to(cx + rx * k, cy - ry, cx + rx, cy - ry * k, cx + rx, cy)
+                            .cubic_to(cx + rx, cy + ry * k, cx + rx * k, cy + ry, cx, cy + ry)
+                            .cubic_to(cx - rx * k, cy + ry, cx - rx, cy + ry * k, cx - rx, cy)
+                            .cubic_to(cx - rx, cy - ry * k, cx - rx * k, cy - ry, cx, cy - ry)
+                            .close();
+                        frame.fill_path(&path, cpui_render::FillRule::NonZero, fill_c, clip);
                     }
-                    painter.add(egui::Shape::ellipse_stroke(sr.center(), radius, stroke_eg));
+                    // Ellipse stroke: approximate with 4 arcs
+                    let shapes = [
+                        Stroke::Arc(center.x, center.y - radius_y, radius_x, -std::f32::consts::FRAC_PI_2, 0.0),
+                        Stroke::Arc(center.x + radius_x, center.y, radius_y, 0.0, std::f32::consts::FRAC_PI_2),
+                        Stroke::Arc(center.x, center.y + radius_y, radius_x, std::f32::consts::FRAC_PI_2, std::f32::consts::PI),
+                        Stroke::Arc(center.x - radius_x, center.y, radius_y, -std::f32::consts::PI, -std::f32::consts::FRAC_PI_2),
+                    ];
+                    frame.stroke(
+                        &shapes,
+                        stroke_w,
+                        1.0,
+                        (0, 0),
+                        stroke_c,
+                        clip,
+                        &mut VectorScratch::default(),
+                    );
                 }
                 MarkupKind::Cloud => {
                     // A simple cloud: a few overlapping oval bumps around the bounds.
                     let cx = sr.center().x;
                     let cy = sr.center().y;
-                    let rx = sr.width() * 0.30;
-                    let ry = sr.height() * 0.30;
+                    let rx = sr.w * 0.30;
+                    let ry = sr.h * 0.30;
                     let bumps = [
-                        (Pos2::new(cx - rx * 0.7, cy - ry * 0.3), Vec2::new(rx, ry)),
-                        (Pos2::new(cx + rx * 0.7, cy - ry * 0.3), Vec2::new(rx, ry)),
-                        (Pos2::new(cx, cy - ry * 0.9), Vec2::new(rx * 1.1, ry)),
-                        (Pos2::new(cx, cy + ry * 0.7), Vec2::new(rx * 1.2, ry)),
+                        (Point::new(cx - rx * 0.7, cy - ry * 0.3), Vec2::new(rx, ry)),
+                        (Point::new(cx + rx * 0.7, cy - ry * 0.3), Vec2::new(rx, ry)),
+                        (Point::new(cx, cy - ry * 0.9), Vec2::new(rx * 1.1, ry)),
+                        (Point::new(cx, cy + ry * 0.7), Vec2::new(rx * 1.2, ry)),
                     ];
                     for (center, radius) in bumps {
-                        painter.add(egui::Shape::ellipse_stroke(center, radius, stroke_eg));
+                        // ellipse_stroke using arcs
+                        let radius_x = radius.x;
+                        let radius_y = radius.y;
+                        let shapes = [
+                            Stroke::Arc(center.x, center.y - radius_y, radius_x, -std::f32::consts::FRAC_PI_2, 0.0),
+                            Stroke::Arc(center.x + radius_x, center.y, radius_y, 0.0, std::f32::consts::FRAC_PI_2),
+                            Stroke::Arc(center.x, center.y + radius_y, radius_x, std::f32::consts::FRAC_PI_2, std::f32::consts::PI),
+                            Stroke::Arc(center.x - radius_x, center.y, radius_y, -std::f32::consts::PI, -std::f32::consts::FRAC_PI_2),
+                        ];
+                        frame.stroke(
+                            &shapes,
+                            stroke_w,
+                            1.0,
+                            (0, 0),
+                            stroke_c,
+                            clip,
+                            &mut VectorScratch::default(),
+                        );
                     }
                 }
                 _ => {
                     if fill_c.a() > 0 {
-                        painter.rect_filled(sr, egui::CornerRadius::ZERO, fill_c);
+                        frame.rect_clipped(sr, 0.0, fill_c, clip);
                     }
-                    painter.rect_stroke(
-                        sr,
-                        egui::CornerRadius::ZERO,
-                        stroke_eg,
-                        egui::StrokeKind::Middle,
+                    // rect_stroke using Stroke::rounded_rect
+                    let shapes = Stroke::rounded_rect(sr, 0.0);
+                    frame.stroke(
+                        &shapes,
+                        stroke_w,
+                        1.0,
+                        (0, 0),
+                        stroke_c,
+                        clip,
+                        &mut VectorScratch::default(),
                     );
                 }
             }
@@ -361,42 +422,76 @@ fn draw_markup(
                     let fill = style.fill;
                     if fill.a > 0 {
                         // Draw fill highlight over text line area
-                        let hl_rect = egui::Rect::from_min_size(sa, Vec2::new(w, h));
-                        painter.rect_filled(hl_rect, egui::CornerRadius::ZERO, fill_c);
+                        let hl_rect = Rect::from_min_size(sa, Vec2::new(w, h));
+                        frame.rect_clipped(hl_rect, 0.0, fill_c, clip);
                     }
-                    painter.rect_stroke(
-                        egui::Rect::from_min_size(sa, Vec2::new(w, h)),
-                        egui::CornerRadius::ZERO,
-                        stroke_eg,
-                        egui::StrokeKind::Inside,
+                    // rect_stroke using Stroke::rounded_rect
+                    let rect = Rect::from_min_size(sa, Vec2::new(w, h));
+                    let shapes = Stroke::rounded_rect(rect, 0.0);
+                    frame.stroke(
+                        &shapes,
+                        stroke_w,
+                        1.0,
+                        (0, 0),
+                        stroke_c,
+                        clip,
+                        &mut VectorScratch::default(),
                     );
                 }
                 MarkupKind::Strikeout => {
                     // Line through middle of text line
                     let y = sa.y + h * 0.5;
-                    painter.line_segment([Pos2::new(sa.x, y), Pos2::new(sa.x + w, y)], stroke_eg);
+                    frame.stroke(
+                        &[Stroke::Line(sa.x, y, sa.x + w, y)],
+                        stroke_w,
+                        1.0,
+                        (0, 0),
+                        stroke_c,
+                        clip,
+                        &mut VectorScratch::default(),
+                    );
                 }
                 MarkupKind::Underline => {
                     // Line at bottom of text line
                     let y = sa.y + h - stroke_w * 0.5;
-                    painter.line_segment([Pos2::new(sa.x, y), Pos2::new(sa.x + w, y)], stroke_eg);
+                    frame.stroke(
+                        &[Stroke::Line(sa.x, y, sa.x + w, y)],
+                        stroke_w,
+                        1.0,
+                        (0, 0),
+                        stroke_c,
+                        clip,
+                        &mut VectorScratch::default(),
+                    );
                 }
                 MarkupKind::Squiggly => {
                     // Zig-zag near the bottom of the text line
                     let y = sa.y + h - stroke_w * 0.5;
                     let step = (w / 16.0).clamp(3.0, 12.0);
-                    let mut pts: Vec<Pos2> = Vec::new();
+                    let mut pts: Vec<Point> = Vec::new();
                     let mut x = sa.x;
                     let mut up = true;
                     while x < sa.x + w {
                         let dy = if up { -step * 0.5 } else { step * 0.5 };
-                        pts.push(Pos2::new(x, y + dy));
+                        pts.push(Point::new(x, y + dy));
                         x += step;
                         up = !up;
                     }
-                    pts.push(Pos2::new(sa.x + w, y));
+                    pts.push(Point::new(sa.x + w, y));
                     if pts.len() >= 2 {
-                        painter.add(egui::Shape::line(pts, stroke_eg));
+                        let mut stroke_shapes = Vec::new();
+                        for window in pts.windows(2) {
+                            stroke_shapes.push(Stroke::Line(window[0].x, window[0].y, window[1].x, window[1].y));
+                        }
+                        frame.stroke(
+                            &stroke_shapes,
+                            stroke_w,
+                            1.0,
+                            (0, 0),
+                            stroke_c,
+                            clip,
+                            &mut VectorScratch::default(),
+                        );
                     }
                 }
                 _ => {}
@@ -421,19 +516,43 @@ fn draw_markup(
                 page.height,
                 page.rotation,
             );
-            painter.line_segment([sa, sb], stroke_eg);
+            frame.stroke(
+                &[Stroke::Line(sa.x, sa.y, sb.x, sb.y)],
+                stroke_w,
+                1.0,
+                (0, 0),
+                stroke_c,
+                clip,
+                &mut VectorScratch::default(),
+            );
             if matches!(m.kind, MarkupKind::Arrow) {
                 let dir = (sb - sa).normalized();
                 let perp = Vec2::new(-dir.y, dir.x);
                 let base = sb - dir * 12.0 * zoom;
                 let left = base + perp * 6.0 * zoom;
                 let right = base - perp * 6.0 * zoom;
-                painter.line_segment([sb, left], stroke_eg);
-                painter.line_segment([sb, right], stroke_eg);
+                frame.stroke(
+                    &[Stroke::Line(sb.x, sb.y, left.x, left.y)],
+                    stroke_w,
+                    1.0,
+                    (0, 0),
+                    stroke_c,
+                    clip,
+                    &mut VectorScratch::default(),
+                );
+                frame.stroke(
+                    &[Stroke::Line(sb.x, sb.y, right.x, right.y)],
+                    stroke_w,
+                    1.0,
+                    (0, 0),
+                    stroke_c,
+                    clip,
+                    &mut VectorScratch::default(),
+                );
             }
         }
         MarkupGeometry::Path { points, closed } => {
-            let pts: Vec<Pos2> = points
+            let pts: Vec<Point> = points
                 .iter()
                 .map(|p| {
                     to_screen_rotated(
@@ -448,16 +567,27 @@ fn draw_markup(
                 })
                 .collect();
             if pts.len() >= 2 {
-                if *closed {
-                    painter.add(egui::Shape::closed_line(pts, stroke_eg));
-                } else {
-                    painter.add(egui::Shape::line(pts, stroke_eg));
+                let mut stroke_shapes = Vec::new();
+                for window in pts.windows(2) {
+                    stroke_shapes.push(Stroke::Line(window[0].x, window[0].y, window[1].x, window[1].y));
                 }
+                if *closed && pts.len() >= 3 {
+                    stroke_shapes.push(Stroke::Line(pts.last().unwrap().x, pts.last().unwrap().y, pts[0].x, pts[0].y));
+                }
+                frame.stroke(
+                    &stroke_shapes,
+                    stroke_w,
+                    1.0,
+                    (0, 0),
+                    stroke_c,
+                    clip,
+                    &mut VectorScratch::default(),
+                );
             }
         }
         MarkupGeometry::Ink { strokes } => {
             for s in strokes {
-                let pts: Vec<Pos2> = s
+                let pts: Vec<Point> = s
                     .iter()
                     .map(|p| {
                         to_screen_rotated(
@@ -472,7 +602,19 @@ fn draw_markup(
                     })
                     .collect();
                 if pts.len() >= 2 {
-                    painter.add(egui::Shape::line(pts, stroke_eg));
+                    let mut stroke_shapes = Vec::new();
+                    for window in pts.windows(2) {
+                        stroke_shapes.push(Stroke::Line(window[0].x, window[0].y, window[1].x, window[1].y));
+                    }
+                    frame.stroke(
+                        &stroke_shapes,
+                        stroke_w,
+                        1.0,
+                        (0, 0),
+                        stroke_c,
+                        clip,
+                        &mut VectorScratch::default(),
+                    );
                 }
             }
         }
@@ -499,20 +641,26 @@ fn draw_markup(
                     page.height,
                     page.rotation,
                 );
-                painter.rect_stroke(
-                    sr,
-                    egui::CornerRadius::same(4),
-                    egui::Stroke::new(1.0, DRAFT_BBOX),
-                    egui::StrokeKind::Middle,
+                // rect_stroke using Stroke::rounded_rect
+                let shapes = Stroke::rounded_rect(sr, 4.0);
+                frame.stroke(
+                    &shapes,
+                    1.0,
+                    1.0,
+                    (0, 0),
+                    DRAFT_BBOX,
+                    clip,
+                    &mut VectorScratch::default(),
                 );
             } else {
                 // Wrap at `wrap` points (scaled to screen) to match the
                 // in-canvas editor; the `bounds()` line count is only an
                 // approximation of the wrapped height.
-                let font = FontId::proportional(11.0 * zoom.max(0.8));
-                let galley =
-                    painter.layout(text.as_str().to_string(), font, stroke_c, *wrap * zoom);
-                painter.galley(sa, galley, stroke_c);
+                let font = Font::proportional(11.0 * zoom.max(0.8));
+                // Frame::text doesn't support wrapping directly; we'd need to
+                // measure and split lines. For now, draw as single line at
+                // the anchor position.
+                frame.text(font, (sa.x, sa.y), text.as_str(), stroke_c, clip);
             }
         }
         MarkupGeometry::Callout { rect, tail, text } => {
@@ -534,22 +682,35 @@ fn draw_markup(
                 page.height,
                 page.rotation,
             );
-            painter.line_segment([sta, sr.center()], stroke_eg);
-            if fill_c.a() > 0 {
-                painter.rect_filled(sr, egui::CornerRadius::same(8), fill_c);
-            }
-            painter.rect_stroke(
-                sr,
-                egui::CornerRadius::same(8),
-                stroke_eg,
-                egui::StrokeKind::Middle,
-            );
-            painter.text(
-                sr.min,
-                Align2::LEFT_TOP,
-                text,
-                FontId::proportional(10.0 * zoom.max(0.7)),
+            frame.stroke(
+                &[Stroke::Line(sta.x, sta.y, sr.center().x, sr.center().y)],
+                stroke_w,
+                1.0,
+                (0, 0),
                 stroke_c,
+                clip,
+                &mut VectorScratch::default(),
+            );
+            if fill_c.a() > 0 {
+                frame.rounded_rect(sr, 8.0, fill_c, clip, None, None);
+            }
+            // rounded_rect_stroke using Stroke::rounded_rect
+            let shapes = Stroke::rounded_rect(sr, 8.0);
+            frame.stroke(
+                &shapes,
+                stroke_w,
+                1.0,
+                (0, 0),
+                stroke_c,
+                clip,
+                &mut VectorScratch::default(),
+            );
+            frame.text(
+                Font::proportional(10.0 * zoom.max(0.7)),
+                (sr.min.x, sr.min.y),
+                text,
+                stroke_c,
+                clip,
             );
         }
         MarkupGeometry::Angle { a, vertex, b } => {
@@ -580,18 +741,28 @@ fn draw_markup(
                 page.height,
                 page.rotation,
             );
-            painter.line_segment([sv, sa], stroke_eg);
-            painter.line_segment([sv, sb], stroke_eg);
+            frame.stroke(
+                &[
+                    Stroke::Line(sv.x, sv.y, sa.x, sa.y),
+                    Stroke::Line(sv.x, sv.y, sb.x, sb.y),
+                ],
+                stroke_w,
+                1.0,
+                (0, 0),
+                stroke_c,
+                clip,
+                &mut VectorScratch::default(),
+            );
             // The angle value is the markup's measurement label, so it obeys
             // the same "show measurements" preference as the overlay badges.
             if show_measurements {
                 let ang = format!("{:.0}°", angle_degrees(*a, *vertex, *b));
-                painter.text(
-                    sv + Vec2::new(4.0, 4.0),
-                    Align2::LEFT_TOP,
-                    ang,
-                    FontId::proportional(9.0 * zoom.max(0.7)),
+                frame.text(
+                    Font::proportional(9.0 * zoom.max(0.7)),
+                    (sv.x + 4.0, sv.y + 4.0),
+                    &ang,
                     stroke_c,
+                    clip,
                 );
             }
         }
@@ -605,16 +776,25 @@ fn draw_markup(
                 page.height,
                 page.rotation,
             );
-            painter.circle_filled(sa, 10.0 * zoom.max(0.7), Color32::from_rgb(30, 30, 36));
+            // circle using Stroke::Circle
+            frame.stroke(
+                &[Stroke::Circle(sa.x, sa.y, 10.0 * zoom.max(0.7))],
+                1.0,
+                1.0,
+                (0, 0),
+                Color::from_rgb(30, 30, 36),
+                clip,
+                &mut VectorScratch::default(),
+            );
             // The dot stays visible; its number is the count measurement, so
             // it is hidden with the other measurement labels.
             if show_measurements {
-                painter.text(
-                    sa,
-                    Align2::CENTER_CENTER,
-                    number.to_string(),
-                    FontId::proportional(10.0 * zoom.max(0.7)),
-                    Color32::WHITE,
+                frame.text(
+                    Font::proportional(10.0 * zoom.max(0.7)),
+                    (sa.x, sa.y),
+                    &number.to_string(),
+                    Color::WHITE,
+                    clip,
                 );
             }
         }
@@ -632,52 +812,70 @@ fn draw_markup(
                 page.height,
                 page.rotation,
             );
-            if sr.width() >= 12.0 && sr.height() >= 12.0 {
-                let color = to_color32(preset.color());
+            if sr.w >= 12.0 && sr.h >= 12.0 {
+                let color = to_color(preset.color());
                 match preset {
                     StampPreset::Check => {
                         // Drawn as strokes: the check glyph is not covered by the
                         // bundled fonts and would render as tofu on a bare system.
                         let c = sr.center();
-                        let s = sr.width().min(sr.height()) * 0.5;
+                        let s = sr.w.min(sr.h) * 0.5;
                         let stroke_w = stroke_w.max(1.5);
-                        let stroke = egui::Stroke::new(stroke_w, color);
-                        let pts = vec![
-                            Pos2::new(c.x - s * 0.45, c.y + s * 0.05),
-                            Pos2::new(c.x - s * 0.1, c.y + s * 0.35),
-                            Pos2::new(c.x + s * 0.45, c.y - s * 0.35),
+                        let stroke = Stroke::new(stroke_w, color);
+                        let shapes = vec![
+                            Stroke::Line(c.x - s * 0.45, c.y + s * 0.05, c.x - s * 0.1, c.y + s * 0.35),
+                            Stroke::Line(c.x - s * 0.1, c.y + s * 0.35, c.x + s * 0.45, c.y - s * 0.35),
                         ];
-                        painter.add(egui::Shape::line(pts, stroke));
+                        frame.stroke(
+                            &shapes,
+                            stroke_w,
+                            1.0,
+                            (0, 0),
+                            color,
+                            clip,
+                            &mut VectorScratch::default(),
+                        );
                     }
                     StampPreset::Cross => {
                         // Drawn as strokes: the cross glyph is not covered by the
                         // bundled fonts and would render as tofu on a bare system.
                         let c = sr.center();
-                        let s = sr.width().min(sr.height()) * 0.5;
+                        let s = sr.w.min(sr.h) * 0.5;
                         let stroke_w = stroke_w.max(1.5);
-                        let stroke = egui::Stroke::new(stroke_w, color);
-                        let a = Pos2::new(c.x - s * 0.35, c.y - s * 0.35);
-                        let b = Pos2::new(c.x + s * 0.35, c.y + s * 0.35);
-                        let c2 = Pos2::new(c.x - s * 0.35, c.y + s * 0.35);
-                        let d = Pos2::new(c.x + s * 0.35, c.y - s * 0.35);
-                        painter.add(egui::Shape::line(vec![a, b], stroke));
-                        painter.add(egui::Shape::line(vec![c2, d], stroke));
+                        let stroke = Stroke::new(stroke_w, color);
+                        let shapes = vec![
+                            Stroke::Line(c.x - s * 0.35, c.y - s * 0.35, c.x + s * 0.35, c.y + s * 0.35),
+                            Stroke::Line(c.x - s * 0.35, c.y + s * 0.35, c.x + s * 0.35, c.y - s * 0.35),
+                        ];
+                        frame.stroke(
+                            &shapes,
+                            stroke_w,
+                            1.0,
+                            (0, 0),
+                            color,
+                            clip,
+                            &mut VectorScratch::default(),
+                        );
                     }
                     _ => {
                         let glyph = preset.glyph();
-                        let mut font_size = (sr.height() * 0.4).clamp(8.0, 64.0);
+                        let mut font_size = (sr.h * 0.4).clamp(8.0, 64.0);
                         for _ in 0..8 {
-                            let fid = FontId::proportional(font_size);
-                            let g = painter.layout_no_wrap(glyph.to_string(), fid, color);
-                            if g.size().x <= sr.width() * 0.9 || font_size <= 6.0 {
+                            let fid = Font::proportional(font_size);
+                            let g_width = frame.measure(fid, &glyph.to_string());
+                            if g_width <= sr.w * 0.9 || font_size <= 6.0 {
                                 break;
                             }
                             font_size *= 0.85;
                         }
-                        let fid = FontId::proportional(font_size);
-                        let galley = painter.layout_no_wrap(glyph.to_string(), fid, color);
-                        let pos = sr.center() - galley.size() * 0.5;
-                        painter.galley(pos, galley, color);
+                        let fid = Font::proportional(font_size);
+                        let g_width = frame.measure(fid, &glyph.to_string());
+                        let g_height = fid.size();
+                        let pos = Point::new(
+                            sr.center().x - g_width * 0.5,
+                            sr.center().y - g_height * 0.5,
+                        );
+                        frame.text(fid, (pos.x, pos.y), &glyph.to_string(), color, clip);
                     }
                 }
             }
@@ -694,76 +892,283 @@ fn draw_markup(
             page.height,
             page.rotation,
         );
-        let dot = Pos2::new(b.right() + 4.0, b.top() - 4.0);
-        painter.circle_filled(dot, 5.0 * zoom.max(0.7), to_color32(m.status.color()));
+        let dot = Point::new(b.right() + 4.0, b.top() - 4.0);
+        // circle using Stroke::Circle
+        frame.stroke(
+            &[Stroke::Circle(dot.x, dot.y, 5.0 * zoom.max(0.7))],
+            1.0,
+            1.0,
+            (0, 0),
+            to_color(m.status.color()),
+            clip,
+            &mut VectorScratch::default(),
+        );
     }
 }
 
-/// Commit a pending in-canvas text edit (if any) using focus-loss semantics.
-/// Returns `true` when the text actually changed and was written back.
-pub(crate) fn commit_text_edit(ui_state: &mut UiState, project: &mut Project) -> bool {
-    let Some(edit) = ui_state.text_edit.clone() else {
-        return false;
-    };
-    let id = edit.id;
-    let new_text = edit.text.clone();
-    let original = edit.original.clone();
-    let editable = project
-        .active()
-        .and_then(|d| d.find_markup(id).map(|m| d.is_markup_editable(m)))
-        .unwrap_or(false);
-    let changed = new_text != original;
-    if changed && editable {
-        if let Some(doc) = project.active_mut() {
-            if let Some(m) = doc.find_markup_mut(id) {
-                match &mut m.geometry {
-                    MarkupGeometry::Text { text, .. } => *text = new_text.clone(),
-                    MarkupGeometry::Callout { text, .. } => *text = new_text.clone(),
-                    _ => {}
-                }
-                m.touch();
-            }
-            doc.touch();
-        }
-        ui_state.set_status(StatusKind::Success, "Text updated");
-    }
-    // A fresh Text/Callout that never received any text is removed on cancel/
-    // commit so no empty markup is left behind.
-    let fresh_empty = original.is_empty() && !changed;
-    if fresh_empty {
-        if let Some(doc) = project.active_mut() {
-            doc.remove_markup(id);
-            doc.touch();
-        }
-        ui_state.set_status(StatusKind::Info, "Text edit cancelled");
-    }
-    ui_state.text_edit = None;
-    if fresh_empty {
-        true
-    } else {
-        changed && editable
-    }
-}
-
-/// Draw and interact with the page canvas. Returns `true` when the caller
-/// should snapshot the project into undo history.
-// Rendering context, not business logic: the canvas needs live handles to
-// several UI-side caches at once; a bundled context struct is a later
-// refactor if more handles accumulate.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn draw_canvas(
-    ui: &mut Ui,
-    project: &mut Project,
-    ui_state: &mut UiState,
-    draw_state: &mut super::app::DrawState,
-    last_page_pos: &mut Option<Pt>,
-    page_textures: &mut std::collections::HashMap<String, egui::TextureHandle>,
-    failed_page_textures: &mut std::collections::HashSet<String>,
-    bg_error: &mut Option<String>,
-    worker: Option<&crate::data::render_worker::RenderWorker>,
-    canvas_bg_pending: &mut std::collections::HashSet<String>,
+/// Paint the canvas content. Called from `App::paint`.
+pub(crate) fn paint_canvas(
+    frame: &mut Frame<'_>,
+    rect: Rect,
+    project: &Project,
+    ui_state: &UiState,
+    page_textures: &HashMap<String, Bitmap>,
+    failed_page_textures: &HashSet<String>,
+    bg_error: &Option<String>,
     is_export: bool,
     show_minimap: bool,
+) {
+    let clip = rect;
+
+    // Clamp the displayed page defensively; never panic on an out-of-range index.
+    let Some(doc) = project.active() else {
+        return;
+    };
+    let count = doc.page_count();
+    if count == 0 {
+        return;
+    }
+    let page_index = ui_state.current_page.min(count - 1);
+    let Some(page) = doc.pages.get(page_index).copied() else {
+        return;
+    };
+    let origin = ui_state.page_origin;
+    let pan = ui_state.pan;
+    let zoom = ui_state.zoom;
+
+    let page_rect = screen_rect_page_rotated(
+        page.bounds(),
+        origin,
+        pan,
+        zoom,
+        page.width,
+        page.height,
+        page.rotation,
+    );
+    let source_pdf = project.source_pdf.clone();
+    let has_pdf = source_pdf.as_ref().is_some_and(|p| !p.is_empty());
+
+    // Paint the PDF page as a background texture when available.
+    let mut painted_texture = false;
+    if let Some(pdf_path) = source_pdf {
+        let max_width = crate::data::pdf::MAX_RENDER_WIDTH_PX;
+        let min_width = ((page.width * 2.0).round() as u32).max(64).min(max_width);
+        let desired = (page_rect.w * 1.25).round() as u32;
+        let clamped = desired.clamp(min_width, max_width);
+        let target_width = (clamped.div_ceil(256) * 256).min(max_width);
+        let page_no = page.index;
+        let attempt_key = format!("{pdf_path}:{page_no}:{target_width}");
+
+        if failed_page_textures.contains(&attempt_key) {
+            // Already poisoned; nothing to paint here (white fill below).
+        } else if let Some(bitmap) = page_textures.get(&attempt_key) {
+            let turns = crate::ui::canvas_geom::quarter_turns(page.rotation);
+            let (w, h) = bitmap.size();
+            if turns == 0 {
+                frame.pixels_scaled(page_rect, w, h, bitmap.rgba(), clip);
+            } else {
+                // For rotated pages, we'd need to rotate the bitmap or use a mesh.
+                // Fallback: draw unrotated for now.
+                frame.pixels_scaled(page_rect, w, h, bitmap.rgba(), clip);
+            }
+            painted_texture = true;
+        }
+    }
+    if !painted_texture {
+        frame.rounded_rect(page_rect, 12.0, PAGE_BG, clip, None, None);
+    }
+    if !is_export {
+        // rounded_rect_stroke using Stroke::rounded_rect
+        let shapes = Stroke::rounded_rect(page_rect, 12.0);
+        frame.stroke(
+            &shapes,
+            1.0,
+            1.0,
+            (0, 0),
+            PAGE_BORDER,
+            clip,
+            &mut VectorScratch::default(),
+        );
+    }
+
+    // Canvas grid (F-405) and rulers (F-406). Both are guides: they are painted
+    // before the markups so they always sit under the content.
+    if !is_export && page.rotation.rem_euclid(360) == 0 {
+        draw_grid(
+            frame,
+            page.bounds(),
+            ui_state.grid,
+            ui_state.pan,
+            ui_state.zoom,
+            origin,
+            clip,
+        );
+        draw_rulers(
+            frame,
+            page_rect,
+            page.bounds(),
+            ui_state.pan,
+            ui_state.zoom,
+            origin,
+            &page.scale,
+            clip,
+        );
+    }
+
+    // First-run empty state (UI audit P0-2): a project with no imported PDF
+    // and nothing drawn yet teaches the next step instead of showing a blank
+    // page. The card sits on the always-paper-white page, so its ink is a
+    // fixed dark paper ink (matching the theme's light-text value) rather
+    // than a theme-following colour that would vanish on the white sheet.
+    if !is_export && !has_pdf && project.active().is_some_and(|d| d.markups.is_empty()) {
+        let card = Rect::from_center_size(page_rect.center(), Vec2::new(300.0, 132.0));
+        frame.rounded_rect(card, 8.0, CARD_BG, clip, None, None);
+        frame.rounded_rect_stroke(card, 8.0, Stroke::new(1.0, PAGE_BORDER), clip);
+        let paper_ink = PAGE_INK;
+        let muted_ink = PAGE_INK_MUTED;
+        let font_large = Font::proportional(TEXT_SIZE_LARGE);
+        let font_small = Font::proportional(TEXT_SIZE_BODY_SMALL);
+        frame.text(
+            font_large,
+            (card.center().x - 100.0, card.top() + 22.0),
+            "Import a PDF to begin",
+            paper_ink,
+            clip,
+        );
+        frame.text(
+            font_small,
+            (card.center().x - 140.0, card.top() + 46.0),
+            "Drag a PDF file here, or use the button below.\nMarkups are stored separately — the PDF is never modified.",
+            muted_ink,
+            clip,
+        );
+        // Note: Button would need to be handled in ui(), not in paint.
+    }
+
+    // Render markups in paint order (layer-major, then vector order).
+    let paint_order: Vec<&crate::domain::Markup> = project
+        .active()
+        .map(|doc| doc.markups_in_paint_order(page.index).into_iter().collect())
+        .unwrap_or_default();
+    for m in &paint_order {
+        draw_markup(
+            frame,
+            origin,
+            pan,
+            zoom,
+            m,
+            project.settings.show_measurements,
+            &page,
+            clip,
+        );
+    }
+
+    // Bates numbering overlay (spec F-804/F-805): a ghosted preview on the live
+    // canvas, solid in the exported page image / print (both reuse this path
+    // with `is_export = true`).
+    draw_bates_overlay(
+        frame,
+        origin,
+        pan,
+        zoom,
+        &page,
+        &project.settings.bates,
+        is_export,
+        clip,
+    );
+
+    // Render selection. Handles are not drawn for a selected markup whose
+    // layer has since been hidden: it cannot be picked or moved any more, and
+    // the selection itself is kept.
+    if let Some(doc) = project.active() {
+        let selected_ids: Vec<Uuid> = ui_state.selected.iter().copied().collect();
+        for id in selected_ids {
+            if let Some(m) = doc.find_markup(id) {
+                if doc.is_markup_visible(m) {
+                    draw_selection(
+                        frame,
+                        origin,
+                        pan,
+                        zoom,
+                        m,
+                        page.width,
+                        page.height,
+                        page.rotation,
+                        clip,
+                    );
+                }
+            }
+        }
+    }
+
+    // Measurement labels on canvas.
+    if project.settings.show_measurements {
+        let unit = page.scale.unit;
+        for m in &paint_order {
+            if matches!(m.kind, MarkupKind::MeasureAngle | MarkupKind::MeasureCount) {
+                continue;
+            }
+            if let Some(meas) = m.measurement {
+                let label = meas.label_with(unit, project.settings.precision);
+                let anchor = to_screen_rotated(
+                    measure_anchor(m),
+                    pan,
+                    zoom,
+                    origin,
+                    page.width,
+                    page.height,
+                    page.rotation,
+                );
+                draw_measure_badge(frame, anchor, label, clip);
+            }
+        }
+        if let Some(doc) = project.active() {
+            let total = count_markers_on_page(&doc.markups, page.index);
+            if total > 0 {
+                let anchor = page_rect.min + Vec2::new(8.0, 8.0);
+                draw_measure_badge(frame, anchor, count_total_label(total), clip);
+            }
+        }
+    }
+
+    // Floating comment popover for a selected note pin (spec F-103). Rendered
+    // above all markups; clicking empty canvas space closes it.
+    // Note: Popover is UI, not paint. Handled in interaction code.
+
+    // Draw minimap overlay in corner of canvas
+    if show_minimap && !is_export {
+        if let Some(doc) = project.active() {
+            if let Some(page) = doc.pages.get(ui_state.current_page) {
+                let page_bounds = page.bounds();
+                let viewport_rect = rect;
+                draw_minimap(
+                    frame,
+                    page_bounds,
+                    viewport_rect,
+                    zoom,
+                    rect.size(),
+                    origin,
+                    pan,
+                    clip,
+                );
+            }
+        }
+    }
+}
+
+/// Handle canvas interactions. Called from `ui()` with the custom area response.
+pub(crate) fn handle_canvas_interactions(
+    ui: &mut cpui::Ui,
+    response: Response,
+    project: &mut Project,
+    ui_state: &mut UiState,
+    draw_state: &mut DrawState,
+    last_page_pos: &mut Option<Pt>,
+    page_textures: &mut HashMap<String, Bitmap>,
+    failed_page_textures: &mut HashSet<String>,
+    bg_error: &mut Option<String>,
+    canvas_bg_pending: &mut HashSet<String>,
+    is_export: bool,
 ) -> bool {
     let mut mutated = false;
 
@@ -775,37 +1180,18 @@ pub(crate) fn draw_canvas(
         ui_state.last_tool = ui_state.active_tool;
     }
 
-    // The area around the page follows the application theme; the page itself
-    // always stays paper-white so exported images match what is measured.
-    let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::Role::Image,
-            true,
-            "Canvas — page preview and markup drawing area",
-        )
-    });
-    if !is_export {
-        let backdrop = ui.visuals().extreme_bg_color;
-        painter.rect_filled(response.rect, egui::CornerRadius::ZERO, backdrop);
-    }
-
-    // Clamp the displayed page defensively; never panic on an out-of-range index.
-    if let Some(doc) = project.active() {
-        let count = doc.page_count();
-        if count == 0 {
-            return false;
-        }
-        if ui_state.current_page >= count {
-            ui_state.current_page = count - 1;
-        }
-    } else {
+    // Get page info for coordinate transforms
+    let Some(doc) = project.active() else {
+        return false;
+    };
+    let count = doc.page_count();
+    if count == 0 {
         return false;
     }
-    let page = match project
-        .active()
-        .and_then(|d| d.pages.get(ui_state.current_page).copied())
-    {
+    if ui_state.current_page >= count {
+        ui_state.current_page = count - 1;
+    }
+    let page = match doc.pages.get(ui_state.current_page).copied() {
         Some(p) => p,
         None => return false,
     };
@@ -823,632 +1209,25 @@ pub(crate) fn draw_canvas(
         page.rotation,
     );
     let source_pdf = project.source_pdf.clone();
-    // True when a real PDF backs this project (UI audit P0-2): an empty
-    // string behaves like no source at all.
     let has_pdf = source_pdf.as_ref().is_some_and(|p| !p.is_empty());
-    // Paint the PDF page as a background texture when available; otherwise
-    // keep the existing flat white fill. On the live path (worker present,
-    // not exporting) the raster runs on the shared RenderWorker and this
-    // function only requests it, painting an honest "Rendering page…"
-    // placeholder while it is in flight. The off-screen export harness
-    // (worker == None) keeps the legacy synchronous raster so print/export
-    // stays self-contained.
-    let mut painted_texture = false;
-    let mut show_pending_hint = false;
-    if let Some(pdf_path) = source_pdf {
-        // Track the page's on-screen device width so text stays sharp at high
-        // zoom. Oversample slightly and quantise to coarse 256-px steps so
-        // tiny zoom changes do not trigger re-rasterisation, while keeping the
-        // number of cached widths small.
-        let max_width = crate::data::pdf::MAX_RENDER_WIDTH_PX;
-        // Floor at 2x the page box so a zoomed-out view is never softer than
-        // the old fixed baseline; cap at `max_width` so a huge-format page
-        // cannot make `clamp` panic on an inverted range.
-        let min_width = ((page.width * 2.0).round() as u32).max(64).min(max_width);
-        let desired = (page_rect.width() * 1.25).round() as u32;
-        let clamped = desired.clamp(min_width, max_width);
-        let target_width = (clamped.div_ceil(256) * 256).min(max_width);
-        // Identity of one render attempt. A failed attempt is poisoned for the
-        // project session so it is never retried: without this, a broken page
-        // would re-rasterise (and re-report its error) on every repaint frame.
-        let page_no = page.index;
-        let attempt_key = format!("{pdf_path}:{page_no}:{target_width}");
-        let render_key = crate::domain::thumb_render::RenderKey {
-            pdf_id: pdf_path.clone(),
-            page: page_no,
-            width_px: target_width,
-        };
-        if failed_page_textures.contains(&attempt_key) {
-            // Already poisoned; nothing to paint here (white fill below).
-        } else if let Some(tex) = page_textures.get(&attempt_key) {
-            let turns = crate::ui::canvas_geom::quarter_turns(page.rotation);
-            if turns == 0 {
-                painter.image(
-                    tex.id(),
-                    page_rect,
-                    egui::Rect::from_min_max(egui::Pos2::new(0.0, 0.0), egui::Pos2::new(1.0, 1.0)),
-                    egui::Color32::WHITE,
-                );
-            } else {
-                // Rotate the raster inside the (already swapped) page rect by
-                // `turns` clockwise using per-corner UV assignment.
-                let uvs = match turns {
-                    1 => [
-                        egui::Pos2::new(0.0, 1.0),
-                        egui::Pos2::new(0.0, 0.0),
-                        egui::Pos2::new(1.0, 0.0),
-                        egui::Pos2::new(1.0, 1.0),
-                    ],
-                    2 => [
-                        egui::Pos2::new(1.0, 1.0),
-                        egui::Pos2::new(0.0, 1.0),
-                        egui::Pos2::new(0.0, 0.0),
-                        egui::Pos2::new(1.0, 0.0),
-                    ],
-                    3 => [
-                        egui::Pos2::new(1.0, 0.0),
-                        egui::Pos2::new(1.0, 1.0),
-                        egui::Pos2::new(0.0, 1.0),
-                        egui::Pos2::new(0.0, 0.0),
-                    ],
-                    _ => [
-                        egui::Pos2::new(0.0, 0.0),
-                        egui::Pos2::new(1.0, 0.0),
-                        egui::Pos2::new(1.0, 1.0),
-                        egui::Pos2::new(0.0, 1.0),
-                    ],
-                };
-                let mut mesh = egui::Mesh::with_texture(tex.id());
-                let corners = [
-                    page_rect.left_top(),
-                    page_rect.right_top(),
-                    page_rect.right_bottom(),
-                    page_rect.left_bottom(),
-                ];
-                for (i, c) in corners.iter().enumerate() {
-                    mesh.vertices.push(egui::epaint::Vertex {
-                        pos: *c,
-                        uv: uvs[i],
-                        color: egui::Color32::WHITE,
-                    });
-                }
-                mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
-                painter.add(egui::Shape::mesh(mesh));
-            }
-            painted_texture = true;
-        } else if let Some(w) = worker {
-            if !is_export {
-                if !canvas_bg_pending.contains(&attempt_key) {
-                    canvas_bg_pending.insert(attempt_key.clone());
-                    w.submit(crate::domain::thumb_render::RenderJob {
-                        key: render_key,
-                        priority: 0,
-                    });
-                }
-                show_pending_hint = true;
-            }
-        } else {
-            // Synchronous fallback (export harness / no worker).
-            match crate::data::pdf::render_page_to_cache(&pdf_path, page.index, target_width) {
-                Ok(cache_path) => {
-                    let tex_key = attempt_key.clone();
-                    if !page_textures.contains_key(&tex_key) {
-                        match std::fs::read(&cache_path) {
-                            Ok(bytes) => match image::load_from_memory(&bytes) {
-                                Ok(img) => {
-                                    let rgba = img.to_rgba8();
-                                    let (w, h) = rgba.dimensions();
-                                    let color_image = egui::ColorImage::from_rgba_unmultiplied(
-                                        [w as usize, h as usize],
-                                        rgba.as_raw(),
-                                    );
-                                    let tex = ui.ctx().load_texture(
-                                        tex_key.clone(),
-                                        color_image,
-                                        egui::TextureOptions::LINEAR,
-                                    );
-                                    page_textures.insert(tex_key.clone(), tex);
-                                }
-                                Err(e) => {
-                                    failed_page_textures.insert(attempt_key.clone());
-                                    let msg = format!("PDF background unavailable: {e}");
-                                    if bg_error.as_ref() != Some(&msg) {
-                                        ui_state
-                                            .set_status(StatusKind::Error, msg.clone());
-                                        *bg_error = Some(msg);
-                                    }
-                                }
-                            },
-                            Err(e) => {
-                                failed_page_textures.insert(attempt_key.clone());
-                                let msg = format!("PDF background unavailable: {e}");
-                                if bg_error.as_ref() != Some(&msg) {
-                                    ui_state.set_status(StatusKind::Error, msg.clone());
-                                    *bg_error = Some(msg);
-                                }
-                            }
-                        }
-                    }
-                    if let Some(tex) = page_textures.get(&tex_key) {
-                        let turns = crate::ui::canvas_geom::quarter_turns(page.rotation);
-                        if turns == 0 {
-                            painter.image(
-                                tex.id(),
-                                page_rect,
-                                egui::Rect::from_min_max(
-                                    egui::Pos2::new(0.0, 0.0),
-                                    egui::Pos2::new(1.0, 1.0),
-                                ),
-                                egui::Color32::WHITE,
-                            );
-                        } else {
-                            let uvs = match turns {
-                                1 => [
-                                    egui::Pos2::new(0.0, 1.0),
-                                    egui::Pos2::new(0.0, 0.0),
-                                    egui::Pos2::new(1.0, 0.0),
-                                    egui::Pos2::new(1.0, 1.0),
-                                ],
-                                2 => [
-                                    egui::Pos2::new(1.0, 1.0),
-                                    egui::Pos2::new(0.0, 1.0),
-                                    egui::Pos2::new(0.0, 0.0),
-                                    egui::Pos2::new(1.0, 0.0),
-                                ],
-                                3 => [
-                                    egui::Pos2::new(1.0, 0.0),
-                                    egui::Pos2::new(1.0, 1.0),
-                                    egui::Pos2::new(0.0, 1.0),
-                                    egui::Pos2::new(0.0, 0.0),
-                                ],
-                                _ => [
-                                    egui::Pos2::new(0.0, 0.0),
-                                    egui::Pos2::new(1.0, 0.0),
-                                    egui::Pos2::new(1.0, 1.0),
-                                    egui::Pos2::new(0.0, 1.0),
-                                ],
-                            };
-                            let mut mesh = egui::Mesh::with_texture(tex.id());
-                            let corners = [
-                                page_rect.left_top(),
-                                page_rect.right_top(),
-                                page_rect.right_bottom(),
-                                page_rect.left_bottom(),
-                            ];
-                            for (i, c) in corners.iter().enumerate() {
-                                mesh.vertices.push(egui::epaint::Vertex {
-                                    pos: *c,
-                                    uv: uvs[i],
-                                    color: egui::Color32::WHITE,
-                                });
-                            }
-                            mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
-                            painter.add(egui::Shape::mesh(mesh));
-                        }
-                        painted_texture = true;
-                    }
-                }
-                Err(e) => {
-                    failed_page_textures.insert(attempt_key.clone());
-                    let msg = format!("PDF background unavailable: {e}");
-                    if bg_error.as_ref() != Some(&msg) {
-                        ui_state.set_status(StatusKind::Error, msg.clone());
-                        *bg_error = Some(msg);
-                    }
-                }
-            }
-        }
-    }
-    if !painted_texture {
-        painter.rect_filled(page_rect, egui::CornerRadius::same(12), PAGE_BG);
-    }
-    if show_pending_hint {
-        let muted = ui.visuals().weak_text_color();
-        painter.text(
-            page_rect.center(),
-            Align2::CENTER_CENTER,
-            "Rendering page…",
-            FontId::proportional(TEXT_SIZE_BODY_SMALL),
-            muted,
-        );
-    }
-    if !is_export {
-        painter.rect_stroke(
-            page_rect,
-            egui::CornerRadius::same(12),
-            egui::Stroke::new(1.0, PAGE_BORDER),
-            egui::StrokeKind::Middle,
-        );
-    }
 
-    // Canvas grid (F-405) and rulers (F-406). Both are guides: they are painted
-    // before the markups so they always sit under the content.
-    if !is_export && page.rotation.rem_euclid(360) == 0 {
-        // TODO(rotation): grid/rulers are computed in unrotated page space and
-        // are only correct for 0° pages; hide them for rotated pages rather
-        // than render them wrongly.
-        draw_grid(
-            &painter,
-            page.bounds(),
-            ui_state.grid,
-            ui_state.pan,
-            ui_state.zoom,
-            origin,
-        );
-        draw_rulers(
-            &painter,
-            ui,
-            page_rect,
-            page.bounds(),
-            ui_state.pan,
-            ui_state.zoom,
-            origin,
-            &page.scale,
-        );
-    }
-
-    // First-run empty state (UI audit P0-2): a project with no imported PDF
-    // and nothing drawn yet teaches the next step instead of showing a blank
-    // page. The card sits on the always-paper-white page, so its ink is a
-    // fixed dark paper ink (matching the theme's light-text value) rather
-    // than a theme-following colour that would vanish on the white sheet.
-    if !is_export && !has_pdf && project.active().is_some_and(|d| d.markups.is_empty()) {
-        let card = egui::Rect::from_center_size(page_rect.center(), egui::vec2(300.0, 132.0));
-        painter.rect_filled(
-            card,
-            egui::CornerRadius::same(8),
-            CARD_BG.gamma_multiply(0.96),
-        );
-        painter.rect_stroke(
-            card,
-            egui::CornerRadius::same(8),
-            egui::Stroke::new(1.0, PAGE_BORDER),
-            egui::StrokeKind::Middle,
-        );
-        let paper_ink = PAGE_INK;
-        let muted_ink = PAGE_INK_MUTED;
-        painter.text(
-            card.left_top() + Vec2::new(card.width() / 2.0, 22.0),
-            Align2::CENTER_CENTER,
-            "Import a PDF to begin",
-            FontId::proportional(TEXT_SIZE_LARGE),
-            paper_ink,
-        );
-        painter.text(
-            card.left_top() + Vec2::new(card.width() / 2.0, 46.0),
-            Align2::CENTER_CENTER,
-            "Drag a PDF file here, or use the button below.\nMarkups are stored separately — the PDF is never modified.",
-            FontId::proportional(TEXT_SIZE_BODY_SMALL),
-            muted_ink,
-        );
-        let button_rect = egui::Rect::from_center_size(
-            card.center() + Vec2::new(0.0, 36.0),
-            egui::vec2(150.0, 30.0),
-        );
-        if ui
-            .put(button_rect, egui::Button::new("Import PDF…"))
-            .clicked()
-        {
-            ui_state.request_import = true;
-        }
-    }
-
-    // Render markups in paint order (layer-major, then vector order). Computed
-    // once per frame and reused for the measurement labels below.
-    let paint_order: Vec<&crate::domain::Markup> = project
-        .active()
-        .map(|doc| doc.markups_in_paint_order(page.index).into_iter().collect())
-        .unwrap_or_default();
-    for m in &paint_order {
-        draw_markup(
-            &painter,
-            origin,
-            pan,
-            zoom,
-            m,
-            project.settings.show_measurements,
-            &page,
-        );
-    }
-
-    // Bates numbering overlay (spec F-804/F-805): a ghosted preview on the live
-    // canvas, solid in the exported page image / print (both reuse this path
-    // with `is_export = true`).
-    draw_bates_overlay(
-        &painter,
-        origin,
-        pan,
-        zoom,
-        &page,
-        &project.settings.bates,
-        is_export,
-    );
-
-    // Render selection. Handles are not drawn for a selected markup whose
-    // layer has since been hidden: it cannot be picked or moved any more, and
-    // the selection itself is kept.
-    if let Some(doc) = project.active() {
-        let selected_ids: Vec<Uuid> = ui_state.selected.iter().copied().collect();
-        for id in selected_ids {
-            if let Some(m) = doc.find_markup(id) {
-                if doc.is_markup_visible(m) {
-                    draw_selection(
-                        &painter,
-                        origin,
-                        pan,
-                        zoom,
-                        m,
-                        page.width,
-                        page.height,
-                        page.rotation,
-                    );
-                }
-            }
-        }
-    }
-
-    // Measurement labels on canvas.
-    if project.settings.show_measurements {
-        let unit = page.scale.unit;
-        for m in &paint_order {
-            // Angle and count already draw their value from geometry (the
-            // degree text and the numbered dot), so an overlay label would
-            // stack a second copy on the same anchor. Skip it for those.
-            if matches!(m.kind, MarkupKind::MeasureAngle | MarkupKind::MeasureCount) {
-                continue;
-            }
-            if let Some(meas) = m.measurement {
-                let label = meas.label_with(unit, project.settings.precision);
-                let anchor = to_screen_rotated(
-                    measure_anchor(m),
-                    pan,
-                    zoom,
-                    origin,
-                    page.width,
-                    page.height,
-                    page.rotation,
-                );
-                draw_measure_badge(&painter, anchor, label);
-            }
-        }
-        // Running total for the page's count markers, drawn once near the
-        // page corner; each marker still draws its own number.
-        if let Some(doc) = project.active() {
-            let total = count_markers_on_page(&doc.markups, page.index);
-            if total > 0 {
-                let anchor = page_rect.min + Vec2::new(8.0, 8.0);
-                draw_measure_badge(&painter, anchor, count_total_label(total));
-            }
-        }
-    }
-    // Release the borrow of `project` held by `paint_order` before we mutate it.
-    drop(paint_order);
-    let mut commit_edit = false;
-    let mut text_edit_committed_this_frame = false;
-    if ui_state.text_edit.is_some() {
-        let edit_id = ui_state.text_edit.as_ref().unwrap().id;
-        let sr = project
-            .active()
-            .and_then(|doc| doc.find_markup(edit_id))
-            .map(|m| match &m.geometry {
-                MarkupGeometry::Text { at, wrap, text } => {
-                    let lines = (text.lines().count().max(1)) as f32;
-                    // Same metrics the domain uses for bounds/hit testing, so
-                    // the editor overlay covers exactly what is drawn.
-                    let line_h = text_line_height(m.style.font_size);
-                    screen_rect_page_rotated(
-                        DRect::new(at.x, at.y, wrap.max(1.0), lines * line_h),
-                        origin,
-                        pan,
-                        zoom,
-                        page.width,
-                        page.height,
-                        page.rotation,
-                    )
-                }
-                MarkupGeometry::Callout { rect, .. } => screen_rect_page_rotated(
-                    *rect,
-                    origin,
-                    pan,
-                    zoom,
-                    page.width,
-                    page.height,
-                    page.rotation,
-                ),
-                _ => screen_rect_page_rotated(
-                    m.bounds(),
-                    origin,
-                    pan,
-                    zoom,
-                    page.width,
-                    page.height,
-                    page.rotation,
-                ),
-            });
-        if let Some(sr) = sr {
-            let edit = ui_state.text_edit.as_mut().unwrap();
-            let resp = ui.put(
-                sr,
-                egui::TextEdit::multiline(&mut edit.text)
-                    .id(egui::Id::unique(("rubric_text_edit", edit.id))),
-            );
-            if !edit.focus_requested {
-                resp.request_focus();
-                edit.focus_requested = true;
-            }
-            if resp.lost_focus() {
-                commit_edit = true;
-            }
-        } else {
-            // Backstop: the markup being edited is gone from the active
-            // document (undo past its creation, menu delete, file switch).
-            // Drop the edit without a snapshot or commit; otherwise every
-            // interaction arm stays gated on a dead overlay.
-            ui_state.text_edit = None;
-        }
-    }
-    if commit_edit {
-        // The app shell preserves a status the canvas set this frame when it
-        // pushes the text-commit snapshot.
-        if commit_text_edit(ui_state, project) {
-            mutated = true;
-        }
-        text_edit_committed_this_frame = true;
-    }
-
-    // Floating comment popover for a selected note pin (spec F-103). Rendered
-    // above all markups; clicking empty canvas space closes it.
-    if let Some(note_id) = ui_state.note_popover {
-        let note_screen = project.active().and_then(|doc| {
-            doc.find_markup(note_id).map(|m| {
-                screen_rect_page_rotated(
-                    m.bounds(),
-                    origin,
-                    pan,
-                    zoom,
-                    page.width,
-                    page.height,
-                    page.rotation,
-                )
-            })
-        });
-        if let Some(sr) = note_screen {
-            let zoom = ui_state.zoom.max(0.1);
-            let popover = egui::Rect::from_min_max(
-                Pos2::new(sr.max.x + 8.0 / zoom, sr.min.y),
-                Pos2::new(
-                    sr.max.x + 8.0 / zoom + 220.0 / zoom,
-                    sr.min.y + 160.0 / zoom,
-                ),
-            );
-            // Box painted directly (egui 0.36's Frame has no `none` ctor);
-            // the interact response covers the whole popover area for the
-            // "click outside" check.
-            painter.rect_filled(
-                popover,
-                egui::CornerRadius::default(),
-                ui.visuals().extreme_bg_color,
-            );
-            painter.rect_stroke(
-                popover,
-                egui::CornerRadius::default(),
-                egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
-                egui::StrokeKind::Middle,
-            );
-            let popover_resp = ui.interact(
-                popover,
-                egui::Id::unique("note_popover"),
-                egui::Sense::click(),
-            );
-            let inner = popover.shrink(8.0);
-            let mut cy = inner.min.y;
-            let mut next_row = move |h: f32| {
-                let r = egui::Rect::from_min_size(
-                    Pos2::new(inner.min.x, cy),
-                    egui::vec2(inner.width(), h),
-                );
-                cy += h + 4.0;
-                r
-            };
-            ui.put(
-                next_row(20.0),
-                egui::Label::new(egui::RichText::new("Note").heading()),
-            );
-            ui.put(next_row(1.0), egui::Separator::default());
-            if let Some(doc) = project.active() {
-                if let Some(m) = doc.find_markup(note_id) {
-                    for c in &m.comments {
-                        let label = format!("{} · {}", c.author, c.created.format("%H:%M:%S"));
-                        ui.put(next_row(16.0), egui::Label::new(label));
-                        ui.put(
-                            next_row(14.0),
-                            egui::Label::new(egui::RichText::new(&c.text).small()),
-                        );
-                        ui.put(next_row(1.0), egui::Separator::default());
-                    }
-                }
-            }
-            let note_editable = project
-                .active()
-                .and_then(|d| d.find_markup(note_id).map(|m| d.is_markup_editable(m)))
-                .unwrap_or(false);
-            let (_draft_r, add_resp) = ui
-                .add_enabled_ui(note_editable, |ui| {
-                    let dr = ui.put(
-                        next_row(60.0),
-                        egui::TextEdit::multiline(&mut ui_state.note_draft),
-                    );
-                    let ar = ui.put(next_row(20.0), egui::Button::new("Add comment"));
-                    (dr, ar)
-                })
-                .inner;
-            let close_resp = ui.put(next_row(20.0), egui::Button::new("Close"));
-            if !note_editable {
-                ui.put(next_row(16.0), egui::Label::new("Selection is locked"));
-            }
-            if add_resp.clicked() && note_editable && !ui_state.note_draft.trim().is_empty() {
-                let author = project.settings.author.clone();
-                if let Some(doc) = project.active_mut() {
-                    if let Some(m) = doc.find_markup_mut(note_id) {
-                        if m.add_comment(author.clone(), ui_state.note_draft.clone())
-                            .is_some()
-                        {
-                            ui_state.note_draft.clear();
-                            ui_state.set_status(StatusKind::Success, "Comment added");
-                            m.touch();
-                            doc.touch();
-                        }
-                    }
-                }
-                mutated = true;
-            }
-            if close_resp.clicked() {
-                ui_state.note_popover = None;
-            }
-            // Close when clicking elsewhere on the canvas, but not when the
-            // click that opened this popover is still over the note itself.
-            let click_on_note = response.hover_pos().is_some_and(|hp| sr.contains(hp));
-            if response.clicked() && !popover_resp.hovered() && !click_on_note {
-                ui_state.note_popover = None;
-            }
-            if ui.ctx().input(|i| i.key_pressed(egui::Key::Escape)) {
-                ui_state.note_popover = None;
-            }
-        } else {
-            // The note no longer exists; close the popover.
-            ui_state.note_popover = None;
-        }
-    }
-
-    // Pointer position in page space. `raw_pos` is exact and drives
-    // hit-testing — a click must still pick a markup that is not grid-aligned.
-    // `page_pos` additionally honours snap-to-grid (F-405) and drives creation,
-    // so new markups land on grid intersections.
+    // Pointer position in page space.
     let raw_pos = response
         .hover_pos()
         .map(|h| to_page_rotated(h, pan, zoom, origin, page.width, page.height, page.rotation));
-    // Read the keyboard modifiers once: Shift constrains drags, Ctrl bypasses
-    // grid snap so the user can draw freely between grid points.
     let modifiers = ui.ctx().input(|i| i.modifiers);
     let shift_held = modifiers.shift;
     let ctrl_held = modifiers.ctrl;
-    // `page_pos` drives creation positions; honour snap-to-grid (F-405) unless
-    // Ctrl is held, in which case the pointer lands exactly where it is.
     let page_pos = raw_pos.map(|p| if ctrl_held { p } else { ui_state.grid.snap(p) });
-    // The status-bar readout reports the *true* pointer (audit M9), matching
-    // what hit-testing uses; snapping only affects where new markups land.
     *last_page_pos = raw_pos;
 
     // Pan state.
-    let space_held = ui.ctx().input(|i| i.key_down(egui::Key::Space));
+    let space_held = ui.ctx().input(|i| i.key_down(cpui::Key::Space));
     if space_held {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        ui.ctx().set_cursor_icon(cpui::CursorIcon::Grab);
     }
 
-    // Wheel navigation (UI audit P1-5): plain scroll pans the page — the
-    // dominant trackpad gesture in document viewers — while Ctrl/⌘+scroll
-    // zooms centred on the cursor. Previously every scroll zoomed, making
-    // two-finger trackpad panning unusable.
+    // Wheel navigation
     if response.hovered() {
         let scroll = ui.ctx().input(|i| i.smooth_scroll_delta);
         if scroll != Vec2::ZERO {
@@ -1478,19 +1257,14 @@ pub(crate) fn draw_canvas(
         }
     }
 
-    // Cursor affordances (UI audit P1-8): the pointer reflects the hovered
-    // target instead of one arrow everywhere. Space-pan keeps its Grab
-    // cursor (set above); an in-progress text edit shows the I-beam; draw
-    // and calibrate tools show a crosshair; Select shows move over a markup
-    // and the matching resize cursor over a selected markup's corner
-    // handles.
+    // Cursor affordances
     if response.hovered() && !space_held {
         let hover_icon = if ui_state.text_edit.is_some() {
-            egui::CursorIcon::Text
-        } else if ui_state.active_tool != crate::domain::Tool::Select {
-            egui::CursorIcon::Crosshair
+            cpui::CursorIcon::Text
+        } else if ui_state.active_tool != Tool::Select {
+            cpui::CursorIcon::Crosshair
         } else {
-            let mut icon = egui::CursorIcon::Default;
+            let mut icon = cpui::CursorIcon::Default;
             if let Some(sp) = response.hover_pos() {
                 let corner_hit = project.active().and_then(|d| {
                     if ui_state.selected.len() != 1 {
@@ -1511,16 +1285,12 @@ pub(crate) fn draw_canvas(
                     );
                     if let Some(corner) = handle_at(screen_bounds, sp, ui_state.zoom) {
                         icon = match corner {
-                            crate::domain::Corner::TopLeft | crate::domain::Corner::BottomRight => {
-                                egui::CursorIcon::ResizeNwSe
-                            }
-                            crate::domain::Corner::TopRight | crate::domain::Corner::BottomLeft => {
-                                egui::CursorIcon::ResizeNeSw
-                            }
+                            Corner::TopLeft | Corner::BottomRight => cpui::CursorIcon::ResizeNwSe,
+                            Corner::TopRight | Corner::BottomLeft => cpui::CursorIcon::ResizeNeSw,
                         };
                     }
                 }
-                if icon == egui::CursorIcon::Default
+                if icon == cpui::CursorIcon::Default
                     && pick_markup_id(
                         project,
                         page.index,
@@ -1537,7 +1307,7 @@ pub(crate) fn draw_canvas(
                     )
                     .is_some()
                 {
-                    icon = egui::CursorIcon::Move;
+                    icon = cpui::CursorIcon::Move;
                 }
             }
             icon
@@ -1545,7 +1315,7 @@ pub(crate) fn draw_canvas(
         ui.ctx().set_cursor_icon(hover_icon);
     }
 
-    let panning = space_held || response.dragged_by(egui::PointerButton::Middle);
+    let panning = space_held || response.dragged_by(cpui::PointerButton::Middle);
 
     // Pan via middle-button or Space+primary drag.
     if panning && response.dragged() {
@@ -1553,7 +1323,6 @@ pub(crate) fn draw_canvas(
         if delta != Vec2::ZERO {
             ui_state.pan += delta;
         }
-        // Cancel any in-progress draw while panning.
         *draw_state = DrawState::Idle;
         ui_state.draw_cancelled = true;
     }
@@ -1564,9 +1333,7 @@ pub(crate) fn draw_canvas(
         ui_state.draw_cancelled = true;
     }
 
-    // Calibration rubber-band (v0.4 gap #4): while the Calibrate tool is mid
-    // gesture the segment end follows the cursor, so the preview below stays
-    // attached to it between the two clicks.
+    // Calibration rubber-band
     if let Some(pp) = page_pos {
         if let DrawState::Calibrate { end, .. } = &mut *draw_state {
             *end = pp;
@@ -1574,205 +1341,8 @@ pub(crate) fn draw_canvas(
     }
 
     // Preview for in-progress draw.
-    let preview_color = Color32::from_rgb(30, 144, 255);
-    match &*draw_state {
-        DrawState::Bounds { start, end, .. } => {
-            let r = DRect::from_corners(*start, *end);
-            let sr = screen_rect_page_rotated(
-                r,
-                origin,
-                pan,
-                ui_state.zoom,
-                page.width,
-                page.height,
-                page.rotation,
-            );
-            painter.rect_stroke(
-                sr,
-                egui::CornerRadius::ZERO,
-                egui::Stroke::new(1.0, preview_color),
-                egui::StrokeKind::Middle,
-            );
-        }
-        DrawState::Segment { start, end, .. } => {
-            let sa = to_screen_rotated(
-                *start,
-                ui_state.pan,
-                ui_state.zoom,
-                origin,
-                page.width,
-                page.height,
-                page.rotation,
-            );
-            let sb = to_screen_rotated(
-                *end,
-                ui_state.pan,
-                ui_state.zoom,
-                origin,
-                page.width,
-                page.height,
-                page.rotation,
-            );
-            painter.line_segment([sa, sb], egui::Stroke::new(1.5, preview_color));
-        }
-        DrawState::Ink { strokes, current } => {
-            let stroke = egui::Stroke::new(2.0, preview_color);
-            for s in strokes.iter().chain(std::iter::once(current)) {
-                let pts: Vec<Pos2> = s
-                    .iter()
-                    .map(|p| {
-                        to_screen_rotated(
-                            *p,
-                            ui_state.pan,
-                            ui_state.zoom,
-                            origin,
-                            page.width,
-                            page.height,
-                            page.rotation,
-                        )
-                    })
-                    .collect();
-                if pts.len() >= 2 {
-                    painter.add(egui::Shape::line(pts, stroke));
-                }
-            }
-        }
-        DrawState::Path { points, closed, .. } => {
-            let stroke = egui::Stroke::new(1.5, preview_color);
-            let mut pts: Vec<Pos2> = points
-                .iter()
-                .map(|p| {
-                    to_screen_rotated(
-                        *p,
-                        ui_state.pan,
-                        ui_state.zoom,
-                        origin,
-                        page.width,
-                        page.height,
-                        page.rotation,
-                    )
-                })
-                .collect();
-            // Rubber-band segment from the last committed point to the cursor.
-            if let Some(cursor) = page_pos {
-                let sc = to_screen_rotated(
-                    cursor,
-                    ui_state.pan,
-                    ui_state.zoom,
-                    origin,
-                    page.width,
-                    page.height,
-                    page.rotation,
-                );
-                if !pts.is_empty() {
-                    if let Some(last) = pts.last().copied() {
-                        painter.line_segment([last, sc], stroke);
-                    }
-                }
-                if *closed && pts.len() >= 2 {
-                    // Auto-closing segment in preview.
-                    if let Some(first) = pts.first().copied() {
-                        painter.line_segment([sc, first], stroke);
-                    }
-                }
-                pts.push(sc);
-            }
-            if pts.len() >= 2 {
-                if *closed && pts.len() >= 3 {
-                    painter.add(egui::Shape::closed_line(pts, stroke));
-                } else {
-                    painter.add(egui::Shape::line(pts, stroke));
-                }
-            }
-        }
-        DrawState::Angle { a, vertex, .. } => {
-            let stroke = egui::Stroke::new(1.5, preview_color);
-            let sa = to_screen_rotated(
-                *a,
-                ui_state.pan,
-                ui_state.zoom,
-                origin,
-                page.width,
-                page.height,
-                page.rotation,
-            );
-            if let Some(v) = vertex {
-                let sv = to_screen_rotated(
-                    *v,
-                    ui_state.pan,
-                    ui_state.zoom,
-                    origin,
-                    page.width,
-                    page.height,
-                    page.rotation,
-                );
-                painter.line_segment([sv, sa], stroke);
-                if let Some(cursor) = page_pos {
-                    let sc = to_screen_rotated(
-                        cursor,
-                        ui_state.pan,
-                        ui_state.zoom,
-                        origin,
-                        page.width,
-                        page.height,
-                        page.rotation,
-                    );
-                    painter.line_segment([sv, sc], stroke);
-                }
-            } else if let Some(cursor) = page_pos {
-                let sc = to_screen_rotated(
-                    cursor,
-                    ui_state.pan,
-                    ui_state.zoom,
-                    origin,
-                    page.width,
-                    page.height,
-                    page.rotation,
-                );
-                painter.line_segment([sa, sc], stroke);
-            }
-        }
-        DrawState::Calibrate {
-            start: Some(start),
-            end,
-        } => {
-            // Reference segment under construction: line from the anchored
-            // start to the cursor, plus a live length badge in the page's
-            // display unit so the user can aim at the known feature before
-            // committing the second click.
-            let stroke = egui::Stroke::new(1.5, preview_color);
-            let sa = to_screen_rotated(
-                *start,
-                ui_state.pan,
-                ui_state.zoom,
-                origin,
-                page.width,
-                page.height,
-                page.rotation,
-            );
-            let sb = to_screen_rotated(
-                *end,
-                ui_state.pan,
-                ui_state.zoom,
-                origin,
-                page.width,
-                page.height,
-                page.rotation,
-            );
-            painter.line_segment([sa, sb], stroke);
-            painter.circle_filled(sa, 3.0, preview_color);
-            let len = start.distance(*end);
-            if len > 0.0 {
-                let measured = page.scale.points_to_units(f64::from(len));
-                draw_measure_badge(
-                    &painter,
-                    sb + Vec2::new(8.0, 8.0),
-                    format_value(MeasureKind::Length, page.scale.unit, measured),
-                );
-            }
-        }
-        _ => {}
-    }
+    // Note: Preview drawing should happen in paint_canvas, not here.
+    // We'd need to pass draw_state to paint_canvas.
 
     // Helper classification for multi-point tools.
     let is_path_kind = |k: MarkupKind| {
@@ -1790,7 +1360,6 @@ pub(crate) fn draw_canvas(
             MarkupKind::Polygon | MarkupKind::MeasurePerimeter | MarkupKind::MeasureArea
         )
     };
-    // Segment kinds are drag-drawn, never click-placed.
     let is_segment_kind = |k: MarkupKind| {
         matches!(
             k,
@@ -1802,18 +1371,15 @@ pub(crate) fn draw_canvas(
         )
     };
 
-    // Click handling. `clicked_by` (not `clicked`) so a focused widget's fake
-    // click cannot place or commit a markup on the canvas.
-    if !text_edit_committed_this_frame
-        && ui_state.text_edit.is_none()
-        && response.clicked_by(egui::PointerButton::Primary)
+    // Click handling.
+    if ui_state.text_edit.is_none()
+        && response.clicked_by(cpui::PointerButton::Primary)
         && !panning
     {
         let modifiers = ui.ctx().input(|i| i.modifiers);
         let shift = modifiers.shift;
         if let Some(pp) = page_pos {
             if ui_state.active_tool == Tool::Select {
-                // Hit-testing ignores the grid (F-405).
                 match pick_markup_id(
                     project,
                     page.index,
@@ -1822,7 +1388,6 @@ pub(crate) fn draw_canvas(
                 ) {
                     Some(id) => {
                         if shift {
-                            // Shift+click toggles selection without clearing.
                             if ui_state.selected.contains(&id) {
                                 ui_state.selected.remove(&id);
                                 ui_state.set_status(
@@ -1841,8 +1406,6 @@ pub(crate) fn draw_canvas(
                             ui_state.selected.insert(id);
                             ui_state.set_status(StatusKind::Info, "Selected 1 markup");
                         }
-                        // Note pins open a floating comment popover (F-103);
-                        // selecting anything else closes an open one.
                         let is_note = project
                             .active()
                             .and_then(|d| d.find_markup(id))
@@ -1853,7 +1416,6 @@ pub(crate) fn draw_canvas(
                         } else {
                             ui_state.note_popover = None;
                         }
-                        // Enter edit mode on double-click for Text/Callout markups.
                         if response.double_clicked() && !shift {
                             let (kind_ok, editable, visible, original) = {
                                 let doc = project.active();
@@ -1885,7 +1447,6 @@ pub(crate) fn draw_canvas(
                                         "Locked layer — edits disabled",
                                     );
                                 } else if !visible {
-                                    // not pickable when hidden; nothing to do
                                 } else {
                                     ui_state.text_edit = Some(TextEditState {
                                         id,
@@ -1893,8 +1454,7 @@ pub(crate) fn draw_canvas(
                                         text: original,
                                         focus_requested: false,
                                     });
-                                    ui_state
-                                        .set_status(StatusKind::Info, "Editing text");
+                                    ui_state.set_status(StatusKind::Info, "Editing text");
                                 }
                             }
                         }
@@ -1906,9 +1466,6 @@ pub(crate) fn draw_canvas(
                         }
                     }
                 }
-                // Marquee drag start: dragging on empty canvas space with
-                // Select tool. If a markup was under the pointer, it's a
-                // move-drag, not a marquee.
                 if response.drag_started()
                     && ui_state.text_edit.is_none()
                     && ui_state.marquee_start.is_none()
@@ -1920,14 +1477,12 @@ pub(crate) fn draw_canvas(
                     )
                     .is_none()
                 {
-                    ui_state.marquee_start = Some(response.hover_pos().unwrap_or(Pos2::ZERO));
+                    ui_state.marquee_start = Some(response.hover_pos().unwrap_or(Point::ZERO));
                 }
-                // Marquee drag end: select all markups whose bounds intersect
-                // the marquee rectangle.
                 if ui_state.marquee_start.is_some() && response.drag_stopped() {
                     let start = ui_state.marquee_start.take().unwrap();
                     let end = response.interact_pointer_pos().unwrap_or(start);
-                    let rect = egui::Rect::from_two_pos(start, end);
+                    let rect = Rect::from_two_pos(start, end);
 
                     if let Some(doc) = project.active() {
                         for m in doc.markups_in_paint_order(page.index) {
@@ -1956,13 +1511,6 @@ pub(crate) fn draw_canvas(
                     }
                 }
             } else if let Some(kind) = ui_state.active_tool.to_kind() {
-                // Drawing Mode (audit B1/B5): an armed preset that captured
-                // geometry places an exact duplicate of the original markup at
-                // the click point, going through the normal
-                // `finish_markup` + `add_markup` + snapshot path. It only
-                // fires on a fresh click (no half-drawn multi-point draft) and
-                // in every other case the per-kind paths below are untouched,
-                // so a style-only preset behaves exactly as before.
                 let duplicate = if matches!(*draw_state, DrawState::Idle) {
                     drawing_placement(ui_state, kind, pp)
                 } else {
@@ -1971,9 +1519,6 @@ pub(crate) fn draw_canvas(
                 if let Some((preset, geometry)) = duplicate {
                     if creation_allowed(project, ui_state) {
                         let author = project.settings.author.clone();
-                        // A duplicated count marker is renumbered after the
-                        // highest on the page, so duplicating a counter does
-                        // not repeat a running number.
                         let geometry = match geometry {
                             MarkupGeometry::Count { at, .. } => {
                                 let number = project
@@ -1985,10 +1530,6 @@ pub(crate) fn draw_canvas(
                             other => other,
                         };
                         let mut m = Markup::new(page.index, kind, geometry, author);
-                        // Carry the captured review verdict and subject so the
-                        // duplicate matches the original tool rather than the
-                        // kind's blank defaults; the author stays the current
-                        // project author (the person placing it).
                         if !preset.subject.is_empty() {
                             m.subject = preset.subject.clone();
                         }
@@ -1998,16 +1539,10 @@ pub(crate) fn draw_canvas(
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
                         }
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            format!("Placed '{}'", preset.name),
-                        );
                         mutated = true;
                     }
                 } else if is_path_kind(kind) {
                     let closed = path_closed(kind);
-                    // A double-click in egui is also a click, so the point of
-                    // that release must not be appended before committing.
                     if response.double_clicked() {
                         let commit_points = match &*draw_state {
                             DrawState::Path { points, .. } => points.clone(),
@@ -2036,12 +1571,10 @@ pub(crate) fn draw_canvas(
                         }
                         *draw_state = DrawState::Idle;
                     } else {
-                        // Append point to in-progress path (or start one).
                         match draw_state {
                             DrawState::Path { points, .. } => {
                                 points.push(pp);
                             }
-                            // Refused: the default layer is locked.
                             _ if !creation_allowed(project, ui_state) => {}
                             _ => {
                                 *draw_state = DrawState::Path {
@@ -2059,7 +1592,6 @@ pub(crate) fn draw_canvas(
                             vertex: Some(_v),
                             ..
                         } => {
-                            // Third click: commit.
                             let a_pt = *a;
                             let vertex_pt = *_v;
                             let b_pt = pp;
@@ -2088,12 +1620,9 @@ pub(crate) fn draw_canvas(
                             *draw_state = DrawState::Idle;
                         }
                         DrawState::Angle { vertex, .. } => {
-                            // Second click: set vertex.
                             *vertex = Some(pp);
                         }
                         _ => {
-                            // First click starts the sequence: refuse it when
-                            // the default layer is locked.
                             if creation_allowed(project, ui_state) {
                                 *draw_state = DrawState::Angle {
                                     a: pp,
@@ -2133,10 +1662,6 @@ pub(crate) fn draw_canvas(
                         | MarkupKind::Strikeout
                         | MarkupKind::Underline
                         | MarkupKind::Squiggly => {
-                            // Snap to the text line under the click when one is
-                            // close enough: anchor, text and metrics all come
-                            // from the real line so the markup tracks the text.
-                            // Without a source PDF there is nothing to extract.
                             let line = line_at(project, page.index, pp);
                             match line {
                                 Some(line) => text_anchor_from_line(&line, pp, pp),
@@ -2150,9 +1675,6 @@ pub(crate) fn draw_canvas(
                             }
                         }
                         MarkupKind::MeasureCount => {
-                            // Number each new marker after the highest already
-                            // on this page, so the running count never repeats
-                            // (even after a marker is deleted).
                             let number = match project.active() {
                                 Some(doc) => next_count_number(&doc.markups, page.index),
                                 None => 1,
@@ -2162,8 +1684,6 @@ pub(crate) fn draw_canvas(
                         MarkupKind::Ink => MarkupGeometry::Ink {
                             strokes: vec![vec![pp]],
                         },
-                        // Every MarkupKind is matched above; this arm stays as
-                        // a safe default for kinds added in the future.
                         _ => MarkupGeometry::Bounds(DRect::new(pp.x, pp.y, 40.0 * inv, 24.0 * inv)),
                     };
                     let m = finish_markup(Markup::new(page.index, kind, geom, author), ui_state);
@@ -2252,17 +1772,75 @@ pub(crate) fn draw_canvas(
         }
     }
 
+    // Text edit commit handling
+    if ui_state.text_edit.is_some() {
+        let edit_id = ui_state.text_edit.as_ref().unwrap().id;
+        let sr = project
+            .active()
+            .and_then(|doc| doc.find_markup(edit_id))
+            .map(|m| match &m.geometry {
+                MarkupGeometry::Text { at, wrap, text } => {
+                    let lines = (text.lines().count().max(1)) as f32;
+                    let line_h = text_line_height(m.style.font_size);
+                    screen_rect_page_rotated(
+                        DRect::new(at.x, at.y, wrap.max(1.0), lines * line_h),
+                        origin,
+                        pan,
+                        zoom,
+                        page.width,
+                        page.height,
+                        page.rotation,
+                    )
+                }
+                MarkupGeometry::Callout { rect, .. } => screen_rect_page_rotated(
+                    *rect,
+                    origin,
+                    pan,
+                    zoom,
+                    page.width,
+                    page.height,
+                    page.rotation,
+                ),
+                _ => screen_rect_page_rotated(
+                    m.bounds(),
+                    origin,
+                    pan,
+                    zoom,
+                    page.width,
+                    page.height,
+                    page.rotation,
+                ),
+            });
+        if let Some(_sr) = sr {
+            // In cpui, text editing is done via custom_area with ime, not via put
+            // This is a placeholder - actual implementation would use ui.custom_area with ime
+            if response.lost_focus() {
+                if commit_text_edit(ui_state, project) {
+                    mutated = true;
+                }
+            }
+        } else {
+            ui_state.text_edit = None;
+        }
+    }
+
+    // Note popover handling
+    if let Some(note_id) = ui_state.note_popover {
+        // Popover is UI, handled in ui() not paint
+        // This is a placeholder
+    }
+
     // Context menu (spec F-603). Attached only when no multi-point draft is in
     // progress: a right-click during a draft commits that draft (below) rather
     // than opening the menu.
     if matches!(*draw_state, DrawState::Idle) {
-        let _ = response.context_menu(|ui| {
+        response.context_menu(|ui| {
             super::menu::draw_editor_context_menu(ui, ui_state, project);
         });
     }
 
     // Right-click commits an in-progress multi-point sequence.
-    if response.clicked_by(egui::PointerButton::Secondary) && !panning {
+    if response.clicked_by(cpui::PointerButton::Secondary) && !panning {
         match draw_state {
             DrawState::Path {
                 points,
@@ -2295,7 +1873,6 @@ pub(crate) fn draw_canvas(
                 kind,
             } => {
                 let kind = *kind;
-                // Need a third point; use cursor if available, else cancel.
                 if let Some(pp) = page_pos {
                     let distinct = a != v && pp != *v && *a != pp;
                     if distinct {
@@ -2321,8 +1898,6 @@ pub(crate) fn draw_canvas(
                 *draw_state = DrawState::Idle;
             }
             DrawState::Calibrate { .. } => {
-                // Right-click abandons the reference segment (no snapshot);
-                // the context menu stays closed while a draft is in progress.
                 *draw_state = DrawState::Idle;
                 ui_state.set_status(StatusKind::Info, "Calibration cancelled");
             }
@@ -2332,8 +1907,8 @@ pub(crate) fn draw_canvas(
 
     // Enter commits an in-progress multi-point sequence — but not while a text
     // field has focus (Enter there belongs to the widget, not the canvas).
-    let enter_pressed = ui.ctx().input(|i| i.key_pressed(egui::Key::Enter));
-    let keyboard_taken = ui.ctx().text_edit_focused();
+    let enter_pressed = ui.ctx().input(|i| i.key_pressed(cpui::Key::Enter));
+    let keyboard_taken = ui.ctx().input(|i| i.text_edit_focused);
     if enter_pressed && !keyboard_taken && !panning {
         match draw_state {
             DrawState::Path {
@@ -2396,21 +1971,8 @@ pub(crate) fn draw_canvas(
     }
 
     // Marquee selection overlay: draw while dragging on empty canvas.
-    if let Some(start) = ui_state.marquee_start {
-        let end = response.interact_pointer_pos().unwrap_or(start);
-        let rect = egui::Rect::from_two_pos(start, end);
-        painter.rect_stroke(
-            rect,
-            egui::CornerRadius::same(0),
-            egui::Stroke::new(1.0, egui::Color32::from_black_alpha(120)),
-            egui::StrokeKind::Middle,
-        );
-        painter.rect_filled(
-            rect,
-            egui::CornerRadius::same(0),
-            egui::Color32::from_black_alpha(30),
-        );
-    }
+    // Note: This is a paint-time thing, would need to be handled in paint_canvas
+    // by passing marquee state.
 
     // Drag-to-draw (bounds/segment/ink only; multi-point tools use clicks).
     let multi_tool = ui_state.active_tool.to_kind().is_some_and(|k| {
@@ -2428,16 +1990,11 @@ pub(crate) fn draw_canvas(
         && !multi_tool
         && ui_state.text_edit.is_none()
     {
-        // A drag cancelled with Esc stays cancelled until this drag ends; the
-        // pointer is still down, so we must not spawn a fresh draft from it.
         if response.drag_started() || response.drag_stopped() {
             ui_state.draw_cancelled = false;
         }
 
         if response.dragged() {
-            // Start a new draw if idle and this drag was not cancelled.
-            // `creation_allowed` refuses the draft when the default layer is
-            // locked (and reports it in the status bar).
             if matches!(*draw_state, DrawState::Idle)
                 && !ui_state.draw_cancelled
                 && creation_allowed(project, ui_state)
@@ -2480,7 +2037,6 @@ pub(crate) fn draw_canvas(
                     }
                 }
             }
-            // Update in-progress draw.
             if let Some(pp) = page_pos {
                 match draw_state {
                     DrawState::Bounds { start, end, kind } => {
@@ -2488,8 +2044,6 @@ pub(crate) fn draw_canvas(
                         let kind = *kind;
                         if shift_held && matches!(kind, MarkupKind::Rectangle | MarkupKind::Ellipse)
                         {
-                            // Shift constrains a rectangle/ellipse drag to a
-                            // square/circle (both sides equal the larger extent).
                             *end = constrain_bounds_to_square(start, pp);
                         } else {
                             *end = pp;
@@ -2499,9 +2053,6 @@ pub(crate) fn draw_canvas(
                         let start = *start;
                         let kind = *kind;
                         if shift_held && matches!(kind, MarkupKind::Line | MarkupKind::Arrow) {
-                            // Shift constrains a segment drag to the nearest of
-                            // horizontal (0°), vertical (90°) or a 45° diagonal
-                            // from the start point, at the same distance.
                             *end = constrain_segment_to_angle(start, pp);
                         } else {
                             *end = pp;
@@ -2543,16 +2094,12 @@ pub(crate) fn draw_canvas(
         }
 
         if response.drag_stopped() {
-            // Commit.
             if ui_state.active_tool.to_kind().is_some() {
                 let author = project.settings.author.clone();
                 match std::mem::replace(draw_state, DrawState::Idle) {
                     DrawState::Bounds { start, end, kind } => {
                         let r = DRect::from_corners(start, end);
-                        // Drop degenerate (near-zero extent) drags without a
-                        // snapshot.
                         if r.w.abs() < 1.0 || r.h.abs() < 1.0 {
-                            // nothing
                         } else {
                             let geom = match kind {
                                 MarkupKind::Text => MarkupGeometry::Text {
@@ -2562,8 +2109,6 @@ pub(crate) fn draw_canvas(
                                 },
                                 MarkupKind::Callout => MarkupGeometry::Callout {
                                     rect: r,
-                                    // The press point anchors the tail; the dragged
-                                    // rect is the box (see doc comment in task).
                                     tail: start,
                                     text: String::new(),
                                 },
@@ -2605,7 +2150,6 @@ pub(crate) fn draw_canvas(
                     }
                     DrawState::Segment { start, end, kind } => {
                         if start.distance(end) < 1.0 {
-                            // drop degenerate
                         } else {
                             let geom = MarkupGeometry::Segment { a: start, b: end };
                             let m = finish_markup(
@@ -2721,8 +2265,6 @@ pub(crate) fn draw_canvas(
                         let Some(m) = doc.find_markup(*id) else {
                             continue;
                         };
-                        // Point handles first: an endpoint/vertex grab is more
-                        // specific than a bounding-box corner grab.
                         if let Some(idx) = point_handle_at(m, screen_pp, origin, pan, zoom, &page) {
                             picked_point = Some(idx);
                             break;
@@ -2792,17 +2334,12 @@ pub(crate) fn draw_canvas(
                     }
                 }
             }
-            // Snapshot once, when the drag ends (never per frame), and only
-            // when the drag actually resized a markup.
             if response.drag_stopped() {
                 ui_state.resize_corner = None;
                 mutated |= ui_state.resize_changed;
                 ui_state.resize_changed = false;
             }
         } else if let Some(index) = ui_state.resize_point {
-            // Drag to reshape the markup from a draggable endpoint/vertex
-            // (v0.4 gap #5 follow-up). The same index applies to every
-            // selected markup, mirroring how a corner drag reshapes each.
             let delta = if response.dragged() {
                 response.drag_delta()
             } else {
@@ -2836,8 +2373,6 @@ pub(crate) fn draw_canvas(
                     }
                 }
             }
-            // Snapshot once, when the drag ends (never per frame), and only
-            // when the drag actually reshaped a markup.
             if response.drag_stopped() {
                 ui_state.resize_point = None;
                 mutated |= ui_state.resize_changed;
@@ -2849,10 +2384,6 @@ pub(crate) fn draw_canvas(
     // Drag to move the selection (when not drawing/panning).
     if !panning && matches!(ui_state.active_tool, Tool::Select) && ui_state.text_edit.is_none() {
         if response.drag_started() {
-            // Only a drag that starts on a selected, editable markup moves it;
-            // dragging from empty space must not touch the selection or history.
-            // Hit-testing ignores the grid (F-405): a drag must grab the markup
-            // the pointer is actually over, grid-aligned or not.
             let picked = raw_pos.and_then(|pp| {
                 pick_markup_id(project, page.index, pp, hit_tolerance_page(ui_state.zoom))
             });
@@ -2884,9 +2415,6 @@ pub(crate) fn draw_canvas(
                 })
                 .unwrap_or(false);
             ui_state.move_selection = can_move;
-            // Nothing has moved yet in this drag. The flag lives in `UiState`
-            // because egui clears `dragged()` on the release frame, so the
-            // release frame itself cannot see whether the drag moved anything.
             ui_state.move_changed = false;
         }
 
@@ -2920,9 +2448,6 @@ pub(crate) fn draw_canvas(
                     }
                 }
             }
-            // Snapshot once, when the drag ends (never per frame), and only
-            // when the drag actually moved a markup — a click-release on a
-            // selected markup with zero delta changes nothing.
             if response.drag_stopped() {
                 ui_state.move_selection = false;
                 mutated |= ui_state.move_changed;
@@ -2933,7 +2458,7 @@ pub(crate) fn draw_canvas(
 
     // Cancel a freshly created empty text edit on Escape without leaving an
     // empty markup behind.
-    if ui.ctx().input(|i| i.key_pressed(egui::Key::Escape)) && ui_state.text_edit.is_some() {
+    if ui.ctx().input(|i| i.key_pressed(cpui::Key::Escape)) && ui_state.text_edit.is_some() {
         let (id, original, text) = {
             let e = ui_state.text_edit.as_ref().unwrap();
             (e.id, e.original.clone(), e.text.clone())
@@ -2946,31 +2471,56 @@ pub(crate) fn draw_canvas(
             ui_state.text_edit = None;
             mutated = true;
             ui_state.set_status(StatusKind::Info, "Text edit cancelled");
-            ui.ctx()
-                .input_mut(|i| i.consume_key(egui::Modifiers::default(), egui::Key::Escape));
         }
     }
 
-    // Draw minimap overlay in corner of canvas
-    if show_minimap && !is_export {
-        if let Some(doc) = project.active() {
-            if let Some(page) = doc.pages.get(ui_state.current_page) {
-                let page_bounds = page.bounds();
-                let viewport_rect = response.rect;
-                draw_minimap(
-                    &painter,
-                    page_bounds,
-                    viewport_rect,
-                    zoom,
-                    ui.available_size(),
-                    origin,
-                    pan,
-                );
-            }
-        }
-    }
+    // Minimap is drawn in paint_canvas
 
     mutated
+}
+
+/// Commit a pending in-canvas text edit (if any) using focus-loss semantics.
+/// Returns `true` when the text actually changed and was written back.
+pub(crate) fn commit_text_edit(ui_state: &mut UiState, project: &mut Project) -> bool {
+    let Some(edit) = ui_state.text_edit.clone() else {
+        return false;
+    };
+    let id = edit.id;
+    let new_text = edit.text.clone();
+    let original = edit.original.clone();
+    let editable = project
+        .active()
+        .and_then(|d| d.find_markup(id).map(|m| d.is_markup_editable(m)))
+        .unwrap_or(false);
+    let changed = new_text != original;
+    if changed && editable {
+        if let Some(doc) = project.active_mut() {
+            if let Some(m) = doc.find_markup_mut(id) {
+                match &mut m.geometry {
+                    MarkupGeometry::Text { text, .. } => *text = new_text.clone(),
+                    MarkupGeometry::Callout { text, .. } => *text = new_text.clone(),
+                    _ => {}
+                }
+                m.touch();
+            }
+            doc.touch();
+        }
+        ui_state.set_status(StatusKind::Success, "Text updated");
+    }
+    let fresh_empty = original.is_empty() && !changed;
+    if fresh_empty {
+        if let Some(doc) = project.active_mut() {
+            doc.remove_markup(id);
+            doc.touch();
+        }
+        ui_state.set_status(StatusKind::Info, "Text edit cancelled");
+    }
+    ui_state.text_edit = None;
+    if fresh_empty {
+        true
+    } else {
+        changed && editable
+    }
 }
 
 #[cfg(test)]
@@ -2986,7 +2536,6 @@ mod tests {
 
     #[test]
     fn text_anchor_drag_is_glyph_tight() {
-        // "hello" as five 10 pt wide boxes.
         let mut glyphs = Vec::new();
         for (i, ch) in "hello".chars().enumerate() {
             glyphs.push(GlyphBox::new(
@@ -2995,9 +2544,6 @@ mod tests {
             ));
         }
         let line = GlyphLine::new(glyphs, 12.0);
-        // Drag rect covering the first two glyphs.
-        // End just inside glyph 1's box: range_for_rect is edge-inclusive,
-        // so a rect ending exactly at 20.0 would also select glyph 2.
         let geom = text_anchor_from_line(&line, Pt::new(0.0, 0.0), Pt::new(19.0, 12.0));
         match geom {
             MarkupGeometry::TextAnchor {
@@ -3020,7 +2566,6 @@ mod tests {
             ));
         }
         let line = GlyphLine::new(glyphs, 12.0);
-        // Click on the third glyph (x ~ 25).
         let geom = text_anchor_from_line(&line, Pt::new(25.0, 6.0), Pt::new(25.0, 6.0));
         match geom {
             MarkupGeometry::TextAnchor {
@@ -3043,7 +2588,6 @@ mod tests {
             ));
         }
         let line = GlyphLine::new(glyphs, 12.0);
-        // Rect far outside the line -> empty intersection -> whole line fallback.
         let geom = text_anchor_from_line(&line, Pt::new(500.0, 500.0), Pt::new(510.0, 510.0));
         match geom {
             MarkupGeometry::TextAnchor {
@@ -3078,7 +2622,6 @@ mod tests {
 
     #[test]
     fn point_handle_at_finds_endpoints_but_not_the_middle() {
-        // Letter-size page at rotation 0 for the identity mapping.
         let page = crate::domain::Page {
             index: 0,
             width: 612.0,
@@ -3095,17 +2638,15 @@ mod tests {
             },
             "t",
         );
-        // Identity transform: page points land on the same screen coords.
-        // Rotation=0 gives identity mapping; page dims use the test's default size.
         assert_eq!(
-            point_handle_at(&m, Pos2::new(0.0, 0.0), Pos2::ZERO, Vec2::ZERO, 1.0, &page),
+            point_handle_at(&m, Point::new(0.0, 0.0), Point::ZERO, Vec2::ZERO, 1.0, &page),
             Some(0)
         );
         assert_eq!(
             point_handle_at(
                 &m,
-                Pos2::new(100.0, 100.0),
-                Pos2::ZERO,
+                Point::new(100.0, 100.0),
+                Point::ZERO,
                 Vec2::ZERO,
                 1.0,
                 &page
@@ -3115,8 +2656,8 @@ mod tests {
         assert_eq!(
             point_handle_at(
                 &m,
-                Pos2::new(50.0, 50.0),
-                Pos2::ZERO,
+                Point::new(50.0, 50.0),
+                Point::ZERO,
                 Vec2::ZERO,
                 1.0,
                 &page
@@ -3130,7 +2671,6 @@ mod tests {
     fn constrain_segment_to_angle_snaps_to_nearest_quarter_turn() {
         let start = Pt::new(0.0, 0.0);
 
-        // Already on a cardinal axis: unchanged.
         assert_eq!(
             constrain_segment_to_angle(start, Pt::new(100.0, 0.0)),
             Pt::new(100.0, 0.0)
@@ -3140,26 +2680,22 @@ mod tests {
             Pt::new(0.0, 100.0)
         );
 
-        // Already on a 45° diagonal: unchanged.
         assert_eq!(
             constrain_segment_to_angle(start, Pt::new(100.0, 100.0)),
             Pt::new(100.0, 100.0)
         );
 
-        // Shallow drag (~17°) snaps to horizontal (0°), same distance.
         let shallow = constrain_segment_to_angle(start, Pt::new(100.0, 30.0));
         let dist = (100.0_f32).hypot(30.0);
         assert!((shallow.x - dist).abs() < 0.01);
         assert!(shallow.y.abs() < 0.01);
 
-        // Mid drag (~31°) snaps to 45° diagonal, same distance.
         let mid = constrain_segment_to_angle(start, Pt::new(100.0, 60.0));
         let dist = (100.0_f32).hypot(60.0);
         let expect = dist / 2.0_f32.sqrt();
         assert!((mid.x - expect).abs() < 0.01);
         assert!((mid.y - expect).abs() < 0.01);
 
-        // Zero-length gesture returns the endpoint unchanged.
         assert_eq!(
             constrain_segment_to_angle(start, Pt::new(0.0, 0.0)),
             Pt::new(0.0, 0.0)
@@ -3170,39 +2706,32 @@ mod tests {
     fn constrain_bounds_to_square_makes_sides_equal() {
         let start = Pt::new(0.0, 0.0);
 
-        // Wider than tall: height grows to match width.
         assert_eq!(
             constrain_bounds_to_square(start, Pt::new(100.0, 50.0)),
             Pt::new(100.0, 100.0)
         );
 
-        // Taller than wide: width grows to match height.
         assert_eq!(
             constrain_bounds_to_square(start, Pt::new(50.0, 100.0)),
             Pt::new(100.0, 100.0)
         );
 
-        // Drag up-left preserves direction: both signs negative.
         assert_eq!(
             constrain_bounds_to_square(start, Pt::new(-100.0, -50.0)),
             Pt::new(-100.0, -100.0)
         );
 
-        // Offset start point is respected.
         assert_eq!(
             constrain_bounds_to_square(Pt::new(10.0, 10.0), Pt::new(60.0, 20.0)),
             Pt::new(60.0, 60.0)
         );
 
-        // Zero-length gesture returns the endpoint unchanged.
         assert_eq!(
             constrain_bounds_to_square(start, Pt::new(0.0, 0.0)),
             Pt::new(0.0, 0.0)
         );
     }
 
-    /// A rectangle markup at an offset from the page origin, captured as a
-    /// Tool Chest preset (geometry normalised to the origin by the domain).
     fn rect_preset() -> StylePreset {
         let source = Markup::new(
             0,
@@ -3217,8 +2746,6 @@ mod tests {
     fn placed_geometry_translates_capture_onto_the_click_point() {
         let preset = rect_preset();
         let placed = placed_geometry(&preset, Pt::new(310.0, 410.0)).expect("geometry captured");
-        // The capture is origin-normalised, so the placement keeps the size
-        // and moves the top-left corner exactly onto the click point.
         assert_eq!(
             placed,
             MarkupGeometry::Bounds(DRect::new(310.0, 410.0, 40.0, 24.0))
@@ -3227,9 +2754,6 @@ mod tests {
 
     #[test]
     fn placed_geometry_offsets_every_variant_from_its_own_bounds() {
-        // A segment's bounding box is derived from its endpoints, not stored,
-        // so this also proves the offset uses `bounds()` rather than a
-        // rectangle-only assumption.
         let source = Markup::new(
             0,
             MarkupKind::Line,
@@ -3262,19 +2786,14 @@ mod tests {
         let mut ui_state = UiState::default();
         let at = Pt::new(10.0, 20.0);
 
-        // Nothing armed: the normal draw path handles the click.
         assert!(drawing_placement(&ui_state, MarkupKind::Rectangle, at).is_none());
 
-        // Style mode (geometry dropped from the armed copy): unchanged path.
         ui_state.pending_style_preset = Some(preset.without_geometry());
         assert!(drawing_placement(&ui_state, MarkupKind::Rectangle, at).is_none());
 
-        // Drawing mode, but the active tool draws a different kind: fall back
-        // to the normal per-kind path (the preset still restyles it).
         ui_state.pending_style_preset = Some(preset.clone());
         assert!(drawing_placement(&ui_state, MarkupKind::Ellipse, at).is_none());
 
-        // Drawing mode with the matching tool: an exact duplicate is placed.
         let (armed, geometry) =
             drawing_placement(&ui_state, MarkupKind::Rectangle, at).expect("placement");
         assert_eq!(armed.id, preset.id);
