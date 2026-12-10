@@ -3,10 +3,8 @@
 use uuid::Uuid;
 
 use cpui::{
-    Align, Button, Collapsible, Color, Combobox, NumberInput, RichText, Select, Slider, TextInput,
-    Ui, Widget,
+    Align, Collapsible, Color, Combobox, NumberInput, Select, Slider, TextInput, Ui,
 };
-use cpui_render::Color as RenderColor;
 
 use crate::domain::{
     action::EditorAction,
@@ -20,14 +18,24 @@ use crate::domain::{
 };
 use crate::ui::icon_button::{eye_button, lock_button, triangle_button, TriangleDir};
 
-/// Convert domain Color to cpui Color (both use RGBA f32 0-1)
+/// Convert domain Color (u8 0-255) to cpui Color (f32 0.0-1.0)
 fn domain_to_cpui(c: DomainColor) -> Color {
-    Color::rgba(c.r, c.g, c.b, c.a)
+    Color {
+        r: c.r as f32 / 255.0,
+        g: c.g as f32 / 255.0,
+        b: c.b as f32 / 255.0,
+        a: c.a as f32 / 255.0,
+    }
 }
 
-/// Convert cpui Color to domain Color
+/// Convert cpui Color (f32 0.0-1.0) to domain Color (u8 0-255)
 fn cpui_to_domain(c: Color) -> DomainColor {
-    DomainColor { r: c.r, g: c.g, b: c.b, a: c.a }
+    DomainColor {
+        r: (c.r * 255.0).round() as u8,
+        g: (c.g * 255.0).round() as u8,
+        b: (c.b * 255.0).round() as u8,
+        a: (c.a * 255.0).round() as u8,
+    }
 }
 
 /// Whether two scales describe the same mapping, within float tolerance.
@@ -159,8 +167,7 @@ pub(crate) fn draw_inspector(
                     .get(&id)
                     .cloned()
                     .unwrap_or_else(|| layer.name.clone());
-                let name_resp = ui.text_input(&mut name).w(120.0).response();
-                name_resp.tooltip("Layer name");
+                let name_resp = ui.text_input(&mut name).w(120.0).tooltip("Layer name").response();
                 if name_resp.changed {
                     ui_state.layer_name_drafts.insert(id, name.clone());
                 }
@@ -728,7 +735,7 @@ pub(crate) fn draw_inspector(
             }
             // Fill colour.
             ui.text("Fill colour");
-            let mut fc = domain_to_cpui(m.style.fill).alpha(true);
+            let mut fc = domain_to_cpui(m.style.fill);
             let fill_resp = ui.color_picker(&mut fc).alpha().response().tooltip("Fill colour");
             let fill_colour_changed = fill_resp.changed;
             if fill_colour_changed {
@@ -755,10 +762,10 @@ pub(crate) fn draw_inspector(
             // Opacity: slider on the fill alpha channel (0–100%).
             ui.row().children(|ui| {
                 ui.text("Opacity");
-                let mut opacity = (m.style.fill.a * 100.0).round() as i32;
+                let mut opacity = (m.style.fill.a as f32 / 255.0 * 100.0).round() as i32;
                 let resp = ui.slider(&mut opacity, 0..=100).response();
                 if resp.changed {
-                    m.style.fill = m.style.fill.with_alpha((opacity as f32 / 100.0).clamp(0.0, 1.0));
+                    m.style.fill = m.style.fill.with_alpha(((opacity as f32 / 100.0).clamp(0.0, 1.0) * 255.0).round() as u8);
                     edited = true;
                     if resp.released || resp.lost_focus {
                         committed = true;
@@ -779,8 +786,8 @@ pub(crate) fn draw_inspector(
             }
 
             ui.text("Stroke colour");
-            let mut sc = domain_to_cpui(m.style.stroke).alpha(true);
-            let colour_changed = ui.color_picker(&mut sc).alpha().response().tooltip("Stroke colour").changed;
+            let mut sc = domain_to_cpui(m.style.stroke);
+            let colour_changed = ui.color_picker(&mut sc).alpha().tooltip("Stroke colour").response().changed;
             if colour_changed {
                 let c = cpui_to_domain(sc);
                 m.style.stroke = c;
@@ -794,7 +801,7 @@ pub(crate) fn draw_inspector(
                     a: m.style.fill.a,
                 };
                 edited = true;
-                ui_state.colour_pending = Some(sc);
+                ui_state.colour_pending = Some(c);
             }
             // Commit when the value stops changing (popup closed / no
             // change this frame), exactly one snapshot.

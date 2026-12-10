@@ -8,6 +8,7 @@
 //! domain values and renders the resulting rows.
 
 use cpui::{Button, Color, RichText, Scroll, TableColumn, Ui, Vec2};
+use rfd::FileDialog as RfdFileDialog;
 use uuid::Uuid;
 
 use crate::domain::takeoff::{quantity_rows, ConditionKind, QuantityRow};
@@ -66,57 +67,29 @@ pub(crate) fn draw_quantities_content(
         return (action, dirty);
     }
 
-    // Quantities table header
-    let columns = [
-        TableColumn::new("Condition"),
-        TableColumn::new("Kind"),
-        TableColumn::new("Items"),
-        TableColumn::new("Quantity"),
-        TableColumn::new("Unit"),
-    ];
+    // Quantities table using custom row rendering
+    ui.scroll().h_fill().children(|ui| {
+        ui.column().gap(0).children(|ui| {
+            // Header row
+            ui.row().gap(4).px(4).py(4).bg(ui.theme().muted).children(|ui| {
+                ui.add_space(4.0);
+                ui.label(RichText::new("Condition").strong());
+                ui.label(RichText::new("Kind").strong());
+                ui.label(RichText::new("Items").strong());
+                ui.label(RichText::new("Quantity").strong());
+                ui.label(RichText::new("Unit").strong());
+            });
+            ui.separator();
 
-    ui.table(&columns, rows.len()).h_fill().show(|row, i| {
-        let r = &rows[i];
-        if let Some(a) = draw_quantity_row(ui, project, state, r) {
-            action = Some(a);
-        }
+            if let Some(a) = draw_quantities_table(ui, project, state, &rows) {
+                action = Some(a);
+            }
+        });
     });
 
     (action, dirty)
 }
 
-/// Draw a single quantity row.
-///
-/// Returns an action if the row was clicked/double-clicked/Enter pressed.
-fn draw_quantity_row(
-    ui: &mut Ui,
-    project: &Project,
-    state: &mut UiState,
-    row: &QuantityRow,
-) -> Option<QuantityAction> {
-    let is_unassigned = row.condition.id.is_nil();
-    let selected = state.selected.contains(&row.condition.id);
-
-    let mut action = None;
-
-    // We need to build the row manually since we have complex cells
-    // Use a custom table row with cells
-    // For now, let's use a simpler approach with columns
-    
-    // This is handled by the table's show closure above
-    // The table API will call this for each row
-    
-    // Actually, the table API handles row rendering internally
-    // We need to return the action from the row rendering
-    // Let me use a different approach - render the row content here
-    
-    // The table will call this function for each row
-    // We need to use row.cell() for each column
-    
-    None
-}
-
-/// Actually, let's use a simpler table rendering approach
 fn draw_quantities_table(
     ui: &mut Ui,
     project: &Project,
@@ -124,11 +97,11 @@ fn draw_quantities_table(
     rows: &[QuantityRow],
 ) -> Option<QuantityAction> {
     let mut action = None;
-    
+
     for row in rows {
         let is_unassigned = row.condition.id.is_nil();
         let selected = state.selected.contains(&row.condition.id);
-        
+
         ui.row().gap(4).children(|ui| {
             ui.add_space(4.0);
 
@@ -237,69 +210,11 @@ fn draw_quantities_table(
                 select_markups(project, row.condition.id, is_unassigned, state);
             }
         });
-        
+
         ui.separator();
     }
-    
+
     action
-}
-
-pub(crate) fn draw_quantities_content(
-    ui: &mut Ui,
-    project: &Project,
-    state: &mut UiState,
-) -> (Option<QuantityAction>, bool) {
-    let mut action = None;
-    let dirty = false;
-
-    // Toolbar row
-    ui.row().gap(8).children(|ui| {
-        ui.spacer();
-        if ui.button("Export CSV…").clicked() {
-            export_quantities_csv(project, state);
-        }
-    });
-
-    ui.separator();
-
-    let rows = quantity_rows(project);
-
-    if rows.is_empty() {
-        // Empty state: no conditions yet (R-13)
-        ui.column().gap(8).children(|ui| {
-            ui.add_space(12.0);
-            ui.heading("No takeoff conditions yet.");
-            ui.label("Conditions name what you measure — create one to start the schedule.");
-            ui.add_space(8.0);
-            if ui.button("New condition…").clicked() {
-                action = Some(QuantityAction::NewCondition);
-            }
-            ui.add_space(12.0);
-        });
-        return (action, dirty);
-    }
-
-    // Quantities table using custom row rendering
-    ui.scroll().h_fill().children(|ui| {
-        ui.column().gap(0).children(|ui| {
-            // Header row
-            ui.row().gap(4).px(4).py(4).bg(ui.theme().muted).children(|ui| {
-                ui.add_space(4.0);
-                ui.label(RichText::new("Condition").strong());
-                ui.label(RichText::new("Kind").strong());
-                ui.label(RichText::new("Items").strong());
-                ui.label(RichText::new("Quantity").strong());
-                ui.label(RichText::new("Unit").strong());
-            });
-            ui.separator();
-            
-            if let Some(a) = draw_quantities_table(ui, project, state, &rows) {
-                action = Some(a);
-            }
-        });
-    });
-
-    (action, dirty)
 }
 
 /// Format a quantity row for display.

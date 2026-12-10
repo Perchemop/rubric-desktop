@@ -4,7 +4,7 @@
 //! First close prompts with Yes / No / Don't Ask Again. Preference persisted in AppSettings.
 
 use crate::data::profile_store::build_profile_from_state;
-use eframe::egui;
+use cpui::{Button, Dialog, Side, Ui};
 
 /// Get the auto-save preference from settings.
 pub fn preference(settings: &crate::domain::project::Settings) -> Option<bool> {
@@ -22,7 +22,7 @@ pub fn prompt_on_close(settings: &mut crate::domain::project::Settings) {
 }
 
 /// Draw the auto-save prompt dialog.
-pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
+pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
     if !app.settings.show_auto_save_prompt {
         return;
     }
@@ -30,23 +30,26 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
     let mut open = true;
     let mut choice: Option<Option<bool>> = None;
 
-    egui::Window::new("Update active profile?")
-        .open(&mut open)
-        .resizable(false)
-        .show(ctx, |ui| {
-            ui.label("Update active profile with current layout?");
-            ui.horizontal(|ui| {
-                if ui.button("Yes").clicked() {
-                    choice = Some(Some(true));
-                }
-                if ui.button("No").clicked() {
-                    choice = Some(Some(false));
-                }
-                if ui.button("Don't Ask Again").clicked() {
-                    choice = Some(None);
-                }
-            });
+    let dialog = ui.dialog("auto_save_prompt")
+        .title("Update active profile?")
+        .side(Side::Center)
+        .resizable(false);
+
+    dialog.children(|ui| {
+        ui.label("Update active profile with current layout?");
+        ui.row().gap(8).justify_end().children(|ui| {
+            if ui.button("Yes").primary().clicked() {
+                choice = Some(Some(true));
+            }
+            if ui.button("No").clicked() {
+                choice = Some(Some(false));
+            }
+            if ui.button("Don't Ask Again").clicked() {
+                choice = Some(None);
+            }
         });
+    });
+
     if !open {
         app.settings.show_auto_save_prompt = false;
     }

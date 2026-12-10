@@ -3,7 +3,7 @@
 use crate::domain::panel::{DockedPanel, SplitTree};
 use crate::domain::workspace::Region;
 use crate::ui::panel_manager::PanelManager;
-use egui::{Color32, Sense, Ui, Vec2};
+use cpui::{Button, Color, Color32, Sense, Style, Ui, Vec2};
 
 /// Minimum panel sizes (NFR-08).
 pub const MIN_PANEL_WIDTH: f32 = 200.0;
@@ -16,7 +16,7 @@ pub fn render_vertical_strip(
     ui: &mut Ui,
     manager: &mut PanelManager,
     region: Region,
-    _ctx: &egui::Context,
+    _ctx: &cpui::Context,
 ) {
     // Clone the strips we need to avoid borrow conflicts in closures
     let strips: Vec<crate::domain::panel::DockedPanel> = match region {
@@ -29,7 +29,7 @@ pub fn render_vertical_strip(
         return;
     }
 
-    ui.vertical(|ui| {
+    ui.column().gap(0).children(|ui| {
         // Render each docked panel in the strip
         for docked in strips {
             if !docked.visible {
@@ -49,7 +49,7 @@ pub fn render_bottom_strip(ui: &mut Ui, manager: &mut PanelManager) {
         return;
     }
 
-    ui.horizontal(|ui| {
+    ui.row().gap(0).children(|ui| {
         for docked in strips {
             if !docked.visible {
                 continue;
@@ -74,17 +74,17 @@ fn render_docked_panel(
 
     // If this panel has tab_order, render tabs
     if docked.tab_order.len() > 1 {
-        ui.horizontal(|ui| {
+        ui.row().gap(0).children(|ui| {
             for panel_id in &docked.tab_order {
                 let selected = manager.workspace.open.contains(panel_id)
                     && manager.focused_panel.as_ref() == Some(panel_id);
                 let label = panel_id.to_string();
-                let response = ui.selectable_label(selected, label);
+                let response = ui.button(label).selected(selected).response();
                 if response.clicked() {
                     manager.focused_panel = Some(panel_id.clone());
                 }
             }
-            ui.separator();
+            ui.vertical_separator();
         });
     }
 
@@ -148,18 +148,16 @@ fn render_split_tree(
             children,
         } => {
             if is_vertical {
-                ui.vertical(|ui| {
+                ui.column().gap(0).children(|ui| {
                     let _left_ratio = ratio.clamp(0.05, 0.95);
 
                     // Render first child
                     render_split_tree(ui, manager, &children[0], true, depth + 1);
 
                     // Draw divider
-                    let (_divider_id, divider_rect) =
-                        ui.allocate_space(egui::Vec2::new(ui.available_width(), 4.0));
+                    let divider_rect = ui.allocate_space(Vec2::new(ui.available_width(), 4.0));
                     let divider_response = ui.interact(
                         divider_rect,
-                        ui.auto_id_with("split_divider"),
                         Sense::drag(),
                     );
                     if divider_response.dragged() {
@@ -169,13 +167,13 @@ fn render_split_tree(
                         ui.painter().rect_filled(
                             divider_rect,
                             0.0,
-                            ui.style().visuals.widgets.hovered.bg_fill,
+                            ui.theme().widgets.hovered.bg_fill,
                         );
                     } else {
                         ui.painter().rect_filled(
                             divider_rect,
                             0.0,
-                            ui.style().visuals.widgets.inactive.bg_fill,
+                            ui.theme().widgets.inactive.bg_fill,
                         );
                     }
 
@@ -183,21 +181,19 @@ fn render_split_tree(
                     render_split_tree(ui, manager, &children[1], true, depth + 1);
                 });
             } else {
-                ui.horizontal(|ui| {
+                ui.row().gap(0).children(|ui| {
                     let left_ratio = ratio.clamp(0.05, 0.95);
                     let left_width = (ui.available_width() * left_ratio).max(MIN_PANEL_WIDTH);
 
                     // Render first child
-                    ui.allocate_ui(egui::Vec2::new(left_width, ui.available_height()), |ui| {
+                    ui.allocate_ui(Vec2::new(left_width, ui.available_height()), |ui| {
                         render_split_tree(ui, manager, &children[0], false, depth + 1);
                     });
 
                     // Draw divider
-                    let (_divider_id, divider_rect) =
-                        ui.allocate_space(egui::Vec2::new(4.0, ui.available_height()));
+                    let divider_rect = ui.allocate_space(Vec2::new(4.0, ui.available_height()));
                     let divider_response = ui.interact(
                         divider_rect,
-                        ui.auto_id_with("split_divider"),
                         Sense::drag(),
                     );
                     if divider_response.dragged() {
@@ -207,13 +203,13 @@ fn render_split_tree(
                         ui.painter().rect_filled(
                             divider_rect,
                             0.0,
-                            ui.style().visuals.widgets.hovered.bg_fill,
+                            ui.theme().widgets.hovered.bg_fill,
                         );
                     } else {
                         ui.painter().rect_filled(
                             divider_rect,
                             0.0,
-                            ui.style().visuals.widgets.inactive.bg_fill,
+                            ui.theme().widgets.inactive.bg_fill,
                         );
                     }
 
@@ -253,9 +249,9 @@ pub fn split_divider(ui: &mut Ui, vertical: bool, ratio: &mut f32) {
     }
     // Visual feedback
     let color = if response.hovered() || response.dragged() {
-        Color32::from_rgb(100, 150, 255)
+        Color::rgb(100, 150, 255)
     } else {
-        Color32::from_gray(80)
+        Color::gray(80)
     };
     ui.painter().rect_filled(rect, 0.0, color);
 }

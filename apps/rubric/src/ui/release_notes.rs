@@ -4,7 +4,7 @@
 //! (`docs/tokens.json`) are embedded at build time so the popup works in a
 //! packaged binary, not only in a source checkout.
 
-use egui::{Align, Layout};
+use cpui::{Button, Dialog, Scroll, Side, Ui, Align, Layout};
 
 use crate::ui::app::RubricApp;
 use crate::ui::theme;
@@ -102,50 +102,51 @@ fn token_for(ledger: &serde_json::Value, version: &str) -> Option<u64> {
     })
 }
 
-pub fn draw_release_notes(app: &mut RubricApp, ctx: &egui::Context) {
+pub fn draw_release_notes(app: &mut RubricApp, ui: &mut Ui) {
     if !app.ui.show_release_notes {
         return;
     }
 
     // Esc closes the popup (keyboard accessibility).
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if ui.key_pressed(cpui::Key::Escape) {
         app.ui.show_release_notes = false;
         return;
     }
 
     let mut open = true;
-    egui::Window::new("Release Notes")
-        .open(&mut open)
-        .resizable(true)
-        .default_width(720.0)
-        .default_height(560.0)
-        .show(ctx, |ui| {
-            ui.heading("Rubric Release Notes");
-            ui.add_space(theme::SPACING_8);
-            ui.separator();
+    let dialog = ui.dialog("release_notes")
+        .title("Release Notes")
+        .side(Side::Center)
+        .size(720.0, 560.0)
+        .resizable(true);
 
-            let current_version = env!("CARGO_PKG_VERSION");
-            let ledger: serde_json::Value =
-                serde_json::from_str(EMBEDDED_TOKENS).unwrap_or_default();
-            let total = ledger
-                .get("total_tokens_since_start")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
+    dialog.children(|ui| {
+        ui.heading("Rubric Release Notes");
+        ui.add_space(theme::SPACING_8);
+        ui.separator();
 
-            ui.horizontal(|ui| {
-                ui.label(format!("Current version: {current_version}"));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.small(format!("Cumulative tokens used: {total}"));
-                });
+        let current_version = env!("CARGO_PKG_VERSION");
+        let ledger: serde_json::Value =
+            serde_json::from_str(EMBEDDED_TOKENS).unwrap_or_default();
+        let total = ledger
+            .get("total_tokens_since_start")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+
+        ui.row().gap(8).children(|ui| {
+            ui.label(format!("Current version: {current_version}"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.small(format!("Cumulative tokens used: {total}"));
             });
-            ui.separator();
-            ui.add_space(theme::SPACING_8);
+        });
+        ui.separator();
+        ui.add_space(theme::SPACING_8);
 
-            let releases = parse_releases(EMBEDDED_CHANGELOG);
+        let releases = parse_releases(EMBEDDED_CHANGELOG);
 
-            egui::ScrollArea::vertical().show(ui, |ui| {
+        ui.scroll().h_fill().children(|ui| {
+            ui.column().gap(theme::SPACING_8).children(|ui| {
                 for release in &releases {
-                    ui.add_space(theme::SPACING_8);
                     let title = if release.date.is_empty() {
                         release.version.clone()
                     } else {
@@ -158,7 +159,7 @@ pub fn draw_release_notes(app: &mut RubricApp, ctx: &egui::Context) {
                     ui.add_space(theme::SPACING_4);
 
                     for (heading, bullets) in &release.sections {
-                        ui.label(egui::RichText::new(heading).strong());
+                        ui.label(heading).strong();
                         for b in bullets {
                             ui.label(format!("• {b}"));
                         }
@@ -170,20 +171,21 @@ pub fn draw_release_notes(app: &mut RubricApp, ctx: &egui::Context) {
                     ui.label("No release notes found.");
                 }
             });
-
-            ui.separator();
-            ui.horizontal(|ui| {
-                if ui.button("Check for Updates…").clicked() {
-                    app.begin_update_check(ctx);
-                }
-                if ui.button("View on GitHub").clicked() {
-                    let _ = open_url(&format!("https://github.com/{}/releases", app.repo));
-                }
-                if ui.button("Close").clicked() {
-                    app.ui.show_release_notes = false;
-                }
-            });
         });
+
+        ui.separator();
+        ui.row().gap(8).children(|ui| {
+            if ui.button("Check for Updates…").clicked() {
+                app.begin_update_check(ui);
+            }
+            if ui.button("View on GitHub").clicked() {
+                let _ = open_url(&format!("https://github.com/{}/releases", app.repo));
+            }
+            if ui.button("Close").clicked() {
+                app.ui.show_release_notes = false;
+            }
+        });
+    });
 
     if !open {
         app.ui.show_release_notes = false;
