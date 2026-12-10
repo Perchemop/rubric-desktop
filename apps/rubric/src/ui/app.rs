@@ -1,12 +1,11 @@
-//! The main egui application: layout, state, and high-level orchestration.
+//! The main cpui application: layout, state, and high-level orchestration.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use eframe::{App, CreationContext, Frame};
-use egui::{Pos2, TextureHandle, Ui, Vec2};
+use cpui::{App, Bitmap, Color, Options, Point, Rect, Ui, Vec2, Window};
 
 use crate::data::{
     autosave, autosave_due, load_prefs, load_project, load_recent, normalise_project_filename,
@@ -16,7 +15,6 @@ use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
     session::StatusKind,
-
     view, AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey,
     MarkupKind, MarkupListSort, MarkupStyle, MeasureUnit, Project, Pt, Report, ReportGroupKey,
     ReviewStatus, StampPreset, StylePreset, StylePresetLibrary, Theme, Tool,
@@ -105,7 +103,7 @@ pub(crate) struct UiState {
     /// Last known canvas viewport size (points), captured each frame in the
     /// central panel so Fit Page can scale to it.
     pub(crate) canvas_size: Vec2,
-    pub(crate) page_origin: Pos2,
+    pub(crate) page_origin: Point,
     /// One-frame flag raised by the canvas empty state's "Import PDF…"
     /// button; consumed in `draw_ui` right after the central panel.
     pub(crate) request_import: bool,
@@ -130,7 +128,7 @@ pub(crate) struct UiState {
     pub(crate) move_changed: bool,
     /// Marquee drag start position in screen space (set when a marquee drag
     /// begins on empty canvas space). UI-only; never serialized.
-    pub(crate) marquee_start: Option<Pos2>,
+    pub(crate) marquee_start: Option<Point>,
     /// In-canvas text editor state (Text/Callout markups only). UI-only, no
     /// serde: it never leaves the session.
     pub(crate) text_edit: Option<TextEditState>,
@@ -229,7 +227,7 @@ pub(crate) struct UiState {
     /// Stroke colour chosen in the picker popup but not yet committed. The
     /// popup's button never reliably loses focus, so the actual commit is
     /// debounced by one frame; was a thread-local (full-app audit M24).
-    pub(crate) colour_pending: Option<egui::Color32>,
+    pub(crate) colour_pending: Option<Color>,
     /// The page whose scale last re-synced the custom-ratio inputs. Used to
     /// detect a page change; was a thread-local (full-app audit M24).
     pub(crate) last_scale_page: Option<usize>,
@@ -306,7 +304,7 @@ impl Default for UiState {
             zoom: 1.0,
             pan: Vec2::ZERO,
             canvas_size: Vec2::ZERO,
-            page_origin: Pos2::new(40.0, 40.0),
+            page_origin: Point::new(40.0, 40.0),
             request_import: false,
             bates_dirty: false,
             hint: "Ctrl+S Save · Ctrl+O Open · Ctrl+Z Undo · Ctrl+Y Redo · Ctrl+A Select All · Del Delete · Esc Cancel"
@@ -421,7 +419,7 @@ pub struct RubricApp {
     /// only, never persisted.
     pub(crate) last_disk_scan: Option<Instant>,
     /// Cache of rendered PDF page textures, keyed by cache PNG path.
-    pub(crate) page_textures: HashMap<String, TextureHandle>,
+    pub(crate) page_textures: HashMap<String, Bitmap>,
     /// Cache keys whose page render failed this project session. Poisoned so a
     /// failed background render is not attempted again on every repaint frame.
     pub(crate) failed_page_textures: HashSet<String>,
@@ -614,12 +612,10 @@ impl RubricApp {
     /// harnesses (guide II.27.12, gap G4 seam). The eframe path passes
     /// `&cc.egui_ctx`.
     pub fn new_headless(
-        egui_ctx: &egui::Context,
+        _ctx: &Ui,
         parked_crash: Option<crash_report::CrashReport>,
     ) -> Self {
         let prefs = load_prefs();
-        theme::apply_theme(egui_ctx, prefs.theme, prefs.high_contrast);
-        egui_ctx.set_pixels_per_point(prefs.ui_scale);
         // A previous portable install leaves a `rubric.old` backup beside the
         // binary; once the new version starts successfully, the backup can
         // go. Failure is logged, never fatal (guide §7.2 fail-soft rule).
@@ -728,10 +724,10 @@ impl RubricApp {
     /// (Slice 5: one worker shared by the pages sidebar and the canvas).
     pub(crate) fn ensure_render_worker<'a>(
         slot: &'a mut Option<crate::data::render_worker::RenderWorker>,
-        ctx: &'a egui::Context,
+        _ctx: &'a Ui,
     ) -> &'a crate::data::render_worker::RenderWorker {
         if slot.is_none() {
-            *slot = Some(crate::data::render_worker::RenderWorker::spawn(ctx));
+            *slot = Some(crate::data::render_worker::RenderWorker::spawn());
         }
         slot.as_ref().expect("worker just spawned")
     }
@@ -742,12 +738,10 @@ impl RubricApp {
     /// worker itself is stateless across documents).
     pub(crate) fn ensure_export_print_worker<'a>(
         worker_slot: &'a mut Option<crate::data::export_print_worker::ExportPrintWorker>,
-        ctx: &'a egui::Context,
+        _ctx: &'a Ui,
     ) -> &'a crate::data::export_print_worker::ExportPrintWorker {
         if worker_slot.is_none() {
-            *worker_slot = Some(crate::data::export_print_worker::ExportPrintWorker::spawn(
-                ctx,
-            ));
+            *worker_slot = Some(crate::data::export_print_worker::ExportPrintWorker::spawn());
         }
         worker_slot
             .as_ref()
@@ -770,7 +764,7 @@ impl RubricApp {
     pub(crate) fn route_render_result(
         &mut self,
         pixels: crate::data::render_worker::ThumbPixels,
-        ctx: &egui::Context,
+        _ctx: &Ui,
     ) {
         // Staleness guard first: only the active document's results matter.
         let active = self
@@ -785,20 +779,19 @@ impl RubricApp {
         let key_str = pixels.key.to_string();
         if pixels.key.width_px == Self::page_thumb_width() {
             // Pages-sidebar thumbnail: the sidebar cache owns the upload.
-            self.thumb_cache.absorb_result(&key_str, &pixels, ctx);
+            self.thumb_cache.absorb_result(&key_str, &pixels);
             return;
         }
         // Canvas page-background attempt: its pending marker is satisfied.
         self.canvas_bg_pending.remove(&key_str);
         match pixels.outcome {
             Ok(()) => {
-                let image = egui::ColorImage::from_rgba_unmultiplied(
-                    [pixels.width as usize, pixels.height as usize],
-                    &pixels.rgba,
-                );
-                let texture =
-                    ctx.load_texture(key_str.clone(), image, egui::TextureOptions::LINEAR);
-                self.page_textures.insert(key_str, texture);
+                let bitmap = Bitmap::from_rgba(
+                    pixels.width,
+                    pixels.height,
+                    pixels.rgba,
+                ).expect("valid bitmap dimensions");
+                self.page_textures.insert(key_str, bitmap);
             }
             Err(msg) => {
                 self.failed_page_textures.insert(key_str);
@@ -815,9 +808,8 @@ impl RubricApp {
 
     /// Kick off an update check on a worker thread (guide §7.2). The UI loop is
     /// never blocked; the result arrives via the shared `update` state and the
-    /// thread requests a repaint when done. `egui::Context` is cheap to clone,
-    /// so the worker keeps its own handle for the repaint signal.
-    pub(crate) fn begin_update_check(&mut self, ctx: &egui::Context) {
+    /// thread requests a repaint when done.
+    pub(crate) fn begin_update_check(&mut self, ui: &mut Ui) {
         self.update_dismissed = false;
         {
             let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
@@ -828,7 +820,7 @@ impl RubricApp {
             state.result = None;
         }
         let shared = Arc::clone(&self.update);
-        let ctx = ctx.clone();
+        let waker = ui.waker();
         let repo = self.repo.clone();
         let current = env!("CARGO_PKG_VERSION").to_string();
         std::thread::spawn(move || {
@@ -863,7 +855,7 @@ impl RubricApp {
                     persist_self_update_error(None);
                 }
             }
-            ctx.request_repaint();
+            waker.wake();
         });
     }
 
@@ -1436,7 +1428,7 @@ impl RubricApp {
     /// Update-check status window (guide §7.2). Shows one honest state, offers
     /// a verified direct download + install when a platform asset exists, and
     /// never blocks the UI loop.
-    fn draw_update_result(&mut self, ctx: &egui::Context) {
+    fn draw_update_result(&mut self, ui: &mut Ui) {
         if self.update_dismissed {
             return; // The user closed the window; keep it closed (audit M8).
         }
@@ -1449,154 +1441,151 @@ impl RubricApp {
             return; // Nothing to show until a check has been requested.
         }
         let mut open = true;
-        egui::Window::new("Check for Updates")
-            .open(&mut open)
-            .resizable(false)
-            .show(ctx, |ui| {
-                // Show self-update error from a previous failed install, if any.
-                if let Some(err) = &snapshot.self_update_error {
-                    ui.colored_label(ui.visuals().error_fg_color, err);
-                    ui.label("Check for Updates again to retry the download.");
-                    ui.separator();
-                }
-                if snapshot.running {
-                    ui.spinner();
-                    ui.label("Checking GitHub Releases…");
-                    return;
-                }
-                if snapshot.installed {
-                    // Portable self-replace finished: the new binary is on
-                    // disk, but the running process is still the old one.
-                    // Restarting is always the user's call, never automatic.
-                    ui.label("Update installed. Restart to finish.");
-                    if ui.button("Restart now").clicked() {
-                        let spawn =
-                            std::env::current_exe()
-                                .map_err(|e| e.to_string())
-                                .and_then(|exe| {
-                                    std::process::Command::new(&exe)
-                                        .spawn()
-                                        .map_err(|e| format!("could not start {exe:?}: {e}"))
-                                });
-                        match spawn {
-                            Ok(_) => std::process::exit(0),
-                            Err(e) => {
-                                self.set_status(StatusKind::Error, format!("Restart failed: {e}"))
-                            }
+        ui.dialog("Check for Updates", &mut open, |ui| {
+            // Show self-update error from a previous failed install, if any.
+            if let Some(err) = &snapshot.self_update_error {
+                ui.label(err).text_color(ui.theme().error);
+                ui.label("Check for Updates again to retry the download.");
+                ui.separator();
+            }
+            if snapshot.running {
+                ui.spinner();
+                ui.label("Checking GitHub Releases…");
+                return;
+            }
+            if snapshot.installed {
+                // Portable self-replace finished: the new binary is on
+                // disk, but the running process is still the old one.
+                // Restarting is always the user's call, never automatic.
+                ui.label("Update installed. Restart to finish.");
+                if ui.button("Restart now").clicked() {
+                    let spawn =
+                        std::env::current_exe()
+                            .map_err(|e| e.to_string())
+                            .and_then(|exe| {
+                                std::process::Command::new(&exe)
+                                    .spawn()
+                                    .map_err(|e| format!("could not start {exe:?}: {e}"))
+                            });
+                    match spawn {
+                        Ok(_) => std::process::exit(0),
+                        Err(e) => {
+                            self.set_status(StatusKind::Error, format!("Restart failed: {e}"))
                         }
                     }
-                    return;
                 }
-                if snapshot.download_in_progress {
-                    ui.spinner();
-                    ui.label("Downloading update…");
-                    if let Some(err) = &snapshot.download_error {
-                        ui.colored_label(ui.visuals().error_fg_color, err);
-                        if ui.button("Try again").clicked() {
-                            let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
-                            state.download_in_progress = false;
-                            state.download_error = None;
-                            drop(state);
-                            self.begin_update_check(ctx);
-                        }
-                    } else if let Some(path) = &snapshot.downloaded_path {
-                        ui.label("Download complete. Ready to install.");
-                        if ui.button("Open installer").clicked() {
-                            let _ = open_url(path.to_str().unwrap_or(""));
-                            let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
-                            state.downloaded_path = None;
-                        }
+                return;
+            }
+            if snapshot.download_in_progress {
+                ui.spinner();
+                ui.label("Downloading update…");
+                if let Some(err) = &snapshot.download_error {
+                    ui.label(err).text_color(ui.theme().error);
+                    if ui.button("Try again").clicked() {
+                        let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
+                        state.download_in_progress = false;
+                        state.download_error = None;
+                        drop(state);
+                        self.begin_update_check(ui);
                     }
-                    return;
+                } else if let Some(path) = &snapshot.downloaded_path {
+                    ui.label("Download complete. Ready to install.");
+                    if ui.button("Open installer").clicked() {
+                        let _ = open_url(path.to_str().unwrap_or(""));
+                        let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
+                        state.downloaded_path = None;
+                    }
                 }
-                match snapshot.result.as_ref() {
-                    Some(update_check::UpdateStatus::UpToDate) => {
-                        ui.label(format!(
-                            "Rubric {} is up to date.",
-                            env!("CARGO_PKG_VERSION")
-                        ));
-                    }
-                    Some(update_check::UpdateStatus::Available {
-                        latest_version,
-                        url,
-                        download_url,
-                        signature,
-                    }) => {
-                        // Anti-loop: if an update was offered in the last 24 hours,
-                        // don't re-offer unless the user explicitly checks again.
-                        let too_soon = snapshot.last_update_offered.is_some_and(|instant| {
-                            instant.elapsed() < std::time::Duration::from_secs(24 * 60 * 60)
-                        });
-                        if too_soon && !snapshot.running {
-                            ui.label(
-                                "You just checked for updates recently; \
-                                 no newer release is available yet.",
-                            );
-                            return;
-                        }
-
-                        // Honest-state rules: a signature that failed to
-                        // verify must be impossible to miss, while a merely
-                        // unavailable one says nothing extra.
-                        let signature_note = match signature {
-                            update_check::SignatureState::Verified { .. } => {
-                                " (release signature verified)"
-                            }
-                            update_check::SignatureState::Failed => {
-                                " (release signature check FAILED - do not trust this download)"
-                            }
-                            update_check::SignatureState::Missing => "",
-                        };
-                        let message = format!(
-                            "A newer release is available: {} (running {}).{}",
-                            latest_version,
-                            env!("CARGO_PKG_VERSION"),
-                            signature_note
+                return;
+            }
+            match snapshot.result.as_ref() {
+                Some(update_check::UpdateStatus::UpToDate) => {
+                    ui.label(format!(
+                        "Rubric {} is up to date.",
+                        env!("CARGO_PKG_VERSION")
+                    ));
+                }
+                Some(update_check::UpdateStatus::Available {
+                    latest_version,
+                    url,
+                    download_url,
+                    signature,
+                }) => {
+                    // Anti-loop: if an update was offered in the last 24 hours,
+                    // don't re-offer unless the user explicitly checks again.
+                    let too_soon = snapshot.last_update_offered.is_some_and(|instant| {
+                        instant.elapsed() < std::time::Duration::from_secs(24 * 60 * 60)
+                    });
+                    if too_soon && !snapshot.running {
+                        ui.label(
+                            "You just checked for updates recently; \
+                             no newer release is available yet.",
                         );
-                        let mut text = egui::RichText::new(message);
-                        if matches!(signature, update_check::SignatureState::Failed) {
-                            text = text.color(ui.visuals().error_fg_color);
+                        return;
+                    }
+
+                    // Honest-state rules: a signature that failed to
+                    // verify must be impossible to miss, while a merely
+                    // unavailable one says nothing extra.
+                    let signature_note = match signature {
+                        update_check::SignatureState::Verified { .. } => {
+                            " (release signature verified)"
                         }
-                        ui.label(text);
+                        update_check::SignatureState::Failed => {
+                            " (release signature check FAILED - do not trust this download)"
+                        }
+                        update_check::SignatureState::Missing => "",
+                    };
+                    let message = format!(
+                        "A newer release is available: {} (running {}).{}",
+                        latest_version,
+                        env!("CARGO_PKG_VERSION"),
+                        signature_note
+                    );
+                    let mut text = ui.rich_text(message);
+                    if matches!(signature, update_check::SignatureState::Failed) {
+                        text = text.color(ui.theme().error);
+                    }
+                    ui.label(text);
 
-                        // Remember the latest tag so the download function can
-                        // construct the SHA256SUMS.txt URL.
-                        self.update_check_tag = Some(latest_version.clone());
+                    // Remember the latest tag so the download function can
+                    // construct the SHA256SUMS.txt URL.
+                    self.update_check_tag = Some(latest_version.clone());
 
-                        // Direct download + install: only when we know the
-                        // platform-specific asset URL and the signature
-                        // verified (never on Failed or Missing).
-                        let can_install =
-                            matches!(signature, update_check::SignatureState::Verified { .. })
-                                && download_url.is_some();
-                        if can_install {
-                            if let Some(dl) = download_url {
-                                if ui.button("Download & Install").clicked() {
-                                    // Record that we offered this update for anti-loop protection.
-                                    if let Ok(mut state) = self.update.lock() {
-                                        state.last_update_offered = Some(Instant::now());
-                                    }
-                                    self.begin_update_download(ctx, dl.clone());
+                    // Direct download + install: only when we know the
+                    // platform-specific asset URL and the signature
+                    // verified (never on Failed or Missing).
+                    let can_install =
+                        matches!(signature, update_check::SignatureState::Verified { .. })
+                            && download_url.is_some();
+                    if can_install {
+                        if let Some(dl) = download_url {
+                            if ui.button("Download & Install").clicked() {
+                                // Record that we offered this update for anti-loop protection.
+                                if let Ok(mut state) = self.update.lock() {
+                                    state.last_update_offered = Some(Instant::now());
                                 }
+                                self.begin_update_download(ui, dl.clone());
                             }
-                        } else if matches!(signature, update_check::SignatureState::Failed) {
-                            ui.label(
-                                "Signature check failed — download manually from the release page.",
-                            );
                         }
-                        if ui.button("Open release page").clicked() {
-                            let _ = open_url(url);
-                        }
+                    } else if matches!(signature, update_check::SignatureState::Failed) {
+                        ui.label(
+                            "Signature check failed — download manually from the release page.",
+                        );
                     }
-                    Some(update_check::UpdateStatus::Unknown) => {
-                        ui.label("Could not check for updates (offline or rate-limited).");
-                        if ui.button("Try again").clicked() {
-                            self.begin_update_check(ctx);
-                        }
+                    if ui.button("Open release page").clicked() {
+                        let _ = open_url(url);
                     }
-                    None => {}
                 }
-            });
+                Some(update_check::UpdateStatus::Unknown) => {
+                    ui.label("Could not check for updates (offline or rate-limited).");
+                    if ui.button("Try again").clicked() {
+                        self.begin_update_check(ui);
+                    }
+                }
+                None => {}
+            }
+        });
         if !open {
             let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
             state.result.take();
@@ -1618,7 +1607,7 @@ impl RubricApp {
     /// Download the platform-specific update asset on a worker thread, verify
     /// its SHA-256 against the release checksum manifest, and stash the local
     /// path for the user to open. Never blocks the UI loop.
-    fn begin_update_download(&mut self, ctx: &egui::Context, download_url: String) {
+    fn begin_update_download(&mut self, ui: &mut Ui, download_url: String) {
         {
             let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
             if state.download_in_progress {
@@ -1629,7 +1618,7 @@ impl RubricApp {
             state.downloaded_path = None;
         }
         let shared = Arc::clone(&self.update);
-        let ctx = ctx.clone();
+        let waker = ui.waker();
         let repo = self.repo.clone();
         let app_drawer = self.app_drawer_path.clone();
         let tag = self.update_check_tag.clone().unwrap_or_default();
@@ -1726,7 +1715,7 @@ impl RubricApp {
                     }
                 }
             }
-            ctx.request_repaint();
+            waker.wake();
         });
     }
 
@@ -1820,7 +1809,7 @@ impl RubricApp {
     /// Bug report dialog (guide §7.1): review the captured report, add notes,
     /// then choose how it is delivered. Nothing is sent without consent, and a
     /// privileged token is never embedded in the app.
-    fn draw_bug_report(&mut self, ctx: &egui::Context) {
+    fn draw_bug_report(&mut self, ui: &mut Ui) {
         // Drain the off-thread submit outcome first (UI audit P1-2 part 2):
         // success closes the dialog, failure keeps it open with the user's
         // notes intact. Drained before the open-guard so an outcome that
@@ -1858,69 +1847,55 @@ impl RubricApp {
         };
         let mut open = true;
         let mut action: Option<BugReportAction> = None;
-        egui::Window::new("Report a Bug")
-            .open(&mut open)
-            .resizable(true)
-            .default_width(520.0)
-            .show(ctx, |ui| {
-                ui.label(
-                    "Everything below stays on this machine until you press Send. \
-                     Review it — the backtrace has paths scrubbed, but you know \
-                     your data best.",
-                );
-                ui.separator();
-                ui.label("What happened (your words):");
-                ui.text_edit_multiline(&mut report_ui.notes);
-                ui.separator();
-                ui.collapsing("Technical details (scrubbed)", |ui| {
-                    ui.monospace(report_ui.report.to_issue_body());
-                });
-
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.radio_value(
-                        &mut report_ui.open_in_browser,
-                        true,
-                        "Open pre-filled issue in browser",
-                    );
-                    ui.radio_value(
-                        &mut report_ui.open_in_browser,
-                        false,
-                        "Send with my GitHub token",
-                    );
-                });
-
-                if !report_ui.open_in_browser {
-                    ui.label(
-                        "Your token is used once, in memory, and never saved. \
-                         Leave this empty to use the browser instead.",
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut report_ui.token)
-                            .password(true)
-                            .hint_text("ghp_… (optional)"),
-                    );
-                }
-
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        action = Some(BugReportAction::Cancel);
-                    }
-                    let send = ui.add_enabled(
-                        !submit_running,
-                        egui::Button::new(if submit_running { "Sending…" } else { "Send" }),
-                    );
-                    let send_clicked = send.clicked();
-                    if submit_running {
-                        // Consumes the response; last use of `send`.
-                        send.on_disabled_hover_text("Bug report is being sent…");
-                    }
-                    if send_clicked {
-                        action = Some(BugReportAction::Send);
-                    }
-                });
+        ui.dialog("Report a Bug", &mut open, |ui| {
+            ui.label(
+                "Everything below stays on this machine until you press Send. \
+                 Review it — the backtrace has paths scrubbed, but you know \
+                 your data best.",
+            );
+            ui.separator();
+            ui.label("What happened (your words):");
+            ui.text_area(&mut report_ui.notes);
+            ui.separator();
+            ui.collapsing("Technical details (scrubbed)", |ui| {
+                ui.monospace(report_ui.report.to_issue_body());
             });
+
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.radio_value(
+                    &mut report_ui.open_in_browser,
+                    true,
+                    "Open pre-filled issue in browser",
+                );
+                ui.radio_value(
+                    &mut report_ui.open_in_browser,
+                    false,
+                    "Send with my GitHub token",
+                );
+            });
+
+            if !report_ui.open_in_browser {
+                ui.label(
+                    "Your token is used once, in memory, and never saved. \
+                     Leave this empty to use the browser instead.",
+                );
+                ui.text_input(&mut report_ui.token)
+                    .password(true)
+                    .placeholder("ghp_… (optional)");
+            }
+
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button("Cancel").clicked() {
+                    action = Some(BugReportAction::Cancel);
+                }
+                let send_label = if submit_running { "Sending…" } else { "Send" };
+                if ui.add_enabled(!submit_running, ui.button(send_label)).clicked() {
+                    action = Some(BugReportAction::Send);
+                }
+            });
+        });
         if !open {
             action = Some(BugReportAction::Cancel);
         }
@@ -1950,7 +1925,7 @@ impl RubricApp {
                     let token = report_ui.token.clone();
                     let repo = self.repo.clone();
                     let shared = Arc::clone(&self.bug_report_submit);
-                    let ctx = ctx.clone();
+                    let waker = ui.waker();
                     {
                         let mut submit = shared.lock().unwrap_or_else(|p| p.into_inner());
                         submit.running = true;
@@ -1962,7 +1937,7 @@ impl RubricApp {
                             submit.running = false;
                             submit.outcome = Some(outcome);
                         }
-                        ctx.request_repaint();
+                        waker.wake();
                     });
                     self.set_status(StatusKind::Info, "Sending bug report…");
                 }
@@ -2020,53 +1995,41 @@ impl RubricApp {
     /// the drawn reference segment. Pre-filled with the segment's length under
     /// the page's current scale, so confirming unchanged is a no-op; changing
     /// the value (or unit) recalibrates the page.
-    pub(crate) fn draw_calibration_dialog(&mut self, ctx: &egui::Context) {
+    pub(crate) fn draw_calibration_dialog(&mut self, ui: &mut Ui) {
         let Some(state) = self.ui.calibration.as_mut() else {
             return;
         };
         let mut open = true;
         let mut cancelled = false;
         let mut apply = false;
-        egui::Window::new("Calibrate Scale")
-            .open(&mut open)
-            .resizable(false)
-            .default_width(560.0)
-            .show(ctx, |ui| {
-                ui.label(format!(
-                    "Drawn segment: {:.1} pt on page {}",
-                    state.segment_points,
-                    state.page + 1
-                ));
-                ui.separator();
-                ui.label("How long is this distance in the real world?");
-                ui.horizontal(|ui| {
-                    let _ = ui.add(
-                        egui::DragValue::new(&mut state.real_units)
-                            .speed(0.1)
-                            .range(0.001..=1_000_000.0),
-                    );
-                    egui::ComboBox::from_label("Unit")
-                        .selected_text(state.unit.name())
-                        .show_ui(ui, |ui| {
-                            for unit in MeasureUnit::ALL {
-                                ui.selectable_value(&mut state.unit, unit, unit.name());
-                            }
-                        });
-                });
-                ui.small(
-                    "Measurements on this page are re-read from the new scale. \
-                     Ctrl+Z restores the previous one.",
-                );
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Calibrate").clicked() {
-                        apply = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancelled = true;
-                    }
-                });
+        ui.dialog("Calibrate Scale", &mut open, |ui| {
+            ui.label(format!(
+                "Drawn segment: {:.1} pt on page {}",
+                state.segment_points,
+                state.page + 1
+            ));
+            ui.separator();
+            ui.label("How long is this distance in the real world?");
+            ui.horizontal(|ui| {
+                ui.number_input(&mut state.real_units)
+                    .speed(0.1)
+                    .range(0.001..=1_000_000.0);
+                ui.select(&mut state.unit, MeasureUnit::ALL, |u| u.name());
             });
+            ui.small(
+                "Measurements on this page are re-read from the new scale. \
+                 Ctrl+Z restores the previous one.",
+            );
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button("Calibrate").clicked() {
+                    apply = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    cancelled = true;
+                }
+            });
+        });
         if !open || cancelled {
             self.cancel_calibration();
         } else if apply {
@@ -2300,9 +2263,12 @@ impl RubricApp {
 
     /// Switch the colour theme, persist it as an app-level preference and
     /// repaint the shell with the new palette.
-    pub(crate) fn set_theme(&mut self, ctx: &egui::Context, theme: Theme) {
+    pub(crate) fn set_theme(&mut self, ui: &mut Ui, theme: Theme) {
         self.theme = theme;
-        theme::apply_theme(ctx, theme, self.high_contrast);
+        ui.set_themes(
+            cpui::Theme::light().with_accent(cpui::Color::hex(0x16a34a)),
+            cpui::Theme::dark().with_accent(cpui::Color::hex(0x16a34a)),
+        );
         match save_prefs(&self.build_prefs()) {
             Ok(()) => self.set_status(StatusKind::Success, format!("Theme: {}", theme.label())),
             Err(e) => self.set_status(
@@ -2314,9 +2280,20 @@ impl RubricApp {
 
     /// Toggle high-contrast mode, re-apply the palette and persist the choice
     /// (a11y A3 / proposal P2-15).
-    pub(crate) fn set_high_contrast(&mut self, ctx: &egui::Context, enabled: bool) {
+    pub(crate) fn set_high_contrast(&mut self, ui: &mut Ui, enabled: bool) {
         self.high_contrast = enabled;
-        theme::apply_theme(ctx, self.theme, enabled);
+        let accent = cpui::Color::hex(0x16a34a);
+        if enabled {
+            ui.set_themes(
+                cpui::Theme::light().with_accent(accent).with_high_contrast(true),
+                cpui::Theme::dark().with_accent(accent).with_high_contrast(true),
+            );
+        } else {
+            ui.set_themes(
+                cpui::Theme::light().with_accent(accent),
+                cpui::Theme::dark().with_accent(accent),
+            );
+        }
         let msg = if enabled {
             "High contrast on"
         } else {

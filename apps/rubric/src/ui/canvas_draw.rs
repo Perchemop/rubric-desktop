@@ -1,9 +1,9 @@
 //! Canvas drawing primitives: grid, rulers, Bates overlay, minimap, selection.
 //!
 //! All functions take screen-space/page-space coordinates and draw directly
-//! onto an egui [`Painter`].
+//! onto a cpui [`Painter`].
 
-use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Stroke, StrokeKind, Ui, Vec2};
+use cpui::{Align2, Color, Font, Painter, Point, Rect, Stroke, StrokeKind, Vec2};
 
 use crate::domain::bates::BatesConfig;
 use crate::domain::geom::Pt;
@@ -14,33 +14,33 @@ use crate::ui::theme::{ACCENT, TEXT_SIZE_BODY_SMALL, TEXT_SIZE_SECONDARY};
 
 /// Draw a small dark measurement badge with white text at `anchor` (screen
 /// space). Used for measurement labels and the running count total.
-pub(crate) fn draw_measure_badge(painter: &Painter, anchor: Pos2, label: String) {
+pub(crate) fn draw_measure_badge(painter: &mut Painter<'_>, anchor: Point, label: String) {
     let galley = painter.layout_no_wrap(
-        label,
-        FontId::proportional(TEXT_SIZE_BODY_SMALL),
-        Color32::WHITE,
+        &label,
+        Font::ui(TEXT_SIZE_BODY_SMALL),
+        Color::WHITE,
     );
-    let text_rect = galley.rect.translate(Vec2::new(anchor.x, anchor.y));
-    painter.rect_filled(text_rect.expand(4.0), 4.0, Color32::from_black_alpha(180));
-    painter.galley(anchor, galley, Color32::WHITE);
+    let text_rect = Rect::from_min_size(anchor, galley.size());
+    painter.rect_filled(text_rect.expand(4.0), 4.0, Color::from_black_alpha(180));
+    painter.galley(anchor, galley, Color::WHITE);
 }
 
 /// Canvas grid (spec F-405). Guides only: drawn under the markups and skipped
 /// entirely when the pitch would be too fine to resolve, so a far zoom never
 /// produces an unreadable wash.
 pub(crate) fn draw_grid(
-    painter: &Painter,
+    painter: &mut Painter<'_>,
     bounds: DRect,
     grid: Grid,
     pan: Vec2,
     zoom: f32,
-    origin: Pos2,
+    origin: Point,
 ) {
     if !grid.should_draw(zoom) {
         return;
     }
     let step = grid.spacing as f64;
-    let stroke = egui::Stroke::new(1.0, Color32::from_rgb(203, 206, 221));
+    let stroke = Stroke::new(1.0, Color::from_rgb(203, 206, 221));
     let cols = (bounds.right() as f64 / step).ceil() as i32;
     for k in 0..=cols {
         let x = (k as f64 * step) as f32;
@@ -63,26 +63,25 @@ pub(crate) fn draw_grid(
 /// collide.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_rulers(
-    painter: &Painter,
-    ui: &Ui,
-    page_rect: egui::Rect,
+    painter: &mut Painter<'_>,
+    page_rect: Rect,
     bounds: DRect,
     pan: Vec2,
     zoom: f32,
-    origin: Pos2,
+    origin: Point,
     scale: &Scale,
 ) {
     const RULER_H: f32 = 18.0;
     const RULER_W: f32 = 30.0;
-    let text_c = ui.visuals().text_color();
-    let tick_c = Color32::from_rgba_unmultiplied(
+    let text_c = painter.theme().text_color();
+    let tick_c = Color::from_rgba_unmultiplied(
         text_c.r(),
         text_c.g(),
         text_c.b(),
         text_c.a().saturating_mul(6) / 10,
     );
-    let tick = egui::Stroke::new(1.0, tick_c);
-    let font = FontId::proportional(TEXT_SIZE_SECONDARY);
+    let tick = Stroke::new(1.0, tick_c);
+    let font = Font::ui(TEXT_SIZE_SECONDARY);
     // Aim for labelled ticks at least ~72 px apart.
     let min_step = 72.0 / (zoom as f64).max(1e-3);
 
@@ -92,27 +91,27 @@ pub(crate) fn draw_rulers(
     if top > -RULER_H {
         painter.line_segment(
             [
-                Pos2::new(page_rect.min.x, base_y - 1.0),
-                Pos2::new(page_rect.max.x, base_y - 1.0),
+                Point::new(page_rect.min.x, base_y - 1.0),
+                Point::new(page_rect.max.x, base_y - 1.0),
             ],
             tick,
         );
         for v in ruler_ticks(bounds.x as f64, bounds.right() as f64, min_step) {
             let x = to_screen(Pt::new(v as f32, bounds.y), pan, zoom, origin).x;
             painter.line_segment(
-                [Pos2::new(x, base_y - 5.0), Pos2::new(x, base_y - 1.0)],
+                [Point::new(x, base_y - 5.0), Point::new(x, base_y - 1.0)],
                 tick,
             );
             let units = scale.points_to_units(v);
             painter.text(
-                Pos2::new(x + 2.0, top + 2.0),
+                Point::new(x + 2.0, top + 2.0),
                 Align2::LEFT_TOP,
                 format!("{v:.0}"),
                 font.clone(),
                 text_c,
             );
             painter.text(
-                Pos2::new(x + 2.0, top + 12.0),
+                Point::new(x + 2.0, top + 12.0),
                 Align2::LEFT_TOP,
                 format!("{units:.2}{}", scale.unit.suffix()),
                 font.clone(),
@@ -127,27 +126,27 @@ pub(crate) fn draw_rulers(
     if left > -RULER_W {
         painter.line_segment(
             [
-                Pos2::new(base_x - 1.0, page_rect.min.y),
-                Pos2::new(base_x - 1.0, page_rect.max.y),
+                Point::new(base_x - 1.0, page_rect.min.y),
+                Point::new(base_x - 1.0, page_rect.max.y),
             ],
             tick,
         );
         for v in ruler_ticks(bounds.y as f64, bounds.bottom() as f64, min_step) {
             let y = to_screen(Pt::new(bounds.x, v as f32), pan, zoom, origin).y;
             painter.line_segment(
-                [Pos2::new(base_x - 5.0, y), Pos2::new(base_x - 1.0, y)],
+                [Point::new(base_x - 5.0, y), Point::new(base_x - 1.0, y)],
                 tick,
             );
             let units = scale.points_to_units(v);
             painter.text(
-                Pos2::new(left + 2.0, y + 2.0),
+                Point::new(left + 2.0, y + 2.0),
                 Align2::LEFT_TOP,
                 format!("{v:.0}"),
                 font.clone(),
                 text_c,
             );
             painter.text(
-                Pos2::new(left + 2.0, y + 12.0),
+                Point::new(left + 2.0, y + 12.0),
                 Align2::LEFT_TOP,
                 format!("{units:.2}{}", scale.unit.suffix()),
                 font.clone(),
@@ -165,8 +164,8 @@ pub(crate) fn draw_rulers(
 /// project and the source PDF is never modified; this is purely a painted
 /// overlay derived from [`BatesConfig`].
 pub(crate) fn draw_bates_overlay(
-    painter: &Painter,
-    origin: Pos2,
+    painter: &mut Painter<'_>,
+    origin: Point,
     pan: Vec2,
     zoom: f32,
     page: &Page,
@@ -194,11 +193,11 @@ pub(crate) fn draw_bates_overlay(
         page.height,
         page.rotation,
     );
-    let font = FontId::proportional((bates.font_size.max(4.0) * zoom).max(4.0));
+    let font = Font::proportional((bates.font_size.max(4.0) * zoom).max(4.0));
     let color = if is_export {
-        Color32::from_rgb(20, 20, 20)
+        Color::from_rgb(20, 20, 20)
     } else {
-        Color32::from_rgba_unmultiplied(20, 20, 20, 110)
+        Color::from_rgba_unmultiplied(20, 20, 20, 110)
     };
     painter.text(anchor, align, stamp, font, color);
 }
@@ -206,12 +205,12 @@ pub(crate) fn draw_bates_overlay(
 /// Draw a minimap in the bottom-right corner of the canvas showing the full
 /// page with a viewport rectangle indicating the current view area.
 pub(crate) fn draw_minimap(
-    painter: &Painter,
+    painter: &mut Painter<'_>,
     page_bounds: DRect,
-    viewport_rect: egui::Rect,
+    viewport_rect: Rect,
     zoom: f32,
     canvas_size: Vec2,
-    origin: Pos2,
+    origin: Point,
     pan: Vec2,
 ) {
     const MINIMAP_SIZE: f32 = 140.0;
@@ -223,19 +222,19 @@ pub(crate) fn draw_minimap(
     let margin = 10.0;
     let anchor_x = canvas_size.x - margin - minimap_w;
     let anchor_y = canvas_size.y - margin - minimap_h;
-    let anchor = Pos2::new(anchor_x, anchor_y);
+    let anchor = Point::new(anchor_x, anchor_y);
 
     // Draw minimap background (page bounds)
-    let minimap_rect = egui::Rect::from_min_size(anchor, Vec2::new(minimap_w, minimap_h));
+    let minimap_rect = Rect::from_min_size(anchor, Vec2::new(minimap_w, minimap_h));
     painter.rect_filled(
         minimap_rect,
         4.0,
-        Color32::from_rgba_unmultiplied(0, 0, 0, 120),
+        Color::from_rgba_unmultiplied(0, 0, 0, 120),
     );
     painter.rect_stroke(
         minimap_rect,
         4.0,
-        Stroke::new(1.0, Color32::WHITE),
+        Stroke::new(1.0, Color::WHITE),
         StrokeKind::Middle,
     );
 
@@ -245,14 +244,14 @@ pub(crate) fn draw_minimap(
     let scale = minimap_w / page_w.max(1.0);
     let page_height_scaled = page_h * scale;
     let page_rect_minimap =
-        egui::Rect::from_min_size(anchor, Vec2::new(minimap_w, page_height_scaled))
+        Rect::from_min_size(anchor, Vec2::new(minimap_w, page_height_scaled))
             .translate(Vec2::new(0.0, (minimap_h - page_height_scaled) / 2.0));
 
     // Draw page bounds rect
     painter.rect_stroke(
         page_rect_minimap,
         0.0,
-        Stroke::new(0.5, Color32::from_rgba_unmultiplied(200, 200, 200, 100)),
+        Stroke::new(0.5, Color::from_rgba_unmultiplied(200, 200, 200, 100)),
         StrokeKind::Middle,
     );
 
@@ -263,12 +262,12 @@ pub(crate) fn draw_minimap(
     let viewport_page_x2 = (viewport_rect.max.x - origin.x - pan.x) / zoom;
     let viewport_page_y2 = (viewport_rect.max.y - origin.y - pan.y) / zoom;
 
-    let viewport_minimap = egui::Rect::from_two_pos(
-        Pos2::new(
+    let viewport_minimap = Rect::from_two_pos(
+        Point::new(
             anchor.x + viewport_page_x1 * scale,
             anchor.y + page_rect_minimap.top() + viewport_page_y1 * scale,
         ),
-        Pos2::new(
+        Point::new(
             anchor.x + viewport_page_x2 * scale,
             anchor.y + page_rect_minimap.top() + viewport_page_y2 * scale,
         ),
@@ -282,7 +281,7 @@ pub(crate) fn draw_minimap(
     painter.rect_filled(
         viewport_minimap,
         0.0,
-        Color32::from_rgba_unmultiplied(228, 87, 46, 60),
+        Color::from_rgba_unmultiplied(228, 87, 46, 60),
     );
 
     // Draw minimap border label
@@ -290,8 +289,8 @@ pub(crate) fn draw_minimap(
         anchor + Vec2::new(4.0, -8.0),
         Align2::LEFT_TOP,
         "Overview",
-        FontId::proportional(TEXT_SIZE_SECONDARY),
-        Color32::WHITE,
+        Font::ui(TEXT_SIZE_SECONDARY),
+        Color::WHITE,
     );
 }
 
@@ -303,8 +302,8 @@ pub(crate) fn draw_minimap(
 /// centre grab dot; only `Bounds` geometry actually resizes from a corner.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_selection(
-    painter: &Painter,
-    origin: Pos2,
+    painter: &mut Painter<'_>,
+    origin: Point,
     pan: Vec2,
     zoom: f32,
     m: &Markup,
@@ -313,10 +312,10 @@ pub(crate) fn draw_selection(
     rotation: i32,
 ) {
     let b = screen_rect_page_rotated(m.bounds(), origin, pan, zoom, page_w, page_h, rotation);
-    let stroke = egui::Stroke::new(1.0, Color32::from_rgb(30, 144, 255));
+    let stroke = Stroke::new(1.0, Color::from_rgb(30, 144, 255));
     let points = m.draggable_points();
     if points.is_empty() {
-        let handle = |p: Pos2| painter.circle(p, 4.5 * zoom.max(0.7), Color32::WHITE, stroke);
+        let handle = |p: Point| painter.circle(p, 4.5 * zoom.max(0.7), Color::WHITE, stroke);
         handle(b.left_top());
         handle(b.right_top());
         handle(b.left_bottom());
@@ -325,13 +324,13 @@ pub(crate) fn draw_selection(
     } else {
         for p in points {
             let sp = to_screen_rotated(p, pan, zoom, origin, page_w, page_h, rotation);
-            painter.circle(sp, 4.0 * zoom.max(0.7), Color32::WHITE, stroke);
+            painter.circle(sp, 4.0 * zoom.max(0.7), Color::WHITE, stroke);
         }
     }
     painter.rect_stroke(
         b,
-        egui::CornerRadius::same(4),
+        4.0,
         stroke,
-        egui::StrokeKind::Middle,
+        StrokeKind::Middle,
     );
 }

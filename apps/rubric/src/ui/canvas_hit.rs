@@ -3,7 +3,7 @@
 //! All functions take screen-space coordinates and convert internally to page
 //! space for domain hit tests.
 
-use eframe::egui::{Pos2, Vec2};
+use cpui::{Point, Rect, Vec2};
 
 use crate::domain::geom::Pt;
 use crate::domain::{Corner, Markup, Project};
@@ -24,7 +24,7 @@ pub(crate) fn pick_markup_id(project: &Project, page_idx: usize, p: Pt, tol: f32
 ///
 /// The hit area is slightly larger than the drawn handle so grabbing a corner
 /// does not require pixel precision (v0.4 gap #5: resize grips).
-pub(crate) fn handle_at(b: egui::Rect, pp: Pos2, zoom: f32) -> Option<Corner> {
+pub(crate) fn handle_at(b: Rect, pp: Point, zoom: f32) -> Option<Corner> {
     let radius = 8.0_f32.max(4.5 * zoom.max(0.7));
     let corners = [
         (Corner::TopLeft, b.left_top()),
@@ -49,8 +49,8 @@ pub(crate) fn handle_at(b: egui::Rect, pp: Pos2, zoom: f32) -> Option<Corner> {
 /// behaves identically to the identity mapping.
 pub(crate) fn point_handle_at(
     m: &Markup,
-    pp: Pos2,
-    origin: Pos2,
+    pp: Point,
+    origin: Point,
     pan: Vec2,
     zoom: f32,
     page: &crate::domain::Page,

@@ -1,10 +1,10 @@
 //! Coordinate transformations for the canvas: page space <-> screen space.
 //!
 //! Page space uses PDF points (y-down, origin top-left). Screen space uses
-//! egui pixels (y-down, origin top-left of the viewport), transformed by pan
+//! cpui pixels (y-down, origin top-left of the viewport), transformed by pan
 //! and zoom.
 
-use eframe::egui::{Pos2, Vec2};
+use cpui::{Point, Rect, Vec2};
 
 use crate::domain::geom::Pt;
 use crate::domain::markup::MarkupGeometry;
@@ -16,7 +16,7 @@ pub fn quarter_turns(rotation: i32) -> u8 {
 }
 
 /// Map page point to screen space.
-pub fn to_screen(page: Pt, pan: Vec2, zoom: f32, origin: Pos2) -> Pos2 {
+pub fn to_screen(page: Pt, pan: Vec2, zoom: f32, origin: Point) -> Point {
     origin + pan + Vec2::new(page.x * zoom, page.y * zoom)
 }
 
@@ -28,11 +28,11 @@ pub fn to_screen_rotated(
     page: Pt,
     pan: Vec2,
     zoom: f32,
-    origin: Pos2,
+    origin: Point,
     page_w: f32,
     page_h: f32,
     rotation: i32,
-) -> Pos2 {
+) -> Point {
     let t = quarter_turns(rotation);
     let mapped = match t {
         1 => Pt::new(page_h - page.y, page.x),
@@ -44,7 +44,7 @@ pub fn to_screen_rotated(
 }
 
 /// Map screen point to page space.
-pub fn to_page(screen: Pos2, pan: Vec2, zoom: f32, origin: Pos2) -> Pt {
+pub fn to_page(screen: Point, pan: Vec2, zoom: f32, origin: Point) -> Pt {
     let v = screen - origin - pan;
     let inv = if zoom.abs() < 1e-4 { 1.0 } else { 1.0 / zoom };
     Pt::new(v.x * inv, v.y * inv)
@@ -53,10 +53,10 @@ pub fn to_page(screen: Pos2, pan: Vec2, zoom: f32, origin: Pos2) -> Pt {
 /// Map a screen point to page space, honouring page rotation (inverse of
 /// [`to_screen_rotated`]).
 pub fn to_page_rotated(
-    screen: Pos2,
+    screen: Point,
     pan: Vec2,
     zoom: f32,
-    origin: Pos2,
+    origin: Point,
     page_w: f32,
     page_h: f32,
     rotation: i32,
@@ -74,21 +74,21 @@ pub fn to_page_rotated(
 }
 
 /// Map a domain [`Rect`] to screen space.
-pub fn screen_rect(r: DomainRect, origin: Pos2, pan: Vec2, zoom: f32) -> egui::Rect {
+pub fn screen_rect(r: DomainRect, origin: Point, pan: Vec2, zoom: f32) -> Rect {
     let min = to_screen(Pt::new(r.x, r.y), pan, zoom, origin);
     let max = to_screen(Pt::new(r.right(), r.bottom()), pan, zoom, origin);
-    egui::Rect::from_min_max(min, max)
+    Rect::from_min_max(min, max)
 }
 
 /// Map a domain [`Rect`] to screen space, honouring rotation (uses the rect's
 /// own dimensions for the rotation box).
 pub fn screen_rect_rotated(
     r: DomainRect,
-    origin: Pos2,
+    origin: Point,
     pan: Vec2,
     zoom: f32,
     rotation: i32,
-) -> egui::Rect {
+) -> Rect {
     // Build a rect in display space by rotating the corners, then normalise:
     // a 90° turn swaps the corner order, so min/max must be re-sorted or the
     // rect comes back with a negative width.
@@ -102,7 +102,7 @@ pub fn screen_rect_rotated(
         r.h,
         rotation,
     );
-    egui::Rect::from_min_max(min.min(max), min.max(max))
+    Rect::from_min_max(min.min(max), min.max(max))
 }
 
 /// Map a domain [`Rect`] to screen space, honouring page rotation using the
@@ -110,13 +110,13 @@ pub fn screen_rect_rotated(
 /// per-markup bounds under a rotated page.
 pub fn screen_rect_page_rotated(
     r: DomainRect,
-    origin: Pos2,
+    origin: Point,
     pan: Vec2,
     zoom: f32,
     page_w: f32,
     page_h: f32,
     rotation: i32,
-) -> egui::Rect {
+) -> Rect {
     let min = to_screen_rotated(
         Pt::new(r.x, r.y),
         pan,
@@ -136,7 +136,7 @@ pub fn screen_rect_page_rotated(
         rotation,
     );
     // Normalise: a 90° turn swaps the corner order (negative width otherwise).
-    egui::Rect::from_min_max(min.min(max), min.max(max))
+    Rect::from_min_max(min.min(max), min.max(max))
 }
 
 /// Hit tolerance expressed in page units for a given zoom.
@@ -169,11 +169,11 @@ pub(crate) fn measure_anchor(m: &Markup) -> Pt {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::Pos2;
+    use cpui::Point;
 
     #[test]
     fn to_page_to_screen_roundtrip_at_every_rotation() {
-        let origin = Pos2::new(0.0, 0.0);
+        let origin = Point::new(0.0, 0.0);
         let pan = Vec2::new(0.0, 0.0);
         let zoom = 1.0;
         let pw = 595.0_f32;
@@ -199,18 +199,18 @@ mod tests {
 
     #[test]
     fn screen_rect_uses_rotated_size() {
-        let origin = Pos2::new(0.0, 0.0);
+        let origin = Point::new(0.0, 0.0);
         let pan = Vec2::new(0.0, 0.0);
         let zoom = 1.0;
         let r = DomainRect::new(0.0, 0.0, 595.0, 842.0);
         let sr = screen_rect_rotated(r, origin, pan, zoom, 90);
-        assert!((sr.width() - 842.0).abs() < 1e-3);
-        assert!((sr.height() - 595.0).abs() < 1e-3);
+        assert!((sr.w - 842.0).abs() < 1e-3);
+        assert!((sr.h - 595.0).abs() < 1e-3);
     }
 
     #[test]
     fn to_page_rotated_is_the_exact_inverse_of_to_screen_rotated() {
-        let origin = Pos2::new(3.0, 7.0);
+        let origin = Point::new(3.0, 7.0);
         let pan = Vec2::new(2.0, 5.0);
         let zoom = 2.0;
         let pw = 595.0_f32;

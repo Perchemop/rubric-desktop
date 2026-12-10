@@ -2,7 +2,7 @@
 //! over an existing docked panel.
 
 use crate::ui::panel_manager::SplitZone;
-use egui::{FontId, Pos2, Rect, Ui, Vec2};
+use cpui::{Color, FontId, Pos2, Rect, Ui, Vec2};
 use std::time::{Duration, Instant};
 
 /// Animated 4-zone split wheel overlay.
@@ -87,70 +87,67 @@ impl SplitWheelOverlay {
         if alpha <= 0.0 {
             return;
         }
-        let fade = |c: egui::Color32| -> egui::Color32 {
-            egui::Color32::from_rgba_unmultiplied(
-                c.r(),
-                c.g(),
-                c.b(),
-                (c.a() as f32 * alpha).round() as u8,
-            )
+        let fade = |c: Color| -> Color {
+            Color::rgba(c.r(), c.g(), c.b(), (c.a() as f32 * alpha).round() as u8)
         };
-        let accent = egui::Color32::from_rgb(80, 140, 220);
-        let ink = egui::Color32::WHITE;
-        let hot = egui::Color32::from_rgb(255, 200, 90);
+        let accent = Color::rgb(80, 140, 220);
+        let ink = Color::WHITE;
+        let hot = Color::rgb(255, 200, 90);
 
         let rect = Rect::from_center_size(self.center, Vec2::splat(self.size));
-        ui.painter().circle_filled(
-            self.center,
-            self.size * 0.62,
-            fade(accent.gamma_multiply(0.25)),
-        );
-        ui.painter()
-            .rect_stroke(rect, 6.0, (1.5, fade(accent)), egui::StrokeKind::Inside);
+        
+        // Draw using custom area
+        ui.custom_area(|p| {
+            let center = self.center;
+            let size = self.size;
+            
+            p.circle_filled(center, size * 0.62, fade(accent.alpha(0.25)));
+            p.rect_stroke(rect, 6.0, (1.5, fade(accent)), cpui::StrokeKind::Inside);
 
-        // One arrow per zone; the active zone draws hotter and larger so the
-        // drop target is unmistakable (AC-04 zone highlight).
-        let arrows: [(SplitZone, Pos2, egui::Align2, f32); 4] = [
-            (
-                SplitZone::Left,
-                egui::pos2(rect.min.x, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-                14.0,
-            ),
-            (
-                SplitZone::Right,
-                egui::pos2(rect.max.x, rect.center().y),
-                egui::Align2::LEFT_CENTER,
-                14.0,
-            ),
-            (
-                SplitZone::Top,
-                egui::pos2(rect.center().x, rect.min.y),
-                egui::Align2::CENTER_BOTTOM,
-                14.0,
-            ),
-            (
-                SplitZone::Bottom,
-                egui::pos2(rect.center().x, rect.max.y),
-                egui::Align2::CENTER_TOP,
-                14.0,
-            ),
-        ];
-        for (zone, pos, anchor, size) in arrows {
-            let is_active = active == Some(zone);
-            let glyph = match zone {
-                SplitZone::Left => "\u{25c0}",
-                SplitZone::Right => "\u{25b6}",
-                SplitZone::Top => "\u{25b2}",
-                SplitZone::Bottom => "\u{25bc}",
-            };
-            ui.painter().text(
-                pos,
-                anchor,
-                glyph,
-                FontId::proportional(if is_active { size * 1.3 } else { size }),
-                fade(if is_active { hot } else { ink }),
-            );
-        }
+            // One arrow per zone; the active zone draws hotter and larger so the
+            // drop target is unmistakable (AC-04 zone highlight).
+            let arrows: [(SplitZone, Pos2, cpui::Align2, f32); 4] = [
+                (
+                    SplitZone::Left,
+                    cpui::pos2(rect.min.x, rect.center().y),
+                    cpui::Align2::RIGHT_CENTER,
+                    14.0,
+                ),
+                (
+                    SplitZone::Right,
+                    cpui::pos2(rect.max.x, rect.center().y),
+                    cpui::Align2::LEFT_CENTER,
+                    14.0,
+                ),
+                (
+                    SplitZone::Top,
+                    cpui::pos2(rect.center().x, rect.min.y),
+                    cpui::Align2::CENTER_BOTTOM,
+                    14.0,
+                ),
+                (
+                    SplitZone::Bottom,
+                    cpui::pos2(rect.center().x, rect.max.y),
+                    cpui::Align2::CENTER_TOP,
+                    14.0,
+                ),
+            ];
+            for (zone, pos, anchor, size) in arrows {
+                let is_active = active == Some(zone);
+                let glyph = match zone {
+                    SplitZone::Left => "\u{25c0}",
+                    SplitZone::Right => "\u{25b6}",
+                    SplitZone::Top => "\u{25b2}",
+                    SplitZone::Bottom => "\u{25bc}",
+                };
+                p.text(
+                    pos,
+                    anchor,
+                    glyph,
+                    FontId::proportional(if is_active { size * 1.3 } else { size }),
+                    fade(if is_active { hot } else { ink }),
+                );
+            }
+        });
     }
 }

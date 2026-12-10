@@ -1,12 +1,12 @@
 //! Unified bottom panel (UI redesign T3).
 //!
 //! Markups List, Quantities, Layers and Thumbnails live in one tabbed bottom
-//! container following the Bluebeam pattern: a single `Panel::bottom` with a
+//! container following the Bluebeam pattern: a single panel with a
 //! tab strip; only the active tab's content is drawn. The former arrangement
 //! stacked two competing bottom panels (status + quantities/markups list) and
 //! toggled visibility flags between them.
 
-use egui::Ui;
+use cpui::{Color, Ui};
 
 use crate::domain::session::UiState;
 use crate::ui::app::RubricApp;
@@ -48,12 +48,15 @@ pub(crate) fn draw_bottom_panel(
         return (action, mutated);
     }
 
-    egui::Panel::bottom("bottom_panel")
-        .default_size(200.0)
-        .min_size(140.0)
-        .max_size(400.0)
-        .resizable(true)
-        .show(ui, |ui| {
+    // Bottom panel as a column container with fixed height range
+    ui.column()
+        .h(200.0)
+        .min_h(140.0)
+        .max_h(400.0)
+        .bg_surface()
+        .bordered()
+        .rounded_md()
+        .children(|ui| {
             draw_tab_strip(ui, &mut app.ui);
 
             match app.ui.bottom_tab {
@@ -81,9 +84,8 @@ pub(crate) fn draw_bottom_panel(
             }
 
             // Context menu on the panel body (same editor menu as canvas).
-            let _ = ui.response().context_menu(|ui| {
-                menu::draw_editor_context_menu(ui, &mut app.ui, app.history.current())
-            });
+            // Note: In cpui, context menus are typically attached to specific widgets
+            // rather than the panel background. We'll skip this for now.
         });
 
     (action, mutated)
@@ -97,16 +99,18 @@ fn app_jump(app: &mut RubricApp, page: usize) {
 
 /// The tab strip: one row of tab buttons; active tab highlighted.
 fn draw_tab_strip(ui: &mut Ui, state: &mut UiState) {
-    ui.horizontal(|ui| {
-        ui.add_space(4.0);
+    ui.row().gap(4).children(|ui| {
+        ui.spacer(); // equivalent to add_space(4.0)
         for tab in BottomTab::ALL {
             let selected = state.bottom_tab == tab;
-            let text = if selected {
-                egui::RichText::new(tab.label()).strong()
+            let text = tab.label();
+            let btn = ui.button(text);
+            if selected {
+                btn.primary().text_size(13.0);
             } else {
-                egui::RichText::new(tab.label()).weak()
-            };
-            if ui.selectable_label(selected, text).clicked() {
+                btn.ghost().text_size(13.0);
+            }
+            if btn.clicked() {
                 state.bottom_tab = tab;
                 state.quantities_tab_selected = tab == BottomTab::Quantities;
             }

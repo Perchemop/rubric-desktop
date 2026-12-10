@@ -4,11 +4,10 @@
 //! one tabbed container so the canvas keeps the screen real estate it needs.
 //! The tab strip follows the Bluebeam-style panel model: a single row of tab
 //! buttons at the top of the panel, content below.
-//!
 //! Only one panel is ever mounted at a time, so the minimum width of the left
 //! column drops from three stacked panels (168 + 200 + 210 px) to one.
 
-use egui::Ui;
+use cpui::{Color, Ui};
 
 use crate::ui::app::{RubricApp, UiState};
 
@@ -69,12 +68,15 @@ pub(crate) fn draw_left_panel(app: &mut RubricApp, ui: &mut Ui) -> bool {
         app.ui.left_panel = LeftPanel::Tools;
     }
 
-    egui::Panel::left("left_panel")
-        .default_size(210.0)
-        .min_size(180.0)
-        .max_size(320.0)
-        .resizable(true)
-        .show(ui, |ui| {
+    // Left panel as a column container with fixed width range
+    ui.column()
+        .w(210.0)
+        .min_w(180.0)
+        .max_w(320.0)
+        .bg_surface()
+        .bordered()
+        .rounded_md()
+        .children(|ui| {
             draw_tab_strip(ui, &mut app.ui);
             ui.separator();
             match app.ui.left_panel {
@@ -89,14 +91,21 @@ pub(crate) fn draw_left_panel(app: &mut RubricApp, ui: &mut Ui) -> bool {
 
 /// The tab strip: one row of buttons, the active one highlighted.
 fn draw_tab_strip(ui: &mut Ui, state: &mut UiState) {
-    ui.horizontal(|ui| {
+    ui.row().gap(0).children(|ui| {
         for panel in LeftPanel::ALL {
             if !panel.is_available_current(state) {
                 continue;
             }
             let selected = state.left_panel == panel;
-            let response = ui.selectable_label(selected, panel.label());
-            if response.clicked() {
+            let text = panel.label();
+            // Use a button that looks like a tab
+            let btn = ui.button(text);
+            if selected {
+                btn.primary(); // highlighted when selected
+            } else {
+                btn.ghost(); // subtle when not selected
+            }
+            if btn.clicked() {
                 state.left_panel = panel;
             }
         }
@@ -126,7 +135,7 @@ impl LeftPanelAvailability for LeftPanel {
 fn draw_pages_content(app: &mut RubricApp, ui: &mut Ui) {
     let page_count = app.active_doc().map(|d| d.page_count()).unwrap_or(0);
     if page_count == 0 {
-        ui.label("No document open.");
+        ui.text("No document open.").muted();
         return;
     }
     let source_pdf = app.history.current().source_pdf.clone();
