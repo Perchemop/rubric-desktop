@@ -72,7 +72,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     .add_filter("PNG image", &["png"])
                     .save_file()
                 {
-                    app.export_page_image(ui.ctx(), path);
+                    // NOTE: export_page_image signature needs to accept &mut Ui instead of &Context
+                    app.export_page_image(ui, path);
                 }
             }
             if ui.menu_item("Export PDF…")
@@ -140,7 +141,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 .on_disabled_hover_text("Import a PDF before printing")
                 .clicked()
             {
-                app.print_page(ui.ctx());
+                // NOTE: print_page signature needs to accept &mut Ui instead of &Context
+                app.print_page(ui);
             }
             // Recent submenu: app-level recents (data layer), not project
             // settings — reads/writes `recent.json` in the config dir.
@@ -304,7 +306,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             if ui.menu_item("Full Screen").clicked() {
                 // Read the live state so the toggle is truthful even if the
                 // WM changed it out from under us.
-                let fullscreen = ui.is_fullscreen().unwrap_or(app.ui.fullscreen);
+                // NOTE: is_fullscreen() not available on Ui; use tracked state
+                let fullscreen = app.ui.fullscreen;
                 app.ui.fullscreen = !fullscreen;
                 ui.set_fullscreen(!fullscreen);
                 app.set_status(
@@ -407,7 +410,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                         .clicked()
                         && current != app.theme
                     {
-                        app.set_theme(ui.ctx(), current);
+                        // NOTE: set_theme signature needs to accept &mut Ui instead of &Context
+                        app.set_theme(ui, current);
                     }
                 }
             });
@@ -417,7 +421,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 .on_hover_text("Maximum contrast for low-vision use (WCAG AAA text)")
                 .clicked()
             {
-                app.set_high_contrast(ui.ctx(), high_contrast);
+                // NOTE: set_high_contrast signature needs to accept &mut Ui instead of &Context
+                app.set_high_contrast(ui, high_contrast);
             }
             ui.menu_separator();
             // UI scale (P1-11): user-visible control for the pixels-per-point
@@ -558,7 +563,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             for name in &names {
                 if ui.menu_item(name).clicked() {
                     if let Ok(profile) = app.profile_store.load_profile(name) {
-                        let _ = app.apply_profile(ui.ctx(), &profile);
+                        // NOTE: apply_profile signature needs to accept &mut Ui instead of &Context
+                        let _ = app.apply_profile(ui, &profile);
                         app.active_profile = name.clone();
                         app.save_app_prefs();
                     }
@@ -568,11 +574,13 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 ui.menu_separator();
             }
             if ui.menu_item("Manage Profiles…").clicked() {
-                crate::ui::profile_manager_dialog::open(ui.ctx());
+                // NOTE: profile_manager_dialog::open signature needs to accept &mut Ui instead of &Context
+                crate::ui::profile_manager_dialog::open(ui);
             }
             ui.menu_separator();
             if ui.menu_item("Save Current Layout…").clicked() {
-                crate::ui::save_profile_dialog::open(ui.ctx());
+                // NOTE: save_profile_dialog::open signature needs to accept &mut Ui instead of &Context
+                crate::ui::save_profile_dialog::open(ui);
             }
         });
         ui.menu("Help").children(|ui| {
@@ -581,7 +589,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             }
             if ui.menu_item("Check for Updates…").clicked() {
                 app.set_status(StatusKind::Info, "Checking for updates…");
-                app.begin_update_check(ui.ctx());
+                // NOTE: begin_update_check signature needs to accept &mut Ui instead of &Context
+                app.begin_update_check(ui);
             }
             if ui.menu_item("Report a Bug…").clicked() {
                 app.report = Some(crate::ui::app::BugReportUi::new(

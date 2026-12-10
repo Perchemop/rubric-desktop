@@ -93,7 +93,8 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
 
     // Execute any activated command.
     if let Some(cmd_id) = active_command {
-        app.execute_toolbar_command(ui.ctx(), &cmd_id);
+        // NOTE: execute_toolbar_command signature needs to accept &mut Ui instead of &Context
+        app.execute_toolbar_command(ui, &cmd_id);
     }
 
     // Active-tool chip (P0-4): a persistent pill showing what tool is
@@ -113,17 +114,17 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
         Some(armed) => format!("{} (style: {})", tool_name, armed.name),
         None => format!("{}{}", tool_name, shortcut),
     };
+    let theme = ui.theme();
     ui.container(
         cpui::Style::row()
             .gap(8)
-            .bg(ui.theme().widgets.active.bg_fill)
+            .bg(theme.muted)
             .rounded(6)
             .px(6)
             .py(2),
     )
     .children(|ui| {
-        ui.text(label)
-            .text_color(ui.theme().widgets.active.text_color());
+        ui.text(label).text_color(theme.foreground);
     });
 
     // Right-aligned section: zoom, page nav, toast
@@ -161,7 +162,14 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
                         StatusKind::Warning => format!("Warning: {}", msg),
                         StatusKind::Error => format!("Error: {}", msg),
                     };
-                    let toast_color = severity_text_color(*kind, ui);
+                    // NOTE: severity_text_color needs cpui version; using theme colors directly for now
+                    let theme = ui.theme();
+                    let toast_color = match kind {
+                        StatusKind::Info => theme.foreground,
+                        StatusKind::Success => theme.success,
+                        StatusKind::Warning => theme.warning,
+                        StatusKind::Error => theme.danger,
+                    };
                     ui.text(prefixed).text_color(toast_color);
                 }
             }

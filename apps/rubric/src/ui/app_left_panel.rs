@@ -142,7 +142,8 @@ fn draw_pages_content(app: &mut RubricApp, ui: &mut Ui) {
 
     // Lazily spawn the shared render worker on first use (pages sidebar or
     // canvas); ownership is hoisted to `RubricApp` (Slice 5).
-    RubricApp::ensure_render_worker(&mut app.render_worker, ui.ctx());
+    // NOTE: ensure_render_worker signature needs to accept &mut Ui instead of &Context
+    RubricApp::ensure_render_worker(&mut app.render_worker, ui);
 
     if let Some(index) = crate::ui::pages::draw_pages(
         ui,

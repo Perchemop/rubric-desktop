@@ -82,7 +82,7 @@ pub(crate) fn draw_inspector(
                     p.circle(center, 5.0, domain_to_cpui(s.color()));
                 });
                 ui.text(s.label());
-                ui.row().align(Align::End).w_fill().children(|ui| {
+                ui.row().justify_end().w_fill().children(|ui| {
                     ui.text(counts[i].to_string()).text_sm().muted();
                 });
             });
@@ -268,7 +268,7 @@ pub(crate) fn draw_inspector(
         }
 
         ui.text("Presets");
-        ui.row().wrap().children(|ui| {
+        ui.flow().children(|ui| {
             let presets: [(&str, Scale); 4] = [
                 ("1:1", Scale::PAPER),
                 (
@@ -306,10 +306,9 @@ pub(crate) fn draw_inspector(
 
         ui.separator();
         ui.text("Unit");
-        let mut unit_changed = false;
         let unit_options: Vec<_> = MeasureUnit::ALL.iter().map(|u| (*u, u.name())).collect();
         ui.select(&mut scale.unit, &unit_options).w_fill();
-        if unit_changed && scale.unit != before.unit {
+        if scale.unit != before.unit {
             let new_unit = scale.unit;
             scale = before.with_display_unit(new_unit);
             if let Some(doc) = project.active_mut() {
@@ -338,7 +337,7 @@ pub(crate) fn draw_inspector(
             project.settings.set_precision(precision);
         }
         if project.settings.precision != precision_before
-            && (precision_resp.drag_stopped || precision_resp.lost_focus)
+            && (precision_resp.released || precision_resp.lost_focus)
         {
             project.touch();
             committed = true;
@@ -396,10 +395,9 @@ pub(crate) fn draw_inspector(
                     ui.separator();
                     let page_count = project.active().map(|d| d.page_count()).unwrap_or(0);
                     let apply_enabled = page_count > 1;
-                    if ui.add_enabled(apply_enabled, |ui| ui.button("Apply to all pages"))
-                        .tooltip("Apply this page's scale to every page")
-                        .clicked()
-                    {
+                    let was_disabled = ui.disabled;
+                    ui.disabled = !apply_enabled;
+                    if ui.button("Apply to all pages").tooltip("Apply this page's scale to every page").clicked() {
                         let current_scale = project
                             .active()
                             .and_then(|d| d.pages.get(page_idx).copied())
@@ -414,6 +412,7 @@ pub(crate) fn draw_inspector(
                             );
                         }
                     }
+                    ui.disabled = was_disabled;
                 }
             }
         }
@@ -603,10 +602,13 @@ pub(crate) fn draw_inspector(
                 if editable && m.kind == MarkupKind::Stamp {
                     ui.text("Preset");
                     for preset in StampPreset::ALL.iter() {
-                        let clicked = ui
-                            .selectable_label(m.stamp == Some(*preset), preset.label())
-                            .clicked();
-                        if clicked && m.stamp != Some(*preset) {
+                        let is_selected = m.stamp == Some(*preset);
+                        let resp = ui.row().children(|ui| {
+                            ui.checkbox(&mut false, ""); // placeholder for selection indicator
+                            ui.text(preset.label());
+                        });
+                        // Use a selectable row pattern
+                        if ui.button(preset.label()).clicked() && !is_selected {
                             m.stamp = Some(*preset);
                             m.style = m.style.with_stroke(preset.color());
                             edited = true;
@@ -664,7 +666,7 @@ pub(crate) fn draw_inspector(
                     if resp.changed {
                         layout_changed = true;
                     }
-                    interaction_ended |= resp.drag_stopped || resp.lost_focus;
+                    interaction_ended |= resp.released || resp.lost_focus;
                 });
                 ui.row().children(|ui| {
                     ui.text("Y");
@@ -672,31 +674,39 @@ pub(crate) fn draw_inspector(
                     if resp.changed {
                         layout_changed = true;
                     }
-                    interaction_ended |= resp.drag_stopped || resp.lost_focus;
+                    interaction_ended |= resp.released || resp.lost_focus;
                 });
                 ui.row().children(|ui| {
                     ui.text("W");
                     let resp = if is_bounds {
                         ui.number_input(&mut w, 1.0..=f32::MAX).step(1.0).response().tooltip("Width in page points")
                     } else {
-                        ui.add_enabled(false, |ui| ui.number_input(&mut w, 1.0..=f32::MAX).step(1.0).response().tooltip("Resize applies to rectangle shapes"))
+                        let was_disabled = ui.disabled;
+                        ui.disabled = true;
+                        let r = ui.number_input(&mut w, 1.0..=f32::MAX).step(1.0).response().tooltip("Resize applies to rectangle shapes");
+                        ui.disabled = was_disabled;
+                        r
                     };
                     if resp.changed && is_bounds {
                         layout_changed = true;
                     }
-                    interaction_ended |= resp.drag_stopped || resp.lost_focus;
+                    interaction_ended |= resp.released || resp.lost_focus;
                 });
                 ui.row().children(|ui| {
                     ui.text("H");
                     let resp = if is_bounds {
                         ui.number_input(&mut h, 1.0..=f32::MAX).step(1.0).response().tooltip("Height in page points")
                     } else {
-                        ui.add_enabled(false, |ui| ui.number_input(&mut h, 1.0..=f32::MAX).step(1.0).response().tooltip("Resize applies to rectangle shapes"))
+                        let was_disabled = ui.disabled;
+                        ui.disabled = true;
+                        let r = ui.number_input(&mut h, 1.0..=f32::MAX).step(1.0).response().tooltip("Resize applies to rectangle shapes");
+                        ui.disabled = was_disabled;
+                        r
                     };
                     if resp.changed && is_bounds {
                         layout_changed = true;
                     }
-                    interaction_ended |= resp.drag_stopped || resp.lost_focus;
+                    interaction_ended |= resp.released || resp.lost_focus;
                 });
                 if layout_changed {
                     let dx = x - old_bounds.x;
@@ -746,14 +756,15 @@ pub(crate) fn draw_inspector(
             ui.row().children(|ui| {
                 ui.text("Opacity");
                 let mut opacity = (m.style.fill.a * 100.0).round() as i32;
-                let resp = ui.slider(&mut opacity, 0..=100).suffix("%").response();
+                let resp = ui.slider(&mut opacity, 0..=100).response();
                 if resp.changed {
                     m.style.fill = m.style.fill.with_alpha((opacity as f32 / 100.0).clamp(0.0, 1.0));
                     edited = true;
-                    if resp.drag_stopped || resp.lost_focus {
+                    if resp.released || resp.lost_focus {
                         committed = true;
                     }
                 }
+                ui.text("%").text_sm().muted();
             });
 
             // Dash pattern: Solid / Dashed / Dotted.
@@ -764,7 +775,7 @@ pub(crate) fn draw_inspector(
             if dash != m.style.dash {
                 m.style.dash = dash;
                 edited = true;
-                committed = true;
+                committed = true
             }
 
             ui.text("Stroke colour");
@@ -798,7 +809,7 @@ pub(crate) fn draw_inspector(
                 let resp = ui.slider(&mut m.style.width, 0.25..=10.0).response();
                 if resp.changed {
                     edited = true;
-                    if resp.drag_stopped || resp.lost_focus {
+                    if resp.released || resp.lost_focus {
                         committed = true;
                     }
                 }
@@ -871,7 +882,7 @@ pub(crate) fn draw_inspector(
             } else {
                 ui.text("Measurement not computed").text_sm().muted();
             }
-        });
+        }
 
         ui.collapsible("Comments").default_open(true).children(|ui| {
             if m.comments.is_empty() {
@@ -1037,7 +1048,7 @@ pub(crate) fn draw_inspector(
                     bates.start = start;
                     ui_state.bates_dirty = true;
                 }
-                interaction_ended |= resp.drag_stopped || resp.lost_focus;
+                interaction_ended |= resp.released || resp.lost_focus;
             });
             ui.row().children(|ui| {
                 ui.text("Digits");
@@ -1047,7 +1058,7 @@ pub(crate) fn draw_inspector(
                     bates.set_digits(digits);
                     ui_state.bates_dirty = true;
                 }
-                interaction_ended |= resp.drag_stopped || resp.lost_focus;
+                interaction_ended |= resp.released || resp.lost_focus;
             });
             let corner_options: Vec<_> = BatesCorner::ALL.iter().map(|c| (*c, c.label())).collect();
             ui.select(&mut bates.corner, &corner_options).w_fill();
@@ -1057,7 +1068,7 @@ pub(crate) fn draw_inspector(
                 if resp.changed {
                     ui_state.bates_dirty = true;
                 }
-                interaction_ended |= resp.drag_stopped || resp.lost_focus;
+                interaction_ended |= resp.released || resp.lost_focus;
             });
             ui.row().children(|ui| {
                 ui.text("Font size (pt)");
@@ -1065,7 +1076,7 @@ pub(crate) fn draw_inspector(
                 if resp.changed {
                     ui_state.bates_dirty = true;
                 }
-                interaction_ended |= resp.drag_stopped || resp.lost_focus;
+                interaction_ended |= resp.released || resp.lost_focus;
             });
             ui.row().children(|ui| {
                 ui.text("Pages to stamp");
@@ -1091,7 +1102,7 @@ pub(crate) fn draw_inspector(
         // Takeoff conditions (T8): create new condition
         ui.collapsible("Takeoff").default_open(true).children(|ui| {
             ui.text("Conditions group measurements for quantity schedules.");
-            ui.add_space(4.0);
+            ui.row().h(4.0).children(|_| {}); // spacer
             if ui.button("New condition…").clicked() {
                 // Generate a unique default name
                 let conditions = &project.takeoff.conditions;

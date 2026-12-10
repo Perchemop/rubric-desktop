@@ -2691,7 +2691,7 @@ impl RubricApp {
 
     /// Execute a toolbar command by its ID.
     /// Maps command IDs to either tool selection or app actions.
-    pub(crate) fn execute_toolbar_command(&mut self, ctx: &egui::Context, cmd_id: &str) {
+    pub(crate) fn execute_toolbar_command(&mut self, ui: &mut Ui, cmd_id: &str) {
         use crate::domain::project::Tool;
 
         match cmd_id {
@@ -2824,7 +2824,7 @@ impl RubricApp {
                     Theme::Dark => Theme::Light,
                     Theme::Light => Theme::Dark,
                 };
-                self.set_theme(ctx, next);
+                self.set_theme(ui, next);
             }
             "grid" => self.ui.grid.visible = !self.ui.grid.visible,
             "snap" => self.ui.grid.snap = !self.ui.grid.snap,
@@ -2834,7 +2834,7 @@ impl RubricApp {
             }
             "fs" => {
                 self.ui.fullscreen = !self.ui.fullscreen;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.ui.fullscreen));
+                ui.set_fullscreen(self.ui.fullscreen);
             }
             "panel" => {
                 self.ui.left_panel_visible = !self.ui.left_panel_visible;
@@ -2867,7 +2867,7 @@ impl RubricApp {
                         .add_filter("PNG image", &["png"])
                         .save_file()
                     {
-                        self.export_page_image(ctx, path);
+                        self.export_page_image(ui, path);
                     }
                 } else {
                     self.set_toast(StatusKind::Warning, "Import a PDF before exporting");
@@ -2888,7 +2888,7 @@ impl RubricApp {
             }
             "prefs" => self.ui.inspector_mode = InspectorMode::Settings,
             "kb" => self.show_keyboard_shortcuts = !self.show_keyboard_shortcuts,
-            "profiles" => crate::ui::profile_manager_dialog::open(ctx),
+            "profiles" => crate::ui::profile_manager_dialog::open(ui),
 
             _ => {
                 self.set_toast(StatusKind::Warning, format!("Unknown command: {cmd_id}"));
@@ -2934,43 +2934,42 @@ fn open_url(url: &str) -> Result<(), String> {
 /// A menu button that renders its keyboard shortcut on the right (full-app
 /// audit M5). Returns true when clicked.
 pub(crate) fn menu_shortcut_button(ui: &mut Ui, label: &str, shortcut: &str) -> bool {
-    ui.add(egui::Button::new(label).shortcut_text(shortcut))
-        .clicked()
+    ui.button(label).shortcut_text(shortcut).clicked()
 }
 
-/// Map an egui [`Key`] to the char used by [`Tool::shortcut_key`] /
+/// Map a cpui [`Key`] to the char used by [`Tool::shortcut_key`] /
 /// [`Tool::from_shortcut_key`], or `None` when the key is not a tool shortcut.
 ///
 /// Letters are the `Key::A`…`Key::Z` named variants (Shift is irrelevant:
 /// we match the key, not the typed character). Digits are the top-row
 /// `Key::Num1`…`Key::Num0` variants.
-fn key_to_shortcut_char(key: egui::Key) -> Option<char> {
+fn key_to_shortcut_char(key: Key) -> Option<char> {
     match key {
-        egui::Key::V => Some('v'),
-        egui::Key::H => Some('h'),
-        egui::Key::S => Some('s'),
-        egui::Key::U => Some('u'),
-        egui::Key::Q => Some('q'),
-        egui::Key::T => Some('t'),
-        egui::Key::C => Some('c'),
-        egui::Key::N => Some('n'),
-        egui::Key::M => Some('m'),
-        egui::Key::R => Some('r'),
-        egui::Key::O => Some('o'),
-        egui::Key::D => Some('d'),
-        egui::Key::P => Some('p'),
-        egui::Key::Y => Some('y'),
-        egui::Key::L => Some('l'),
-        egui::Key::A => Some('a'),
-        egui::Key::I => Some('i'),
-        egui::Key::K => Some('k'),
-        egui::Key::Num1 => Some('1'),
-        egui::Key::Num2 => Some('2'),
-        egui::Key::Num3 => Some('3'),
-        egui::Key::Num4 => Some('4'),
-        egui::Key::Num5 => Some('5'),
-        egui::Key::Num6 => Some('6'),
-        egui::Key::Num7 => Some('7'),
+        Key::V => Some('v'),
+        Key::H => Some('h'),
+        Key::S => Some('s'),
+        Key::U => Some('u'),
+        Key::Q => Some('q'),
+        Key::T => Some('t'),
+        Key::C => Some('c'),
+        Key::N => Some('n'),
+        Key::M => Some('m'),
+        Key::R => Some('r'),
+        Key::O => Some('o'),
+        Key::D => Some('d'),
+        Key::P => Some('p'),
+        Key::Y => Some('y'),
+        Key::L => Some('l'),
+        Key::A => Some('a'),
+        Key::I => Some('i'),
+        Key::K => Some('k'),
+        Key::Num1 => Some('1'),
+        Key::Num2 => Some('2'),
+        Key::Num3 => Some('3'),
+        Key::Num4 => Some('4'),
+        Key::Num5 => Some('5'),
+        Key::Num6 => Some('6'),
+        Key::Num7 => Some('7'),
         _ => None,
     }
 }
