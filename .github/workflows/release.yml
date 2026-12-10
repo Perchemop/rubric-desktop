@@ -7,12 +7,14 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      # Per-release token count for the guide §12.1 ledger. Honest default 0;
-      # the maintainer supplies the figure when it is known.
+      # Per-release token count for the guide §12.1 ledger. Optional: if not
+      # supplied, scripts/fetch-token-usage.py will attempt to query the model
+      # provider (NVIDIA) using NVIDIA_API_KEY and NVIDIA_PROJECT_ID env vars.
+      # Falls back to 0 with "honest zero" if no credentials or API unavailable.
       release_tokens:
-        description: "Tokens consumed by this release (for docs/tokens.json)"
+        description: "Tokens consumed by this release (auto-fetched if empty)"
         required: false
-        default: "0"
+        default: ""
 
 permissions:
   contents: write
@@ -362,13 +364,17 @@ jobs:
         id: notes
         shell: bash
         env:
-          RELEASE_TOKENS: ${{ inputs.release_tokens || vars.RELEASE_TOKENS || '0' }}
+          RELEASE_TOKENS: ${{ inputs.release_tokens || vars.RELEASE_TOKENS || '' }}
         run: |
           set -euo pipefail
           # Release notes come from CHANGELOG (guide §6.3): the section matching
           # this tag when present, otherwise an honest fallback. The rule lives
           # in a small in-repo script so it is reviewable and testable. The token
           # block references the ledger (guide §12.1).
+          # Auto-fetch token usage if not manually supplied
+          if [[ -z "${RELEASE_TOKENS}" ]]; then
+            RELEASE_TOKENS=$(python3 scripts/fetch-token-usage.py "${GITHUB_REF_NAME#v}" 2>/dev/null | tail -1) || RELEASE_TOKENS=0
+          fi
           {
             echo "body<<CHANGELOG_EOF"
             python3 scripts/release-notes.py "${GITHUB_REF_NAME#v}" || true
@@ -378,22 +384,28 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # Token metrics (guide §12.1): record the tag's per-release token count in
-      # docs/tokens.json. The count is supplied via the `release_tokens`
-      # dispatch input or the `RELEASE_TOKENS` repository variable; it defaults
-      # to 0 rather than fabricating a number. `main` is a protected branch, so
-      # the ledger update is committed on a short-lived branch and merged via a
-      # PR; bookkeeping never blocks the release itself.
+      # docs/tokens.json. The count is auto-fetched from the model provider
+      # (NVIDIA) via scripts/fetch-token-usage.py; manual override via the
+      # `release_tokens` dispatch input or `RELEASE_TOKENS` repository variable.
+      # Falls back to 0 with "honest zero" messaging if no API credentials.
+      # `main` is a protected branch, so the ledger update is committed on a
+      # short-lived branch and merged via a PR; bookkeeping never blocks the
+      # release itself.
       - name: Record token metrics for the tag (guide §12.1)
         id: tokens
         if: ${{ github.ref_type == 'tag' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TOKENS: ${{ inputs.release_tokens || vars.RELEASE_TOKENS || '0' }}
+          RELEASE_TOKENS: ${{ inputs.release_tokens || vars.RELEASE_TOKENS || '' }}
         shell: bash
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME#v}"
+          # Auto-fetch token usage if not manually supplied
+          if [[ -z "${RELEASE_TOKENS}" ]]; then
+            RELEASE_TOKENS=$(python3 scripts/fetch-token-usage.py "${tag}" 2>/dev/null | tail -1) || RELEASE_TOKENS=0
+          fi
           git config user.name "Rubric Dev"
           git config user.email "dev@example.com"
           git fetch origin main

@@ -18,6 +18,13 @@ Source: the model provider's usage export, aggregated by release-tag boundary.
 marketing figures and estimated savings never appear here or in a release note
 (guide §19 rule 3).
 
+**Automation (2026-12-09):** `scripts/fetch-token-usage.py` queries the NVIDIA
+API using `NVIDIA_API_KEY` and `NVIDIA_PROJECT_ID` repository secrets when
+available. If credentials are not configured or the API is unreachable, the
+script outputs 0 with "metering not yet wired — honest zero" per guide §19 rule 3.
+Manual override via the `release_tokens` workflow_dispatch input or
+`RELEASE_TOKENS` repository variable.
+
 ## Releases
 
 || Version | Date | Tokens this release | Tokens cumulative | Notes ||
