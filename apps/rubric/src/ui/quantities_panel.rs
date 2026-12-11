@@ -7,7 +7,7 @@
 //! re-implements aggregation logic; it only translates the UI controls into
 //! domain values and renders the resulting rows.
 
-use cpui::{Button, Color, RichText, Scroll, TableColumn, Ui, Vec2};
+use cpui::{Button, Color, RichText, TableColumn, Ui};
 use rfd::FileDialog as RfdFileDialog;
 use uuid::Uuid;
 
@@ -113,13 +113,13 @@ fn draw_quantities_table(
             // Colour swatch
             let colour = row.condition.colour;
             let swatch_colour = Color::rgba(colour.r, colour.g, colour.b, colour.a);
-            let (_, resp) = ui.allocate_exact_size(Vec2::new(16.0, 16.0), cpui::Sense::click());
+            let (_, resp) = ui.allocate_exact_size((16.0, 16.0), ui.canvas(16.0, 16.0).paint(|p| { p.rounded(Rect::new(0.0, 0.0, 16.0, 16.0), 3.0, swatch_colour); }));
             ui.painter().rect_filled(resp.rect, 2.0, swatch_colour);
             ui.painter().rect_stroke(
                 resp.rect,
                 2.0,
                 ui.theme().border,
-                cpui::StrokeKind::Middle,
+                // TODO(cpui): StrokeKind not available in cpui 0.2.1,
             );
 
             // Selection indicator

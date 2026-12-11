@@ -24,12 +24,11 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::domain::{
-    session::StatusKind,
     session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
     Color as DomainColor, Markup, MarkupKind, Project, StylePreset, StylePresetLibrary,
 };
 
-use super::theme::{to_color32, TEXT_CAPTION};
+use super::theme::{to_color, TEXT_CAPTION};
 
 // Session-only Drawing/Style mode per preset id. `true` = Drawing mode
 // (re-place an exact duplicate), `false` = Style mode (re-style only). Stored

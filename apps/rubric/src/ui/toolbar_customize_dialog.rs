@@ -1,7 +1,7 @@
 //! Toolbar Customization Dialog (spec F-608): 4-pane modal
 //! (Categories, Commands, Toolbars, Items) with drag-drop, live preview hooks.
 
-use cpui::{Align, Button, Color, ContextMenu, IconName, Scroll, Separator, Side, Style, Ui};
+use cpui::{Align, Button, ContextMenu, IconName, Separator, Side, Style, Ui};
 use std::collections::HashSet;
 
 use crate::domain::toolbar::CommandCategory;

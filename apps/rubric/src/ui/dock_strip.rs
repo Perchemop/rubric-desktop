@@ -3,7 +3,7 @@
 use crate::domain::panel::{DockedPanel, SplitTree};
 use crate::domain::workspace::Region;
 use crate::ui::panel_manager::PanelManager;
-use cpui::{Button, Color, Color32, Sense, Style, Ui, Vec2};
+use cpui::{Button, Color, Color, Style, Ui};
 
 /// Minimum panel sizes (NFR-08).
 pub const MIN_PANEL_WIDTH: f32 = 200.0;

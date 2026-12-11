@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use cpui::{Align, Color, Layout, Rect, Response, Ui, Vec2};
+use cpui::{Align, Color, Response, Ui};
 use uuid::Uuid;
 
 use crate::domain::{

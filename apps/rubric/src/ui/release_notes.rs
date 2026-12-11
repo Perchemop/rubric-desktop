@@ -4,7 +4,7 @@
 //! (`docs/tokens.json`) are embedded at build time so the popup works in a
 //! packaged binary, not only in a source checkout.
 
-use cpui::{Align, Button, Dialog, Layout, Scroll, Side, Ui};
+use cpui::{Align, Button, Dialog, Side, Ui};
 
 use crate::ui::app::RubricApp;
 use crate::ui::theme;

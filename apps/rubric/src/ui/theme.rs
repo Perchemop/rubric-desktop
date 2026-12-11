@@ -10,7 +10,7 @@ use crate::domain::style::Color as DomainColor;
 
 /// Rubric brand accent (green) used for selection and highlights.
 /// Matches the current brand: #16a34a (green-600)
-const ACCENT: Color = Color::from_rgb(0x16, 0xa3, 0x4a);
+pub(crate) const ACCENT: Color = Color::from_rgb(0x16, 0xa3, 0x4a);
 
 /// Light theme surface colors
 const LIGHT_SURFACE: Color = Color::from_rgb(0xfa, 0xfa, 0xfc); // #FAFAFC
@@ -43,6 +43,13 @@ const BASE_FONT_SIZE: f32 = 14.0;
 const SMALL_FONT_SIZE: f32 = 12.0;
 const HEADING_FONT_SIZE: f32 = 17.0;
 const TITLE_FONT_SIZE: f32 = 22.0;
+
+/// Text sizes shared by canvas overlays and panel chrome.
+pub(crate) const TEXT_SIZE_LARGE: f32 = HEADING_FONT_SIZE;
+pub(crate) const TEXT_SIZE_SECONDARY: f32 = SMALL_FONT_SIZE;
+pub(crate) const TEXT_SIZE_BODY_SMALL: f32 = SMALL_FONT_SIZE;
+/// Muted caption colour for secondary labels (matches light muted_foreground).
+pub(crate) const TEXT_CAPTION: Color = Color::from_rgb(0x6b, 0x72, 0x80);
 
 /// Corner radius for controls (cpui default is 6; we use 4 for consistency)
 const CONTROL_RADIUS: f32 = 4.0;

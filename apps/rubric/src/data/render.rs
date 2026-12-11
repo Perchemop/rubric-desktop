@@ -73,8 +73,8 @@ pub(crate) fn render_page_to_png_bytes(
 
     let mut ui_state = ui_state.clone();
     ui_state.zoom = zoom;
-    ui_state.pan = Vec2::ZERO;
-    ui_state.page_origin = Point::ZERO;
+    ui_state.pan = (0.0, 0.0);
+    ui_state.page_origin = (0.0, 0.0);
     let mut draw_state = draw_state.clone();
 
     // Create a cpui bitmap for rendering

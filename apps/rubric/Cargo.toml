@@ -11,7 +11,11 @@ repository = "https://github.com/Perchemop/rubric-desktop"
 
 [dependencies]
 # cpui: CPU-rendered immediate-mode UI framework (replaces egui/eframe)
-cpui = { version = "0.1.4", features = ["png", "jpeg", "i18n"] }
+# 0.2.1: adds ui.list virtualized rows with estimated_row_height, scroll_to_row,
+# radio_group, tooltip_with (side/align/delay), margins + absolute positioning,
+# and Ui::dialog_dismissed — the APIs the cpui maintainer points to for the
+# markups list, tree panels and dialogs.
+cpui = { version = "0.2.1", features = ["png", "jpeg", "i18n"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = ">=1.0.230", features = ["derive"] }
 serde_json = ">=1.0.157"

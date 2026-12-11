@@ -5,7 +5,7 @@
 //! (`split_wheel.rs`) turns into a drop. Auto-hide collapses the bar to its
 //! narrow form and expands it after a hover dwell.
 
-use cpui::{Align, Button, Sense, Style, Ui};
+use cpui::{Align, Button, Style, Ui};
 use std::time::{Duration, Instant};
 
 /// One entry rendered in the access bar.

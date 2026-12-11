@@ -2,14 +2,14 @@
 
 use crate::domain::workspace::PanelId;
 use crate::ui::panel_manager::PanelManager;
-use cpui::{Key, Modifiers, Ui};
+use cpui::{Key, Mods, Ui};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PanelShortcut {
     pub panel: PanelId,
     pub key: Key,
-    pub modifiers: Modifiers,
+    pub modifiers: Mods,
 }
 
 impl PanelShortcut {
@@ -26,7 +26,7 @@ impl PanelShortcut {
                 7 => Key::Num7,
                 _ => Key::Num1,
             },
-            modifiers: Modifiers::CTRL,
+            modifiers: Mods::CTRL,
         }
     }
 }

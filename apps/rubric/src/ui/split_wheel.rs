@@ -1,14 +1,14 @@
-//! Split Wheel overlay — 4-zone drop indicator shown when dragging a panel
-//! over an existing docked panel.
+// Split Wheel overlay — 4-zone drop indicator shown when dragging a panel
+// over an existing docked panel.
 
 use crate::ui::panel_manager::SplitZone;
-use cpui::{Color, FontId, Pos2, Rect, Ui, Vec2};
+use cpui::{Color, Font, Rect, Ui};
 use std::time::{Duration, Instant};
 
 /// Animated 4-zone split wheel overlay.
 pub struct SplitWheelOverlay {
     pub visible: bool,
-    pub center: Pos2,
+    pub center: (f32, f32),
     pub size: f32,
     pub appear_at: Option<Instant>,
     pub duration: Duration,
@@ -18,7 +18,7 @@ impl Default for SplitWheelOverlay {
     fn default() -> Self {
         Self {
             visible: false,
-            center: Pos2::ZERO,
+            center: (0.0, 0.0),
             size: 80.0,
             appear_at: None,
             duration: Duration::from_millis(100),
@@ -27,7 +27,7 @@ impl Default for SplitWheelOverlay {
 }
 
 impl SplitWheelOverlay {
-    pub fn show(&mut self, center: Pos2) {
+    pub fn show(&mut self, center: (f32, f32)) {
         self.visible = true;
         self.center = center;
         self.appear_at = Some(Instant::now());
@@ -51,17 +51,17 @@ impl SplitWheelOverlay {
     }
 
     /// Hit-test a point against the 4 zones. Returns the zone if inside.
-    pub fn hit_zone(&self, pos: Pos2) -> Option<SplitZone> {
+    pub fn hit_zone(&self, pos: (f32, f32)) -> Option<SplitZone> {
         if !self.visible {
             return None;
         }
-        let rect = Rect::from_center_size(self.center, Vec2::splat(self.size));
+        let rect = Rect::new(self.center.0 - self.size / 2.0, self.center.1 - self.size / 2.0, self.size, self.size);
         if !rect.contains(pos) {
             return None;
         }
         // Divide into 4 quadrants.
-        let dx = pos.x - self.center.x;
-        let dy = pos.y - self.center.y;
+        let dx = pos.0 - self.center.0;
+        let dy = pos.1 - self.center.1;
         let zone = if dx.abs() > dy.abs() {
             if dx < 0.0 {
                 SplitZone::Left
@@ -94,7 +94,7 @@ impl SplitWheelOverlay {
         let ink = Color::WHITE;
         let hot = Color::rgb(255, 200, 90);
 
-        let rect = Rect::from_center_size(self.center, Vec2::splat(self.size));
+        let rect = Rect::new(self.center.0 - self.size / 2.0, self.center.1 - self.size / 2.0, self.size, self.size);
 
         // Draw using custom area
         ui.custom_area(|p| {
@@ -102,37 +102,33 @@ impl SplitWheelOverlay {
             let size = self.size;
 
             p.circle_filled(center, size * 0.62, fade(accent.alpha(0.25)));
-            p.rect_stroke(rect, 6.0, (1.5, fade(accent)), cpui::StrokeKind::Inside);
+            p.rect_stroke(rect, 6.0, (1.5, fade(accent)), Color::from_rgb(128, 128, 128));
 
             // One arrow per zone; the active zone draws hotter and larger so the
             // drop target is unmistakable (AC-04 zone highlight).
-            let arrows: [(SplitZone, Pos2, cpui::Align2, f32); 4] = [
+            let arrows: [(SplitZone, (f32, f32), f32); 4] = [
                 (
                     SplitZone::Left,
-                    cpui::pos2(rect.min.x, rect.center().y),
-                    cpui::Align2::RIGHT_CENTER,
+                    (rect.min.x, rect.center().y),
                     14.0,
                 ),
                 (
                     SplitZone::Right,
-                    cpui::pos2(rect.max.x, rect.center().y),
-                    cpui::Align2::LEFT_CENTER,
+                    (rect.max.x, rect.center().y),
                     14.0,
                 ),
                 (
                     SplitZone::Top,
-                    cpui::pos2(rect.center().x, rect.min.y),
-                    cpui::Align2::CENTER_BOTTOM,
+                    (rect.center().x, rect.min.y),
                     14.0,
                 ),
                 (
                     SplitZone::Bottom,
-                    cpui::pos2(rect.center().x, rect.max.y),
-                    cpui::Align2::CENTER_TOP,
+                    (rect.center().x, rect.max.y),
                     14.0,
                 ),
             ];
-            for (zone, pos, anchor, size) in arrows {
+            for (zone, pos, size) in arrows {
                 let is_active = active == Some(zone);
                 let glyph = match zone {
                     SplitZone::Left => "\u{25c0}",
@@ -142,12 +138,11 @@ impl SplitWheelOverlay {
                 };
                 p.text(
                     pos,
-                    anchor,
                     glyph,
-                    FontId::proportional(if is_active { size * 1.3 } else { size }),
+                    Font::proportional(if is_active { size * 1.3 } else { size }),
                     fade(if is_active { hot } else { ink }),
                 );
             }
         });
     }
-}
+},

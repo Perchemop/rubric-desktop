@@ -4,9 +4,9 @@
 //! consolidated the app status message here (severity-coloured) so the top
 //! toolbar carries only the tool chip, zoom and page navigation.
 
+use crate::domain::session::StatusKind;
+use crate::ui::app::RubricApp;
 use cpui::{Color, Ui};
-
-use crate::ui::app::{RubricApp, StatusKind};
 
 pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
     let doc_title = app.document().map(|d| d.title.clone());
@@ -20,7 +20,6 @@ pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
             let status_color = severity_color(*kind, ui);
             ui.text(msg).color(status_color);
         }
-
         ui.separator();
         ui.text(app.ui_state.hint.clone()).small();
 
@@ -43,15 +42,15 @@ pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
     });
 }
 
-/// Severity colour for status/toast text, theme-aware so every non-Info kind
-/// clears WCAG AA (4.5:1) against the panel fill of its theme.
+// Severity colour for status/toast text, theme-aware so every non-Info kind
+// clears WCAG AA (4.5:1) against the panel fill of its theme.
 pub(crate) fn severity_color(kind: StatusKind, ui: &Ui) -> Color {
     // TODO: use cpui theme API to get dark mode
     let dark_mode = true; // placeholder
     severity_color_for(kind, dark_mode)
 }
 
-/// Pure colour math for the three non-Info severity kinds, keyed on dark mode.
+// Pure colour math for the three non-Info severity kinds, keyed on dark mode.
 pub(crate) fn severity_color_for(kind: StatusKind, dark_mode: bool) -> Color {
     match (kind, dark_mode) {
         (StatusKind::Success, false) => Color::from_rgb(27, 94, 32),

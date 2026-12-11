@@ -4,7 +4,9 @@
 //! cpui pixels (y-down, origin top-left of the viewport), transformed by pan
 //! and zoom.
 
-use cpui::{Point, Rect, Vec2};
+use cpui::{Rect, Stroke};
+
+type Pt = (f32, f32);
 
 use crate::domain::geom::Pt;
 use crate::domain::markup::MarkupGeometry;
@@ -16,8 +18,8 @@ pub fn quarter_turns(rotation: i32) -> u8 {
 }
 
 /// Map page point to screen space.
-pub fn to_screen(page: Pt, pan: Vec2, zoom: f32, origin: Point) -> Point {
-    origin + pan + Vec2::new(page.x * zoom, page.y * zoom)
+pub fn to_screen(page: Pt, pan: (f32, f32), zoom: f32, origin: Pt) -> Pt {
+    (origin.0 + pan.0 + page.0 * zoom, origin.1 + pan.1 + page.1 * zoom)
 }
 
 /// Map a page point to screen space, honouring page rotation.
@@ -35,6 +37,11 @@ pub fn to_screen_rotated(
 ) -> Point {
     let t = quarter_turns(rotation);
     let mapped = match t {
+    1 => (page_h - page.y, page.x),
+    2 => (page_w - page.x, page_h - page.y),
+    3 => (page.y, page_w - page.x),
+    _ => (page.x, page.y),
+};
         1 => Pt::new(page_h - page.y, page.x),
         2 => Pt::new(page_w - page.x, page_h - page.y),
         3 => Pt::new(page.y, page_w - page.x),
@@ -44,7 +51,7 @@ pub fn to_screen_rotated(
 }
 
 /// Map screen point to page space.
-pub fn to_page(screen: Point, pan: Vec2, zoom: f32, origin: Point) -> Pt {
+pub fn to_page(screen: Pt, pan: (f32,f32), zoom: f32, origin: Pt) -> Pt {
     let v = screen - origin - pan;
     let inv = if zoom.abs() < 1e-4 { 1.0 } else { 1.0 / zoom };
     Pt::new(v.x * inv, v.y * inv)
@@ -74,10 +81,10 @@ pub fn to_page_rotated(
 }
 
 /// Map a domain [`Rect`] to screen space.
-pub fn screen_rect(r: DomainRect, origin: Point, pan: Vec2, zoom: f32) -> Rect {
+pub fn screen_rect_page_rotated(r: DomainRect, origin: Pt, pan: (f32,f32), zoom: f32, page_w: f32, page_h: f32, rotation: i32) -> Rect {
     let min = to_screen(Pt::new(r.x, r.y), pan, zoom, origin);
     let max = to_screen(Pt::new(r.right(), r.bottom()), pan, zoom, origin);
-    Rect::from_min_max(min, max)
+    Rect::new(min.0, min.1, max.0, max.1)
 }
 
 /// Map a domain [`Rect`] to screen space, honouring rotation (uses the rect's
@@ -92,7 +99,7 @@ pub fn screen_rect_rotated(
     // Build a rect in display space by rotating the corners, then normalise:
     // a 90° turn swaps the corner order, so min/max must be re-sorted or the
     // rect comes back with a negative width.
-    let min = to_screen_rotated(Pt::new(r.x, r.y), pan, zoom, origin, r.w, r.h, rotation);
+    let min = to_screen_rotated((r.x, r.y), pan, zoom, origin, r.w, r.h, rotation);
     let max = to_screen_rotated(
         Pt::new(r.right(), r.bottom()),
         pan,
@@ -168,6 +175,7 @@ pub(crate) fn measure_anchor(m: &Markup) -> Pt {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use super::*;
     use cpui::Point;
 

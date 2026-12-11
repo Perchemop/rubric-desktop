@@ -4,6 +4,7 @@
 //! First close prompts with Yes / No / Don't Ask Again. Preference persisted in AppSettings.
 
 use crate::data::profile_store::build_profile_from_state;
+use crate::domain::session::StatusKind;
 use cpui::{Button, Dialog, Side, Ui};
 
 /// Get the auto-save preference from settings.
@@ -70,7 +71,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
                 );
                 if let Err(e) = app.profile_store.save_profile(&profile) {
                     app.set_status(
-                        crate::ui::app::StatusKind::Error,
+                        crate::domain::session::StatusKind::Error,
                         format!("Auto-save failed: {}", e),
                     );
                 }
