@@ -18,7 +18,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use eframe::egui;
+use cpui::Waker;
 use rubric::data::render_worker::{RenderWorker, ThumbPixels};
 use rubric::domain::thumb_render::{RenderJob, RenderKey};
 
@@ -100,7 +100,6 @@ fn pdf_bytes_from_objects(objects: &[String]) -> Vec<u8> {
         )
         .as_bytes(),
     );
-
     bytes
 }
 
@@ -144,8 +143,8 @@ fn worker_renders_one_fixture_page_and_returns_non_empty_pixels() {
         priority: 0,
     };
 
-    let ctx = egui::Context::default();
-    let worker = RenderWorker::spawn(&ctx);
+    let waker = Waker::new();
+    let worker = RenderWorker::spawn(waker);
     worker.submit(job);
 
     // Capture the result before any cleanup so the timeout path still
@@ -194,8 +193,8 @@ fn worker_reports_failure_payload_for_missing_pdf() {
         priority: 0,
     };
 
-    let ctx = egui::Context::default();
-    let worker = RenderWorker::spawn(&ctx);
+    let waker = Waker::new();
+    let worker = RenderWorker::spawn(waker);
     worker.submit(job);
 
     let pixels = wait_for_result(&worker, &key).expect("worker failure within timeout");
@@ -241,8 +240,8 @@ fn worker_serves_two_consumers_with_distinct_widths() {
         width_px: 256,
     };
 
-    let ctx = egui::Context::default();
-    let worker = RenderWorker::spawn(&ctx);
+    let waker = Waker::new();
+    let worker = RenderWorker::spawn(waker);
     worker.submit(RenderJob {
         key: thumb_key.clone(),
         priority: 0,
