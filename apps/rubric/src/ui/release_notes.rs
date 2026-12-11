@@ -133,11 +133,9 @@ pub fn draw_release_notes(app: &mut RubricApp, ui: &mut Ui) {
             .and_then(|v| v.as_u64())
             .unwrap_or(0);
 
-        ui.row().gap(8).children(|ui| {
+        ui.row().gap(8).justify_end().children(|ui| {
             ui.label(format!("Current version: {current_version}"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.small(format!("Cumulative tokens used: {total}"));
-            });
+            ui.small(format!("Cumulative tokens used: {total}"));
         });
         ui.separator();
         ui.add_space(theme::SPACING_8);

@@ -218,36 +218,34 @@ pub(crate) fn draw_markups_list(
         .unwrap_or_else(|| "Default".to_string());
 
     // Header row
-    ui.row().children(|ui| {
+    ui.row().justify_end().children(|ui| {
         ui.heading("Markups List");
         let plural = if all.len() == 1 { "" } else { "s" };
         ui.text(format!("{} markup{plural}", all.len()));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui.button("Clear filters").clicked() {
-                clear_markup_filters(state);
-                state.set_status(StatusKind::Info, "Markup filters cleared");
-            }
-            ui.separator();
-            // Columns menu
-            ui.menu_button("Columns…").children(|ui| {
-                ui.text("Visible columns");
-                for col in MarkupListColumn::ALL {
-                    let mut on = state.markup_list_columns.contains(&col);
-                    if ui.checkbox(&mut on, col.label()).changed() {
-                        if on {
-                            if !state.markup_list_columns.contains(&col) {
-                                state.markup_list_columns.push(col);
-                            }
-                        } else {
-                            state.markup_list_columns.retain(|c| *c != col);
-                            // Always keep at least one column visible.
-                            if state.markup_list_columns.is_empty() {
-                                state.markup_list_columns.push(MarkupListColumn::Status);
-                            }
+        if ui.button("Clear filters").clicked() {
+            clear_markup_filters(state);
+            state.set_status(StatusKind::Info, "Markup filters cleared");
+        }
+        ui.separator();
+        // Columns menu
+        ui.menu_button("Columns…").children(|ui| {
+            ui.text("Visible columns");
+            for col in MarkupListColumn::ALL {
+                let mut on = state.markup_list_columns.contains(&col);
+                if ui.checkbox(&mut on, col.label()).changed() {
+                    if on {
+                        if !state.markup_list_columns.contains(&col) {
+                            state.markup_list_columns.push(col);
+                        }
+                    } else {
+                        state.markup_list_columns.retain(|c| *c != col);
+                        // Always keep at least one column visible.
+                        if state.markup_list_columns.is_empty() {
+                            state.markup_list_columns.push(MarkupListColumn::Status);
                         }
                     }
                 }
-            });
+            }
         });
     });
     ui.separator();
@@ -344,7 +342,7 @@ pub(crate) fn draw_markups_list(
     filtered.sort(state.markup_sort);
 
     // Showing count and export
-    ui.row().children(|ui| {
+    ui.row().justify_end().children(|ui| {
         let plural = if filtered.len() == 1 { "" } else { "s" };
         ui.text(format!(
             "Showing {} markup{plural} of {}",
@@ -352,11 +350,9 @@ pub(crate) fn draw_markups_list(
             all.len()
         ))
         .text_sm();
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui.button("Export CSV…").clicked() {
-                export_csv(project, &filtered, state);
-            }
-        });
+        if ui.button("Export CSV…").clicked() {
+            export_csv(project, &filtered, state);
+        }
     });
 
     // Batch status for multi-select (v0.4-02)
