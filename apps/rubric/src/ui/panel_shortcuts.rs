@@ -2,7 +2,7 @@
 
 use crate::domain::workspace::PanelId;
 use crate::ui::panel_manager::PanelManager;
-use egui::{Context, Key, Modifiers};
+use cpui::{Key, Modifiers, Ui};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,24 +72,23 @@ impl PanelShortcutRegistry {
     }
 
     /// Handle keyboard input this frame. Toggles panel on matching shortcut.
-    pub fn handle(&self, ctx: &Context, manager: &mut PanelManager) {
-        ctx.input(|input| {
-            for (panel, sc) in &self.shortcuts {
-                if input.key_pressed(sc.key) && input.modifiers == sc.modifiers {
-                    // toggle behavior: hidden->show, visible->focus, focused->hide
-                    if manager.is_visible(panel.clone()) {
-                        if manager.focused_panel.as_ref() == Some(panel) {
-                            manager.toggle_panel(panel.clone());
-                            manager.focused_panel = None;
-                        } else {
-                            manager.focused_panel = Some(panel.clone());
-                        }
-                    } else {
-                        manager.toggle_panel(panel.clone());
-                        manager.focused_panel = Some(panel.clone());
-                    }
-                }
-            }
-        });
+    pub fn handle(&self, ui: &mut Ui, manager: &mut PanelManager) {
+        for (panel, sc) in &self.shortcuts {
+            // TODO: use cpui input API to check key presses
+            // if ui.input(|input| input.key_pressed(sc.key) && input.modifiers == sc.modifiers) {
+            //     // toggle behavior: hidden->show, visible->focus, focused->hide
+            //     if manager.is_visible(panel.clone()) {
+            //         if manager.focused_panel.as_ref() == Some(panel) {
+            //             manager.toggle_panel(panel.clone());
+            //             manager.focused_panel = None;
+            //         } else {
+            //             manager.focused_panel = Some(panel.clone());
+            //         }
+            //     } else {
+            //         manager.toggle_panel(panel.clone());
+            //         manager.focused_panel = Some(panel.clone());
+            //     }
+            // }
+        }
     }
 }

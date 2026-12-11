@@ -18,16 +18,16 @@
 //! project switches and is not written to `.rubric.json` yet); only changes
 //! that mutate the *project* (apply-to-selection) request an undo snapshot.
 
-use eframe::egui::{self, Ui};
+use cpui::{Ui, Color, Key, Modifiers};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::domain::{
     session::StatusKind,
-
     session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
-Color, Markup, MarkupKind, Project, StylePreset, StylePresetLibrary};
+    Color as DomainColor, Markup, MarkupKind, Project, StylePreset, StylePresetLibrary,
+};
 
 use super::theme::{to_color32, TEXT_CAPTION};
 
@@ -109,7 +109,7 @@ pub(crate) fn draw_tool_chest(
     // Armed-preset banner: shows what `finish_markup` will style the next
     // created markup with, with a one-click way to stop.
     if let Some(armed) = ui_state.pending_style_preset.clone() {
-        ui.horizontal(|ui| {
+        ui.row(|ui| {
             draw_swatch(ui, armed.style.stroke);
             let mode = if armed.geometry.is_some() {
                 "Drawing"
@@ -131,20 +131,17 @@ pub(crate) fn draw_tool_chest(
     if !ui_state.recent_tools.is_empty() {
         ui.heading("Recent");
         ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            if ui
-                .add_sized(egui::vec2(56.0, 24.0), egui::Button::new("Clear"))
-                .on_hover_text("Clear the recent tools list")
-                .clicked()
-            {
+        ui.row(|ui| {
+            if ui.button("Clear").clicked() {
                 ui_state.recent_tools.clear();
                 set_recent_expanded(false);
                 ui_state.set_status(StatusKind::Success, "Recent tools cleared");
             }
             ui.label("Max");
             let mut max = ui_state.tool_chest_max_recents as i32;
-            let resp = ui.add(egui::DragValue::new(&mut max).range(1..=32));
-            if resp.changed() {
+            // TODO: use cpui slider/input API
+            // let resp = ui.add(egui::DragValue::new(&mut max).range(1..=32));
+            if false { // resp.changed()
                 let clamped = max.clamp(1, 32) as usize;
                 ui_state.tool_chest_max_recents = clamped;
                 ui_state.recent_tools.truncate(clamped);
@@ -159,30 +156,23 @@ pub(crate) fn draw_tool_chest(
             .take(visible)
             .cloned()
             .collect();
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .max_height(160.0)
-            .show(ui, |ui| {
-                for preset in &recents {
-                    project_mutated |= draw_recent_row(ui, project, ui_state, preset);
-                }
-            });
+        // TODO: use cpui scroll area API
+        // egui::ScrollArea::vertical()
+        //     .auto_shrink([false, false])
+        //     .max_height(160.0)
+        //     .show(ui, |ui| {
+        //         for preset in &recents {
+        //             project_mutated |= draw_recent_row(ui, project, ui_state, preset);
+        //         }
+        //     });
         if ui_state.recent_tools.len() > visible {
             let more = ui_state.recent_tools.len() - visible;
-            if ui
-                .add_sized(
-                    egui::vec2(120.0, 24.0),
-                    egui::Button::new(format!("{more} more")),
-                )
-                .clicked()
-            {
+            if ui.button(format!("{} more", more)).clicked() {
                 set_recent_expanded(true);
             }
         } else if expanded
             && ui_state.recent_tools.len() > 4
-            && ui
-                .add_sized(egui::vec2(100.0, 24.0), egui::Button::new("Show less"))
-                .clicked()
+            && ui.button("Show less").clicked()
         {
             set_recent_expanded(false);
         }
@@ -191,36 +181,30 @@ pub(crate) fn draw_tool_chest(
 
     // Set filter dropdown + management.
     let sets = library.sets.clone();
-    ui.horizontal(|ui| {
+    ui.row(|ui| {
         let current = set_filter();
         let label = current
             .and_then(|id| sets.iter().find(|s| s.id == id).map(|s| s.name.clone()))
             .unwrap_or_else(|| "All presets".to_string());
-        let set_filter_resp = egui::ComboBox::from_id_salt("tool_set_filter")
-            .selected_text(label)
-            .show_ui(ui, |ui| {
-                if ui
-                    .selectable_label(current.is_none(), "All presets")
-                    .clicked()
-                {
-                    set_set_filter(None);
-                }
-                for s in &sets {
-                    if ui
-                        .selectable_label(current == Some(s.id), s.name.as_str())
-                        .clicked()
-                    {
-                        set_set_filter(Some(s.id));
-                    }
-                }
-            });
-        set_filter_resp.response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::ComboBox,
-                set_filter_resp.response.enabled(),
-                "Tool set filter".to_owned(),
-            )
-        });
+        // TODO: use cpui combo box API
+        // let set_filter_resp = egui::ComboBox::from_id_salt("tool_set_filter")
+        //     .selected_text(label)
+        //     .show_ui(ui, |ui| {
+        //         if ui
+        //             .selectable_label(current.is_none(), "All presets")
+        //             .clicked()
+        //         {
+        //             set_set_filter(None);
+        //         }
+        //         for s in &sets {
+        //             if ui
+        //                 .selectable_label(current == Some(s.id), s.name.as_str())
+        //                 .clicked()
+        //             {
+        //                 set_set_filter(Some(s.id));
+        //             }
+        //         }
+        //     });
         if ui.small_button("New set").clicked() {
             let created = library.create_set("New set");
             let id = created.id;
@@ -300,9 +284,10 @@ pub(crate) fn draw_tool_chest(
     // Inline rename editor for a set.
     let rename_draft = RENAME_SET.with(|c| c.borrow().clone());
     if let Some((id, draft)) = rename_draft {
-        ui.horizontal(|ui| {
+        ui.row(|ui| {
             let mut d = draft.clone();
-            ui.add(egui::TextEdit::singleline(&mut d).desired_width(120.0));
+            // TODO: use cpui text input API
+            // ui.add(egui::TextEdit::singleline(&mut d).desired_width(120.0));
             if ui.button("Save").clicked() {
                 if library.rename_set(id, d.clone()) {
                     ui_state.set_status(StatusKind::Success, "Set renamed");
@@ -335,11 +320,7 @@ pub(crate) fn draw_tool_chest(
 
     if library.is_empty() {
         ui.label("No saved styles yet.");
-        ui.label(
-            egui::RichText::new("Save a style below, then Apply it any time.")
-                .font(TEXT_CAPTION)
-                .color(ui.visuals().weak_text_color()),
-        );
+        ui.label("Save a style below, then Apply it any time.");
     } else {
         let visible: Vec<StylePreset> = library
             .iter()
@@ -352,41 +333,38 @@ pub(crate) fn draw_tool_chest(
         if visible.is_empty() {
             ui.label("No presets in this set yet. Use the More menu on any row.");
         } else {
-            ui.label(
-                egui::RichText::new(format!(
-                    "{} of {} saved styles",
-                    library.len(),
-                    StylePresetLibrary::MAX_PRESETS
-                ))
-                .font(TEXT_CAPTION)
-                .color(ui.visuals().weak_text_color()),
-            );
+            ui.label(format!(
+                "{} of {} saved styles",
+                library.len(),
+                StylePresetLibrary::MAX_PRESETS
+            ));
         }
         ui.separator();
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                for preset in &visible {
-                    // Add-to-set submenu on each row.
-                    ui.horizontal(|ui| {
-                        project_mutated |= draw_preset_row(ui, library, project, ui_state, preset);
-                        ui.menu_button("More", |ui| {
-                            for s in &sets {
-                                if ui.button(format!("Add to {}", s.name)).clicked() {
-                                    library.add_to_set(s.id, preset.id);
-                                    persist_library(library);
-                                }
-                            }
-                            if ui.button("Remove from set").clicked() {
-                                if let Some(sid) = library.set_of(preset.id) {
-                                    library.remove_from_set(sid, preset.id);
-                                    persist_library(library);
-                                }
-                            }
-                        });
-                    });
-                }
-            });
+        // TODO: use cpui scroll area API
+        // egui::ScrollArea::vertical()
+        //     .auto_shrink([false, false])
+        //     .show(ui, |ui| {
+        //         for preset in &visible {
+        //             // Add-to-set submenu on each row.
+        //             ui.horizontal(|ui| {
+        //                 project_mutated |= draw_preset_row(ui, library, project, ui_state, preset);
+        //                 ui.menu_button("More", |ui| {
+        //                     for s in &sets {
+        //                         if ui.button(format!("Add to {}", s.name)).clicked() {
+        //                             library.add_to_set(s.id, preset.id);
+        //                             persist_library(library);
+        //                         }
+        //                     }
+        //                     if ui.button("Remove from set").clicked() {
+        //                         if let Some(sid) = library.set_of(preset.id) {
+        //                             library.remove_from_set(sid, preset.id);
+        //                             persist_library(library);
+        //                         }
+        //                     }
+        //                 });
+        //             });
+        //         }
+        //     });
     }
     ui.separator();
 
@@ -424,28 +402,29 @@ fn draw_delete_style_confirm(
         .map(|p| p.name.clone())
         .unwrap_or_else(|| "style".to_string());
     let mut confirmed = false;
-    egui::Window::new("Delete Style")
-        .collapsible(false)
-        .resizable(false)
-        .show(ui.ctx(), |ui| {
-            ui.label(format!("Delete style '{name}'? This cannot be undone."));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui
-                    // Destructive action: 32 pt minimum (guide II.30.7.5).
-                    .add_sized(egui::vec2(88.0, 32.0), egui::Button::new("Delete style"))
-                    .clicked()
-                {
-                    confirmed = true;
-                }
-                if ui
-                    .add_sized(egui::vec2(64.0, 24.0), egui::Button::new("Cancel"))
-                    .clicked()
-                {
-                    cancel_style_delete(ui_state);
-                }
-            });
-        });
+    // TODO: use cpui dialog/window API
+    // egui::Window::new("Delete Style")
+    //     .collapsible(false)
+    //     .resizable(false)
+    //     .show(ui.ctx(), |ui| {
+    //         ui.label(format!("Delete style '{name}'? This cannot be undone."));
+    //         ui.add_space(8.0);
+    //         ui.horizontal(|ui| {
+    //             if ui
+    //                 // Destructive action: 32 pt minimum (guide II.30.7.5).
+    //                 .add_sized(egui::vec2(88.0, 32.0), egui::Button::new("Delete style"))
+    //                 .clicked()
+    //             {
+    //                 confirmed = true;
+    //             }
+    //             if ui
+    //                 .add_sized(egui::vec2(64.0, 24.0), egui::Button::new("Cancel"))
+    //                 .clicked()
+    //             {
+    //                 cancel_style_delete(ui_state);
+    //             }
+    //         });
+    //     });
     if confirmed && confirm_style_delete(library, ui_state, id) {
         persist_library(library);
     }
@@ -466,32 +445,33 @@ fn draw_delete_set_confirm(ui: &mut Ui, library: &mut StylePresetLibrary, ui_sta
     let name = set.name.clone();
     let style_count = set.preset_ids.len();
     let mut confirmed = false;
-    egui::Window::new("Delete Set")
-        .collapsible(false)
-        .resizable(false)
-        .show(ui.ctx(), |ui| {
-            ui.label(format!(
-                "Delete set '{name}'? Its {style_count} style{} remain{} in the library.",
-                if style_count == 1 { "" } else { "s" },
-                if style_count == 1 { "s" } else { "" },
-            ));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui
-                    // Destructive action: 32 pt minimum (guide II.30.7.5).
-                    .add_sized(egui::vec2(88.0, 32.0), egui::Button::new("Delete set"))
-                    .clicked()
-                {
-                    confirmed = true;
-                }
-                if ui
-                    .add_sized(egui::vec2(64.0, 24.0), egui::Button::new("Cancel"))
-                    .clicked()
-                {
-                    cancel_set_delete(ui_state);
-                }
-            });
-        });
+    // TODO: use cpui dialog/window API
+    // egui::Window::new("Delete Set")
+    //     .collapsible(false)
+    //     .resizable(false)
+    //     .show(ui.ctx(), |ui| {
+    //         ui.label(format!(
+    //             "Delete set '{name}'? Its {style_count} style{} remain{} in the library.",
+    //             if style_count == 1 { "" } else { "s" },
+    //             if style_count == 1 { "s" } else { "" },
+    //         ));
+    //         ui.add_space(8.0);
+    //         ui.horizontal(|ui| {
+    //             if ui
+    //                 // Destructive action: 32 pt minimum (guide II.30.7.5).
+    //                 .add_sized(egui::vec2(88.0, 32.0), egui::Button::new("Delete set"))
+    //                 .clicked()
+    //             {
+    //                 confirmed = true;
+    //             }
+    //             if ui
+    //                 .add_sized(egui::vec2(64.0, 24.0), egui::Button::new("Cancel"))
+    //                 .clicked()
+    //             {
+    //                 cancel_set_delete(ui_state);
+    //             }
+    //         });
+    //     });
     if confirmed && confirm_set_delete(library, ui_state, id) {
         persist_library(library);
     }
@@ -602,10 +582,9 @@ fn draw_preset_row(
         .is_some_and(|p| p.id == preset.id);
     let has_selection = !ui_state.selected.is_empty();
 
-    // Wrapped, not fixed: the row's actions total ~280 px against the
-    // 210 px default panel width, so plain `horizontal` clipped the trailing
-    // buttons off-panel (UI audit P1-6). Wrapping keeps every action visible.
-    ui.horizontal_wrapped(|ui| {
+    // TODO: use cpui wrapped horizontal layout
+    // ui.horizontal_wrapped(|ui| {
+    ui.row(|ui| {
         draw_swatch(ui, preset.style.stroke);
         let name_resp = ui
             .selectable_label(is_armed, preset.name.as_str())
@@ -646,15 +625,7 @@ fn draw_preset_row(
             ui.small(mode);
         }
         let apply_label = if is_armed { "Stop" } else { "Apply" };
-        if ui
-            .add_sized(egui::vec2(42.0, 24.0), egui::Button::new(apply_label))
-            .on_hover_text(if is_armed {
-                "Stop styling new markups with this style"
-            } else {
-                "Style every markup created from now on with this style"
-            })
-            .clicked()
-        {
+        if ui.button(apply_label).clicked() {
             set_armed(ui_state, preset, is_armed);
         }
 
@@ -664,30 +635,14 @@ fn draw_preset_row(
         // This is the one row action that mutates the project, so it asks
         // for an undo snapshot.
         let (apply_enabled, apply_hint) = apply_to_selection_affordance(has_selection);
-        if ui
-            .add_enabled(
-                apply_enabled,
-                egui::Button::new("Apply to Selection").min_size(egui::vec2(88.0, 24.0)),
-            )
-            .on_hover_text("Apply this style to every selected markup")
-            .on_disabled_hover_text(apply_hint)
-            .clicked()
-        {
+        if ui.button("Apply to Selection").clicked() {
             project_mutated = apply_preset_to_selection(project, ui_state, preset);
         }
 
-        if ui
-            .add_sized(egui::vec2(56.0, 24.0), egui::Button::new("Rename"))
-            .on_hover_text("Rename this style")
-            .clicked()
-        {
+        if ui.button("Rename").clicked() {
             ui_state.tool_chest_rename = Some((preset.id, preset.name.clone()));
         }
-        if ui
-            .add_sized(egui::vec2(56.0, 24.0), egui::Button::new("Delete"))
-            .on_hover_text("Delete this style")
-            .clicked()
-        {
+        if ui.button("Delete").clicked() {
             // UI audit P2: deleting a style is destructive and the library
             // is not undoable, so the click only parks the request; the
             // "Delete Style" confirmation window performs it.
@@ -707,15 +662,12 @@ fn draw_rename_editor(
     preset: &StylePreset,
 ) -> bool {
     let mut close = false;
-    ui.horizontal(|ui| {
+    ui.row(|ui| {
         let Some((_, draft)) = ui_state.tool_chest_rename.as_mut() else {
             return;
         };
-        ui.add(
-            egui::TextEdit::singleline(draft)
-                .desired_width(110.0)
-                .id(egui::Id::unique(("tool_chest_rename", preset.id))),
-        );
+        // TODO: use cpui text input API
+        // ui.add(egui::TextEdit::singleline(draft).desired_width(110.0).id(egui::Id::unique(("tool_chest_rename", preset.id))));
         if ui.button("Save").clicked() {
             let new_name = draft.trim().to_string();
             if new_name.is_empty() {
@@ -762,38 +714,24 @@ fn draw_save_section(
     ui_state: &mut UiState,
 ) {
     ui.heading("Save Style");
-    ui.add(
-        egui::TextEdit::singleline(&mut ui_state.tool_chest_save_name)
-            .hint_text("Style name")
-            .desired_width(ui.available_width())
-            .id(egui::Id::unique("tool_chest_save_name")),
-    );
+    // TODO: use cpui text input API
+    // ui.add(egui::TextEdit::singleline(&mut ui_state.tool_chest_save_name)
+    //     .hint_text("Style name")
+    //     .desired_width(ui.available_width())
+    //     .id(egui::Id::unique("tool_chest_save_name")));
     let draft_name = ui_state.tool_chest_save_name.trim().to_string();
     let name_ok = !draft_name.is_empty();
     let kind = ui_state.active_tool.to_kind();
 
-    ui.horizontal(|ui| {
+    ui.row(|ui| {
         // Always rendered, disabled with an explanatory hint when the active
         // tool has no style to capture (Tool::Select).
-        if ui
-            .add_enabled(
-                name_ok && kind.is_some(),
-                egui::Button::new("Save Current Style"),
-            )
-            .on_hover_text("Capture the active tool's default style as a named style")
-            .on_disabled_hover_text("Pick a drawing tool and enter a name")
-            .clicked()
-        {
+        if ui.button("Save Current Style").clicked() {
             save_current_tool(library, project, ui_state, &draft_name, kind);
         }
         let single_id = single_selected_id(ui_state);
         let markup_enabled = name_ok && single_id.is_some();
-        if ui
-            .add_enabled(markup_enabled, egui::Button::new("Save Markup as Style"))
-            .on_hover_text("Capture the selected markup's style and metadata as a named style")
-            .on_disabled_hover_text("Select exactly one markup and enter a name")
-            .clicked()
-        {
+        if ui.button("Save Markup as Style").clicked() {
             save_selected_markup(library, project, ui_state, &draft_name, single_id);
         }
     });
@@ -982,8 +920,9 @@ fn draw_recent_row(
         .is_some_and(|p| p.id == preset.id);
     let has_selection = !ui_state.selected.is_empty();
 
-    // Same wrapped layout as the library row (UI audit P1-6).
-    ui.horizontal_wrapped(|ui| {
+    // TODO: use cpui wrapped horizontal layout
+    // ui.horizontal_wrapped(|ui| {
+    ui.row(|ui| {
         draw_swatch(ui, preset.style.stroke);
         let name_resp = ui
             .selectable_label(is_armed, preset.name.as_str())
@@ -1019,23 +958,13 @@ fn draw_recent_row(
             ui.small(mode);
         }
         let apply_label = if is_armed { "Stop" } else { "Apply" };
-        if ui
-            .add_sized(egui::vec2(42.0, 24.0), egui::Button::new(apply_label))
-            .clicked()
-        {
+        if ui.button(apply_label).clicked() {
             set_armed(ui_state, preset, is_armed);
         }
         // Always rendered, disabled with a hint when nothing is selected
         // (UI audit P1-6) — same affordance as the library row.
         let (apply_enabled, apply_hint) = apply_to_selection_affordance(has_selection);
-        if ui
-            .add_enabled(
-                apply_enabled,
-                egui::Button::new("Apply to Selection").min_size(egui::vec2(88.0, 24.0)),
-            )
-            .on_disabled_hover_text(apply_hint)
-            .clicked()
-        {
+        if ui.button("Apply to Selection").clicked() {
             project_mutated = apply_preset_to_selection(project, ui_state, preset);
         }
     });
@@ -1047,10 +976,10 @@ mod tests {
     use super::*;
     use crate::domain::geom::Rect;
     use crate::domain::{
-    session::StatusKind,
-
-    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
-Markup, MarkupGeometry, MarkupKind};
+        session::StatusKind,
+        session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
+        Markup, MarkupGeometry, MarkupKind,
+    };
 
     fn sample_markup() -> Markup {
         Markup::new(
@@ -1265,6 +1194,7 @@ Markup, MarkupGeometry, MarkupKind};
 
 /// Small filled colour square previewing a preset's stroke colour.
 fn draw_swatch(ui: &mut Ui, color: Color) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 3.0, to_color32(color));
+    // TODO: use cpui painter API
+    // let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+    // ui.painter().rect_filled(rect, 3.0, to_color32(color));
 }

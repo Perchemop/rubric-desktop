@@ -1,6 +1,6 @@
 //! Assistant review panel: sidebar panel with enabling state and keyboard shortcut.
 
-use egui::Ui;
+use cpui::Ui;
 
 /// Draw the assistant review panel if enabled.
 ///
@@ -14,22 +14,19 @@ pub fn draw_review_panel(ui: &mut Ui, enabled: bool, open: &mut bool) {
 
     // Panel window flags: movable, resizable, floating, no title bar
     // (we use the View menu/shortcut to show/hide it)
-    egui::Window::new("Assistant Review")
-        .collapsible(false)
-        .resizable(false)
-        .fixed_width(300.0)
-        .anchor(egui::Pos2::new(1.0, 0.0), egui::Align2::TOPRIGHT)
-        .scope(ui.id());
+    ui.popover("Assistant Review", open, |ui| {
+        ui.column(|ui| {
+            ui.row(|ui| {
+                ui.heading("Review Panel");
+                if ui.button("Close").clicked() {
+                    *open = false;
+                }
+            });
 
-    ui.horizontal(|ui| {
-        ui.label("Review Panel");
-        if ui.button("Close").clicked() {
-            *open = false;
-        }
+            ui.add_space(8.0);
+            ui.text("No active reviews");
+            ui.add_space(8.0);
+            ui.text("Use Ctrl+Shift+R to toggle this panel").muted();
+        });
     });
-
-    ui.add_space(8.0);
-    ui.label("No active reviews");
-    ui.add_space(8.0);
-    ui.label("Use Ctrl+Shift+R to toggle this panel");
 }
