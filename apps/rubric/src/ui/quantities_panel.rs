@@ -7,7 +7,8 @@
 //! re-implements aggregation logic; it only translates the UI controls into
 //! domain values and renders the resulting rows.
 
-use eframe::egui::{self, RichText, Ui};
+use cpui::{Button, Color, RichText, TableColumn, Ui};
+use rfd::FileDialog as RfdFileDialog;
 use uuid::Uuid;
 
 use crate::domain::takeoff::{quantity_rows, ConditionKind, QuantityRow};
@@ -40,13 +41,11 @@ pub(crate) fn draw_quantities_content(
     let dirty = false;
 
     // Toolbar row
-    ui.horizontal(|ui| {
-        ui.add_space(4.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Export CSV…").clicked() {
-                export_quantities_csv(project, state);
-            }
-        });
+    ui.row().gap(8).children(|ui| {
+        ui.spacer();
+        if ui.button("Export CSV…").clicked() {
+            export_quantities_csv(project, state);
+        }
     });
 
     ui.separator();
@@ -55,7 +54,7 @@ pub(crate) fn draw_quantities_content(
 
     if rows.is_empty() {
         // Empty state: no conditions yet (R-13)
-        ui.vertical(|ui| {
+        ui.column().gap(8).children(|ui| {
             ui.add_space(12.0);
             ui.heading("No takeoff conditions yet.");
             ui.label("Conditions name what you measure — create one to start the schedule.");
@@ -68,152 +67,159 @@ pub(crate) fn draw_quantities_content(
         return (action, dirty);
     }
 
-    // Quantities table header
-    ui.horizontal(|ui| {
-        ui.add_space(4.0);
-        ui.label(RichText::new("Condition").strong());
-        ui.label(RichText::new("Kind").strong());
-        ui.label(RichText::new("Items").strong());
-        ui.label(RichText::new("Quantity").strong());
-        ui.label(RichText::new("Unit").strong());
-    });
+    // Quantities table using custom row rendering
+    ui.scroll().h_fill().children(|ui| {
+        ui.column().gap(0).children(|ui| {
+            // Header row
+            ui.row()
+                .gap(4)
+                .px(4)
+                .py(4)
+                .bg(ui.theme().muted)
+                .children(|ui| {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Condition").strong());
+                    ui.label(RichText::new("Kind").strong());
+                    ui.label(RichText::new("Items").strong());
+                    ui.label(RichText::new("Quantity").strong());
+                    ui.label(RichText::new("Unit").strong());
+                });
+            ui.separator();
 
-    ui.separator();
-
-    // Data rows in a scroll area
-    egui::ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            for row in &rows {
-                if let Some(a) = draw_quantity_row(ui, project, state, row) {
-                    action = Some(a);
-                }
+            if let Some(a) = draw_quantities_table(ui, project, state, &rows) {
+                action = Some(a);
             }
         });
+    });
 
     (action, dirty)
 }
 
-/// Draw a single quantity row.
-///
-/// Returns an action if the row was clicked/double-clicked/Enter pressed.
-fn draw_quantity_row(
+fn draw_quantities_table(
     ui: &mut Ui,
     project: &Project,
     state: &mut UiState,
-    row: &QuantityRow,
+    rows: &[QuantityRow],
 ) -> Option<QuantityAction> {
-    let is_unassigned = row.condition.id.is_nil();
-    let selected = state.selected.contains(&row.condition.id);
+    let mut action = None;
 
-    ui.horizontal(|ui| {
-        ui.add_space(4.0);
+    for row in rows {
+        let is_unassigned = row.condition.id.is_nil();
+        let selected = state.selected.contains(&row.condition.id);
 
-        // Colour swatch
-        let colour = row.condition.colour;
-        let swatch_colour = egui::Color32::from_rgba_unmultiplied(colour.r, colour.g, colour.b, colour.a);
-        let (rect, resp) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
-        ui.painter().rect_filled(rect, 2.0, swatch_colour);
-        ui.painter().rect_stroke(
-            rect,
-            2.0,
-            ui.visuals().widgets.inactive.bg_stroke,
-            egui::StrokeKind::Middle,
-        );
+        ui.row().gap(4).children(|ui| {
+            ui.add_space(4.0);
 
-        // Selection indicator
-        if selected {
-            ui.painter().rect_filled(
-                rect,
+            // Colour swatch
+            let colour = row.condition.colour;
+            let swatch_colour = Color::rgba(colour.r, colour.g, colour.b, colour.a);
+            let (_, resp) = ui.allocate_exact_size((16.0, 16.0), ui.canvas(16.0, 16.0).paint(|p| { p.rounded(Rect::new(0.0, 0.0, 16.0, 16.0), 3.0, swatch_colour); }));
+            ui.painter().rect_filled(resp.rect, 2.0, swatch_colour);
+            ui.painter().rect_stroke(
+                resp.rect,
                 2.0,
-                ui.visuals().selection.bg_fill.gamma_multiply(0.35),
+                ui.theme().border,
+                // TODO(cpui): StrokeKind not available in cpui 0.2.1,
             );
-        }
 
-        let clicked = resp.clicked();
-        let double_clicked = resp.double_clicked();
+            // Selection indicator
+            if selected {
+                ui.painter().rect_filled(
+                    resp.rect,
+                    2.0,
+                    ui.theme().selection.alpha(0.35),
+                );
+            }
 
-        let mut action = None;
+            let clicked = resp.clicked();
+            let double_clicked = resp.double_clicked();
 
-        // Condition name
-        let name_resp = ui.selectable_label(selected, &row.condition.name);
-        let name_clicked = name_resp.clicked();
-        let name_double_clicked = name_resp.double_clicked();
+            // Condition name
+            let name_resp = ui.selectable_label(selected, &row.condition.name);
+            let name_clicked = name_resp.clicked();
+            let name_double_clicked = name_resp.double_clicked();
 
-        // Handle click / double-click / Enter for non-Unassigned rows
-        if !is_unassigned {
-            if name_double_clicked || double_clicked {
-                action = Some(QuantityAction::EditCondition {
-                    condition_id: row.condition.id,
-                });
+            // Handle click / double-click / Enter for non-Unassigned rows
+            if !is_unassigned {
+                if name_double_clicked || double_clicked {
+                    action = Some(QuantityAction::EditCondition {
+                        condition_id: row.condition.id,
+                    });
+                } else if name_clicked || clicked {
+                    select_markups(project, row.condition.id, is_unassigned, state);
+                }
+                // Handle Enter key when name label is focused
+                if name_resp.focused() && ui.key_pressed(cpui::Key::Enter) {
+                    action = Some(QuantityAction::EditCondition {
+                        condition_id: row.condition.id,
+                    });
+                }
             } else if name_clicked || clicked {
+                // Unassigned row: single click selects
                 select_markups(project, row.condition.id, is_unassigned, state);
             }
-            // Handle Enter key when name label is focused
-            if name_resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                action = Some(QuantityAction::EditCondition {
-                    condition_id: row.condition.id,
-                });
+
+            // Kind label
+            let kind_text = match row.condition.kind {
+                ConditionKind::Linear => "Linear",
+                ConditionKind::Area => "Area",
+                ConditionKind::Perimeter => "Perimeter",
+                ConditionKind::WallSurface => "Wall surface",
+                ConditionKind::Count => "Count",
+            };
+            if is_unassigned {
+                ui.add_space(60.0); // placeholder width
+            } else if ui.label(kind_text).clicked() && action.is_none() {
+                select_markups(project, row.condition.id, is_unassigned, state);
             }
-        } else if name_clicked || clicked {
-            // Unassigned row: single click selects
-            select_markups(project, row.condition.id, is_unassigned, state);
-        }
 
-        // Kind label
-        let kind_text = match row.condition.kind {
-            ConditionKind::Linear => "Linear",
-            ConditionKind::Area => "Area",
-            ConditionKind::Perimeter => "Perimeter",
-            ConditionKind::WallSurface => "Wall surface",
-            ConditionKind::Count => "Count",
-        };
-        if is_unassigned {
-            ui.add(egui::Label::new(" "));
-        } else if ui.label(kind_text).clicked() && action.is_none() {
-            select_markups(project, row.condition.id, is_unassigned, state);
-        }
-
-        // Item count
-        let items_text = if row.item_count == 1 {
-            "1"
-        } else {
-            &format!("{}", row.item_count)
-        };
-        if ui.label(items_text).clicked() && action.is_none() {
-            select_markups(project, row.condition.id, is_unassigned, state);
-        }
-
-        // Quantity with unit suffix
-        let total_str = format_quantity(row);
-        if ui.label(total_str).clicked() && action.is_none() {
-            select_markups(project, row.condition.id, is_unassigned, state);
-        }
-
-        // Mixed units badge
-        if row.mixed_units && !is_unassigned {
-            ui.add_space(4.0);
-            let tooltip = format!(
-                "Mixed units: contributors span multiple display units. Total shown in project default unit ({}).",
-                row.unit.name()
-            );
-            if ui
-                .add(egui::Button::new("⚠").small())
-                .on_hover_text(tooltip)
-                .clicked()
-            {
-                state.set_status(StatusKind::Info, "Mixed units — total shown in project default unit");
+            // Item count
+            let items_text = if row.item_count == 1 {
+                "1"
+            } else {
+                &format!("{}", row.item_count)
+            };
+            if ui.label(items_text).clicked() && action.is_none() {
+                select_markups(project, row.condition.id, is_unassigned, state);
             }
-        }
 
-        // Unit column
-        let unit_name = row.unit.name();
-        if ui.label(unit_name).clicked() && action.is_none() {
-            select_markups(project, row.condition.id, is_unassigned, state);
-        }
+            // Quantity with unit suffix
+            let total_str = format_quantity(row);
+            if ui.label(total_str).clicked() && action.is_none() {
+                select_markups(project, row.condition.id, is_unassigned, state);
+            }
 
-        action
-    }).inner
+            // Mixed units badge
+            if row.mixed_units && !is_unassigned {
+                ui.add_space(4.0);
+                let tooltip = format!(
+                    "Mixed units: contributors span multiple display units. Total shown in project default unit ({}).",
+                    row.unit.name()
+                );
+                if ui
+                    .button("⚠")
+                    .small()
+                    .tooltip(&tooltip)
+                    .clicked()
+                {
+                    state.set_status(
+                        StatusKind::Info,
+                        "Mixed units — total shown in project default unit",
+                    );
+                }
+            }
+
+            // Unit column
+            let unit_name = row.unit.name();
+            if ui.label(unit_name).clicked() && action.is_none() {
+                select_markups(project, row.condition.id, is_unassigned, state);
+            }
+        });
+
+        ui.separator();
+    }
+
+    action
 }
 
 /// Format a quantity row for display.
@@ -291,7 +297,7 @@ fn export_quantities_csv(project: &Project, state: &mut UiState) {
         return;
     }
 
-    let Some(path) = rfd::FileDialog::new()
+    let Some(path) = RfdFileDialog::new()
         .add_filter("CSV", &["csv"])
         .set_file_name("quantities.csv")
         .save_file()

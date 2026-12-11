@@ -5,9 +5,13 @@
 //! Integrates with ProfileStore.
 
 use crate::domain::profile::ProfileSummary;
+use crate::domain::session::StatusKind;
 use anyhow;
-use eframe::egui;
-use rfd::FileDialog;
+use cpui::{
+    Button, Color, Dialog, FileDialog, FileDialogKind, FileFilter, IconName, Scroll, Side, Style,
+    TableColumn, Ui,
+};
+use rfd::FileDialog as RfdFileDialog;
 
 const OPEN_KEY: &str = "rubric.profile_manager.open";
 const SEARCH_KEY: &str = "rubric.profile_manager.search";
@@ -16,163 +20,150 @@ const RENAME_KEY: &str = "rubric.profile_manager.rename";
 /// Text buffer of the rename prompt.
 const RENAME_INPUT_KEY: &str = "rubric.profile_manager.rename_input";
 
-#[allow(deprecated)]
-pub fn open(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new(OPEN_KEY), true));
+pub fn open(ui: &mut Ui) {
+    ui.open_dialog("profile_manager");
 }
 
-#[allow(deprecated)]
-pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
-    let mut open = ctx
-        .data(|d| d.get_temp::<bool>(egui::Id::new(OPEN_KEY)))
-        .unwrap_or(false);
-    if !open {
-        return;
-    }
-
-    let mut search = ctx
-        .data(|d| d.get_temp::<String>(egui::Id::new(SEARCH_KEY)))
-        .unwrap_or_default();
-
+pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
+    let mut open = true;
+    let mut search = String::new();
     let mut close = false;
     let mut delete_target: Option<String> = None;
     // (old_name, new_name) confirmed by the rename prompt below.
     let mut rename_target: Option<(String, String)> = None;
     // Profile whose Rename button was pressed; drives the rename prompt.
-    let mut rename_pending: Option<String> = ctx
-        .data(|d| d.get_temp::<String>(egui::Id::new(RENAME_KEY)))
-        .filter(|s| !s.is_empty());
-    let mut rename_input = ctx
-        .data(|d| d.get_temp::<String>(egui::Id::new(RENAME_INPUT_KEY)))
-        .unwrap_or_default();
+    let mut rename_pending: Option<String> = None;
+    let mut rename_input = String::new();
     let mut duplicate_target: Option<String> = None;
     let mut export_target: Option<String> = None;
 
-    egui::Window::new("Manage Profiles")
-        .open(&mut open)
-        .resizable(true)
-        .default_size(egui::vec2(720.0, 420.0))
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Search:");
-                ui.text_edit_singleline(&mut search);
-            });
-            ui.separator();
+    // Restore search from local state
+    if let Some(saved) = ui.local("profile_manager_search", || String::new()) {
+        search = saved;
+    }
 
-            // Load profiles from ProfileStore
-            let profiles = match app.profile_store.list_profiles() {
-                Ok(p) => p,
-                Err(e) => {
-                    ui.colored_label(
-                        ui.visuals().error_fg_color,
-                        format!("Failed to load profiles: {}", e),
-                    );
-                    Vec::new()
-                }
-            };
+    let dialog = ui
+        .dialog("profile_manager")
+        .title("Manage Profiles")
+        .side(Side::Center)
+        .size(720.0, 420.0);
 
-            let filtered: Vec<&ProfileSummary> = profiles
-                .iter()
-                .filter(|p| {
-                    search.is_empty() || p.name.to_lowercase().contains(&search.to_lowercase())
-                })
-                .collect();
+    dialog.children(|ui| {
+        ui.row().gap(8).children(|ui| {
+            ui.label("Search:");
+            ui.text_input(&mut search).placeholder("Filter profiles...");
+        });
+        ui.separator();
 
-            ui.columns(2, |cols| {
-                // List view
-                cols[0].group(|ui| {
-                    egui::Grid::new("profile_list")
-                        .striped(true)
-                        .show(ui, |ui| {
-                            ui.label("Name");
-                            ui.label("Type");
-                            ui.label("Modified");
-                            ui.end_row();
-                            for p in &filtered {
-                                ui.label(&p.name);
-                                ui.label(if p.predefined { "Predefined" } else { "Custom" });
-                                let modified = p
-                                    .modified_at
-                                    .as_ref()
-                                    .map(|t| t.to_rfc3339())
-                                    .unwrap_or_else(|| "—".to_string());
-                                ui.label(&modified);
-                                ui.horizontal(|ui| {
-                                    let is_predefined = p.predefined;
-                                    if ui
-                                        .add_enabled(!is_predefined, egui::Button::new("Rename"))
-                                        .clicked()
-                                    {
-                                        rename_pending = Some(p.name.clone());
-                                        rename_input = p.name.clone();
-                                    }
-                                    if ui
-                                        .add_enabled(!is_predefined, egui::Button::new("Delete"))
-                                        .clicked()
-                                    {
-                                        delete_target = Some(p.name.clone());
-                                    }
-                                    if ui.button("Duplicate").clicked() {
-                                        duplicate_target = Some(p.name.clone());
-                                    }
-                                    if ui.button("Export").clicked() {
-                                        export_target = Some(p.name.clone());
-                                    }
-                                });
-                                ui.end_row();
+        // Load profiles from ProfileStore
+        let profiles = match app.profile_store.list_profiles() {
+            Ok(p) => p,
+            Err(e) => {
+                ui.text(format!("Failed to load profiles: {}", e))
+                    .text_color(ui.theme().danger);
+                Vec::new()
+            }
+        };
+
+        let filtered: Vec<&ProfileSummary> = profiles
+            .iter()
+            .filter(|p| search.is_empty() || p.name.to_lowercase().contains(&search.to_lowercase()))
+            .collect();
+
+        ui.columns(2, |cols| {
+            // List view
+            cols[0].group(|ui| {
+                let columns = [
+                    TableColumn::new("Name"),
+                    TableColumn::new("Type"),
+                    TableColumn::new("Modified"),
+                ];
+                ui.table(&columns, filtered.len()).h_fill().show(|row, i| {
+                    let p = filtered[i];
+                    row.text(&p.name);
+                    row.text(if p.predefined { "Predefined" } else { "Custom" });
+                    let modified = p
+                        .modified_at
+                        .as_ref()
+                        .map(|t| t.to_rfc3339())
+                        .unwrap_or_else(|| "—".to_string());
+                    row.text(&modified);
+                    // Actions in the last column
+                    let is_predefined = p.predefined;
+                    row.cell(|ui| {
+                        ui.row().gap(4).justify_end().children(|ui| {
+                            if ui.button("Rename").enabled(!is_predefined).clicked() {
+                                rename_pending = Some(p.name.clone());
+                                rename_input = p.name.clone();
+                            }
+                            if ui
+                                .button("Delete")
+                                .enabled(!is_predefined)
+                                .danger()
+                                .clicked()
+                            {
+                                delete_target = Some(p.name.clone());
+                            }
+                            if ui.button("Duplicate").clicked() {
+                                duplicate_target = Some(p.name.clone());
+                            }
+                            if ui.button("Export").clicked() {
+                                export_target = Some(p.name.clone());
                             }
                         });
-                });
-                // Preview area
-                cols[1].group(|ui| {
-                    ui.heading("Preview");
-                    ui.label("Profile name, description, and layout summary");
-                    ui.label("(thumbnail rendering wired by domain layer)");
+                    });
                 });
             });
+            // Preview area
+            cols[1].group(|ui| {
+                ui.heading("Preview");
+                ui.label("Profile name, description, and layout summary");
+                ui.label("(thumbnail rendering wired by domain layer)")
+                    .muted();
+            });
+        });
 
-            ui.separator();
-            ui.horizontal(|ui| {
-                if ui.button("New").clicked() {
-                    crate::ui::save_profile_dialog::open(ctx);
-                }
-                if ui.button("Import…").clicked() {
-                    if let Some(path) = FileDialog::new()
-                        .add_filter("Rubric Profile", &["rubric-profile"])
-                        .pick_file()
-                    {
-                        match app.profile_store.import_profile(&path) {
-                            Ok(profile) => {
-                                app.set_status(
-                                    crate::ui::app::StatusKind::Success,
-                                    format!("Imported profile '{}'", profile.name),
-                                );
-                            }
-                            Err(e) => app.set_status(
-                                crate::ui::app::StatusKind::Error,
-                                format!("Import failed: {}", e),
-                            ),
+        ui.separator();
+        ui.row().gap(8).justify_end().children(|ui| {
+            if ui.button("New").clicked() {
+                crate::ui::save_profile_dialog::open(ui);
+            }
+            if ui.button("Import…").clicked() {
+                if let Some(path) = RfdFileDialog::new()
+                    .add_filter("Rubric Profile", &["rubric-profile"])
+                    .pick_file()
+                {
+                    match app.profile_store.import_profile(&path) {
+                        Ok(profile) => {
+                            app.set_status(
+                                StatusKind::Success,
+                                format!("Imported profile '{}'", profile.name),
+                            );
+                        }
+                        Err(e) => {
+                            app.set_status(StatusKind::Error, format!("Import failed: {}", e))
                         }
                     }
                 }
-                if ui.button("Set Default").clicked() {
-                    if let Some(selected) = filtered.first() {
-                        app.active_profile = selected.name.clone();
-                        app.set_status(
-                            crate::ui::app::StatusKind::Success,
-                            format!("Default profile set to '{}'", selected.name),
-                        );
-                    }
+            }
+            if ui.button("Set Default").clicked() {
+                if let Some(selected) = filtered.first() {
+                    app.active_profile = selected.name.clone();
+                    app.set_status(
+                        StatusKind::Success,
+                        format!("Default profile set to '{}'", selected.name),
+                    );
                 }
-                if ui.button("Close").clicked() {
-                    close = true;
-                }
-            });
-            // Keyboard: Escape closes.
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            }
+            if ui.button("Close").clicked() {
                 close = true;
             }
         });
+        // Keyboard: Escape closes.
+        if ui.key_pressed(cpui::Key::Escape) {
+            close = true;
+        }
+    });
 
     // Rename prompt (small modal; opens from a row's Rename button). Confirm
     // is enabled only for a non-empty name that does not collide with an
@@ -180,37 +171,35 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
     if let Some(old_name) = rename_pending.clone() {
         let mut confirm = false;
         let mut cancel = false;
-        egui::Window::new(format!("Rename '{}'", old_name))
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.label("New name:");
-                ui.text_edit_singleline(&mut rename_input);
-                let trimmed = rename_input.trim().to_string();
-                let duplicate = !trimmed.is_empty()
-                    && trimmed != old_name
-                    && app.profile_store.load_profile(&trimmed).is_ok();
-                if duplicate {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        "A profile with that name already exists.",
-                    );
+        let rename_dialog = ui
+            .dialog(&format!("rename_{}", old_name))
+            .title(&format!("Rename '{}'", old_name))
+            .side(Side::Center);
+        rename_dialog.children(|ui| {
+            ui.label("New name:");
+            ui.text_input(&mut rename_input);
+            let trimmed = rename_input.trim().to_string();
+            let duplicate = !trimmed.is_empty()
+                && trimmed != old_name
+                && app.profile_store.load_profile(&trimmed).is_ok();
+            if duplicate {
+                ui.text("A profile with that name already exists.")
+                    .text_color(ui.theme().warning);
+            }
+            ui.row().gap(8).justify_end().children(|ui| {
+                if ui
+                    .button("Rename")
+                    .enabled(!trimmed.is_empty() && !duplicate)
+                    .primary()
+                    .clicked()
+                {
+                    confirm = true;
                 }
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(
-                            !trimmed.is_empty() && !duplicate,
-                            egui::Button::new("Rename"),
-                        )
-                        .clicked()
-                    {
-                        confirm = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                });
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
             });
+        });
         if confirm {
             rename_target = Some((old_name.clone(), rename_input.trim().to_string()));
             rename_pending = None;
@@ -222,60 +211,48 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
         }
     }
 
-    ctx.data_mut(|d| {
-        d.insert_temp(egui::Id::new(SEARCH_KEY), search);
-        d.insert_temp(egui::Id::new(RENAME_KEY), rename_pending);
-        d.insert_temp(egui::Id::new(RENAME_INPUT_KEY), rename_input.clone());
-    });
+    // Save search to local state
+    ui.local_mut(
+        "profile_manager_search",
+        || String::new(),
+        |s| {
+            *s = search;
+        },
+    );
 
-    if close || !open {
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new(OPEN_KEY), false));
+    if close {
+        ui.close_dialog("profile_manager");
     }
 
     // Handle actions
     if let Some(name) = delete_target {
         match app.profile_store.delete_profile(&name) {
-            Ok(()) => app.set_status(
-                crate::ui::app::StatusKind::Success,
-                format!("Deleted profile '{}'", name),
-            ),
-            Err(e) => app.set_status(
-                crate::ui::app::StatusKind::Error,
-                format!("Delete failed: {}", e),
-            ),
+            Ok(()) => app.set_status(StatusKind::Success, format!("Deleted profile '{}'", name)),
+            Err(e) => app.set_status(StatusKind::Error, format!("Delete failed: {}", e)),
         }
     }
     if let Some((old_name, new_name)) = rename_target {
         // Implemented via ProfileStore rename (delete + save with new name)
         match rename_profile(&mut app.profile_store, &old_name, &new_name) {
             Ok(()) => app.set_status(
-                crate::ui::app::StatusKind::Success,
+                StatusKind::Success,
                 format!("Renamed '{}' to '{}'", old_name, new_name),
             ),
-            Err(e) => app.set_status(
-                crate::ui::app::StatusKind::Error,
-                format!("Rename failed: {}", e),
-            ),
+            Err(e) => app.set_status(StatusKind::Error, format!("Rename failed: {}", e)),
         }
     }
     if let Some(name) = duplicate_target {
         match duplicate_profile(&mut app.profile_store, &name) {
             Ok(new_name) => app.set_status(
-                crate::ui::app::StatusKind::Success,
+                StatusKind::Success,
                 format!("Duplicated '{}' as '{}'", name, new_name),
             ),
-            Err(e) => app.set_status(
-                crate::ui::app::StatusKind::Error,
-                format!("Duplicate failed: {}", e),
-            ),
+            Err(e) => app.set_status(StatusKind::Error, format!("Duplicate failed: {}", e)),
         }
     }
     if let Some(name) = export_target {
         if let Err(e) = export_profile_dialog(&app.profile_store, &name) {
-            app.set_status(
-                crate::ui::app::StatusKind::Error,
-                format!("Export failed: {}", e),
-            );
+            app.set_status(StatusKind::Error, format!("Export failed: {}", e));
         }
     }
 }
@@ -315,8 +292,7 @@ fn export_profile_dialog(
     store: &crate::data::profile_store::ProfileStore,
     name: &str,
 ) -> anyhow::Result<()> {
-    use rfd::FileDialog;
-    if let Some(path) = FileDialog::new()
+    if let Some(path) = RfdFileDialog::new()
         .add_filter("Rubric Profile", &["rubric-profile"])
         .set_file_name(format!("{}.rubric-profile", name))
         .save_file()

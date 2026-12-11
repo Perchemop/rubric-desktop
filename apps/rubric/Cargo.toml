@@ -2,7 +2,7 @@
 name = "rubric"
 version = "0.7.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.89"
 description = "Rubric — free, cross-platform PDF markup, review & measurement."
 license = "MIT"
 readme = "../../README.md"
@@ -10,9 +10,12 @@ default-run = "rubric"
 repository = "https://github.com/Perchemop/rubric-desktop"
 
 [dependencies]
-eframe = "0.37"
-egui = "0.37"
-egui_extras = "0.37"
+# cpui: CPU-rendered immediate-mode UI framework (replaces egui/eframe)
+# 0.2.1: adds ui.list virtualized rows with estimated_row_height, scroll_to_row,
+# radio_group, tooltip_with (side/align/delay), margins + absolute positioning,
+# and Ui::dialog_dismissed — the APIs the cpui maintainer points to for the
+# markups list, tree panels and dialogs.
+cpui = { version = "0.2.1", features = ["png", "jpeg", "i18n"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = ">=1.0.230", features = ["derive"] }
 serde_json = ">=1.0.157"
@@ -25,53 +28,29 @@ dirs = "6"
 chrono = { version = "0.4", features = ["serde"] }
 rfd = "0.18"
 anyhow = "1"
-# MIT OR Apache-2.0. Bindings only: the PDFium shared library (BSD-3-Clause)
-# is located at run time (RUBRIC_PDFIUM_PATH / exe dir / system), so builds
-# stay pure Rust. See DECISIONS.md 2026-10-20 (PDF crate choice).
-#
-# PDFium remains available but hayro (pure Rust) is now the preferred engine.
-# The `hayro` feature enables hayro for page-size probing; rendering defaults
-# to PDFium until full hayro rendering is validated (v0.3-02 progressive migration).
-#
-# Shared suite crates (guide §7): crash reporting and update checks.
-# Explicit `version` alongside `path`: cargo-deny treats a versionless
-# dependency spec as a wildcard, which the dependency-hygiene gate forbids.
-# The bindings API is pinned to `pdfium_7881` — the Chromium build the app
-# pins and ships — because 0.9.5's `pdfium_latest` moved to API 8125, whose
-# symbol set is absent from older PDFium libraries a user may have installed.
+# PDFium bindings (BSD-3-Clause) — located at runtime (RUBRIC_PDFIUM_PATH / exe dir / system)
 pdfium-render = { version = "0.9", default-features = false, features = [
     "pdfium_7881",
     "image_latest",
     "thread_safe",
 ] }
-# Optional: pure-Rust PDF syntax parser (hayro-syntax 0.9.x), used by the
-# `hayro` feature for page-size probing. Pinned exact because hayro is pre-1.0
-# and semver drift is not permitted (v0.3-02 task brief). Kept in lockstep
-# with `hayro` (hayro 0.9 depends on hayro-syntax 0.9; a split pin would put
-# two copies of the crate in the graph with incompatible `Page` types).
+# Pure-Rust PDF syntax parser (hayro-syntax 0.9.x)
 hayro-syntax = { version = "=0.9.0", optional = true }
-# Optional: pure-Rust PDF rasterizer (hayro 0.9.x). Default features are
-# `embed-fonts` and `embed-cmaps` (both needed for real-world fidelity); the
-# `logging`/`simd` features were removed upstream in 0.9.
+# Pure-Rust PDF rasterizer (hayro 0.9.x)
 hayro = { version = "=0.9.0", optional = true }
-# PDF writer for Export PDF… (v0.3-05). Used to layer markups over the
-# original page background. Pinned exact because lopdf is pre-1.0 and
-# semver drift is not permitted.
+# PDF writer for Export PDF
 lopdf = { version = "=0.47.0" }
+# Shared suite crates
 crash-report = { path = "../../crates/crash-report", version = "0.6.1" }
 update-check = { path = "../../crates/update-check", version = "0.6.1" }
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
-egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
+# cpui doesn't have a kittest equivalent yet; we'll use headless rendering tests
 
 [features]
 default = []
-# Feature for pure-Rust PDF engine (v0.3-02 migration). When enabled,
-# hayro is used for rendering pages and page-size probing, allowing
-# validation of the pure-Rust implementation. PDFium remains the default
-# until hayro passes corpus fidelity tests.
+# Feature for pure-Rust PDF engine (v0.3-02 migration)
 hayro = ["dep:hayro", "dep:hayro-syntax"]
-# Feature for Markups List panel (v0.2.0). Planned but not yet activated;
-# kept as incomplete code to reduce friction when the slice ships.
+# Feature for Markups List panel (v0.2.0)
 markups-list = []

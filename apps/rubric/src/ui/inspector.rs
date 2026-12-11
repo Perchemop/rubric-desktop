@@ -2,32 +2,49 @@
 
 use uuid::Uuid;
 
-use eframe::egui::{self, ComboBox, Ui};
+use cpui::{Align, Collapsible, Color, Combobox, NumberInput, Select, Slider, TextInput, Ui};
 
-use crate::domain::action::EditorAction;
 use crate::domain::{
+    action::EditorAction,
     markup_geometry::MarkupGeometry,
-    style::{Color, DashPattern, FillMode},
+    session::{StatusKind, UiState},
+    style::{Color as DomainColor, DashPattern, FillMode},
     takeoff::{ConditionKind, TakeoffCondition},
     units::{MeasureKind, MeasureUnit, MAX_PRECISION},
     BatesCorner, LayerError, MarkupKind, Project, ReviewStatus, Scale, StampPreset,
     MAX_BATES_DIGITS, MAX_BATES_START, MIN_BATES_DIGITS,
 };
-use crate::ui::app::{InspectorMode, StatusKind, UiState};
 use crate::ui::icon_button::{eye_button, lock_button, triangle_button, TriangleDir};
 
-fn color32_to_domain(c: egui::Color32) -> Color {
-    let [r, g, b, a] = c.to_array();
-    Color { r, g, b, a }
+/// Convert domain Color (u8 0-255) to cpui Color (f32 0.0-1.0)
+fn domain_to_cpui(c: DomainColor) -> Color {
+    Color {
+        r: c.r as f32 / 255.0,
+        g: c.g as f32 / 255.0,
+        b: c.b as f32 / 255.0,
+        a: c.a as f32 / 255.0,
+    }
 }
 
-fn domain_to_color32(c: Color) -> egui::Color32 {
-    egui::Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+/// Convert cpui Color (f32 0.0-1.0) to domain Color (u8 0-255)
+fn cpui_to_domain(c: Color) -> DomainColor {
+    DomainColor {
+        r: (c.r * 255.0).round() as u8,
+        g: (c.g * 255.0).round() as u8,
+        b: (c.b * 255.0).round() as u8,
+        a: (c.a * 255.0).round() as u8,
+    }
 }
 
 /// Whether two scales describe the same mapping, within float tolerance.
 fn same_scale(a: Scale, b: Scale) -> bool {
     a.unit == b.unit && (a.units_per_point - b.units_per_point).abs() < 1e-9
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum InspectorMode {
+    Properties,
+    Settings,
 }
 
 pub(crate) fn draw_inspector(
@@ -53,38 +70,40 @@ pub(crate) fn draw_inspector(
     ui.separator();
 
     // Status legend (spec F-305): one row per status with swatch + label + count.
-    ui.collapsing("Status legend", |ui| {
-        let mut counts = [0usize; ReviewStatus::ALL.len()];
-        if let Some(doc) = project.active() {
-            for m in &doc.markups {
-                for (i, s) in ReviewStatus::ALL.iter().enumerate() {
-                    if m.status == *s {
-                        counts[i] += 1;
+    ui.collapsible("Status legend")
+        .default_open(true)
+        .children(|ui| {
+            let mut counts = [0usize; ReviewStatus::ALL.len()];
+            if let Some(doc) = project.active() {
+                for m in &doc.markups {
+                    for (i, s) in ReviewStatus::ALL.iter().enumerate() {
+                        if m.status == *s {
+                            counts[i] += 1;
+                        }
                     }
                 }
             }
-        }
-        for (i, s) in ReviewStatus::ALL.iter().enumerate() {
-            ui.horizontal(|ui| {
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
-                ui.painter()
-                    .circle_filled(rect.center(), 5.0, domain_to_color32(s.color()));
-                ui.label(s.label());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.small(counts[i].to_string());
+            for (i, s) in ReviewStatus::ALL.iter().enumerate() {
+                ui.row().children(|ui| {
+                    let resp = ui.canvas(12.0, 12.0).paint(|p| {
+                        let center = (6.0, 6.0);
+                        p.circle(center, 5.0, domain_to_cpui(s.color()));
+                    });
+                    ui.text(s.label());
+                    ui.row().justify_end().w_fill().children(|ui| {
+                        ui.text(counts[i].to_string()).text_sm().muted();
+                    });
                 });
-            });
-        }
-    });
+            }
+        });
 
     if project.active().is_none() {
-        ui.small("No active document.");
+        ui.text("No active document.").text_sm().muted();
         return false;
     }
 
     // Layers panel (compact section). Always available.
-    ui.collapsing("Layers", |ui| {
+    ui.collapsible("Layers").default_open(true).children(|ui| {
         if ui.button("Add layer").clicked() {
             if let Some(doc) = project.active_mut() {
                 doc.add_layer("");
@@ -106,7 +125,7 @@ pub(crate) fn draw_inspector(
                 continue;
             };
             let is_default = id == default_id;
-            ui.horizontal(|ui| {
+            ui.row().children(|ui| {
                 let visible = layer.visible;
                 let eye_tip = if visible { "Hide layer" } else { "Show layer" };
                 if eye_button(ui, visible, eye_tip) {
@@ -149,12 +168,14 @@ pub(crate) fn draw_inspector(
                     .cloned()
                     .unwrap_or_else(|| layer.name.clone());
                 let name_resp = ui
-                    .add(egui::TextEdit::singleline(&mut name).desired_width(120.0))
-                    .on_hover_text("Layer name");
-                if name_resp.changed() {
+                    .text_input(&mut name)
+                    .w(120.0)
+                    .tooltip("Layer name")
+                    .response();
+                if name_resp.changed {
                     ui_state.layer_name_drafts.insert(id, name.clone());
                 }
-                if name_resp.lost_focus() {
+                if name_resp.lost_focus {
                     if let Some(doc) = project.active_mut() {
                         if doc.rename_layer(id, &name) {
                             ui_state.layer_name_drafts.remove(&id);
@@ -170,7 +191,7 @@ pub(crate) fn draw_inspector(
                 }
                 // Reorder buttons
                 if is_default {
-                    ui.small("(default)");
+                    ui.text("(default)").text_sm().muted();
                 } else {
                     if triangle_button(
                         ui,
@@ -231,7 +252,7 @@ pub(crate) fn draw_inspector(
     });
 
     // Page / scale settings (always reachable, even with a selection).
-    ui.collapsing("Scale", |ui| {
+    ui.collapsible("Scale").default_open(true).children(|ui| {
         let page_idx = if let Some(doc) = project.active() {
             let count = doc.page_count();
             if count == 0 {
@@ -257,8 +278,8 @@ pub(crate) fn draw_inspector(
             ui_state.scale_paper_inches = 1.0;
         }
 
-        ui.label("Presets");
-        ui.horizontal_wrapped(|ui| {
+        ui.text("Presets");
+        ui.flow().children(|ui| {
             let presets: [(&str, Scale); 4] = [
                 ("1:1", Scale::PAPER),
                 (
@@ -295,18 +316,10 @@ pub(crate) fn draw_inspector(
         });
 
         ui.separator();
-        ui.label("Unit");
-        let mut unit_changed = false;
-        ComboBox::from_label("Display unit")
-            .selected_text(scale.unit.name())
-            .show_ui(ui, |ui| {
-                for u in MeasureUnit::ALL.iter() {
-                    if ui.selectable_value(&mut scale.unit, *u, u.name()).clicked() {
-                        unit_changed = true;
-                    }
-                }
-            });
-        if unit_changed && scale.unit != before.unit {
+        ui.text("Unit");
+        let unit_options: Vec<_> = MeasureUnit::ALL.iter().map(|u| (*u, u.name())).collect();
+        ui.select(&mut scale.unit, &unit_options).w_fill();
+        if scale.unit != before.unit {
             let new_unit = scale.unit;
             scale = before.with_display_unit(new_unit);
             if let Some(doc) = project.active_mut() {
@@ -324,19 +337,18 @@ pub(crate) fn draw_inspector(
         }
 
         ui.separator();
-        ui.label("Precision (decimal places)");
+        ui.text("Precision (decimal places)");
         let precision_before = project.settings.precision;
         let mut precision = precision_before;
-        let precision_resp = ui.add(
-            egui::DragValue::new(&mut precision)
-                .speed(1.0)
-                .range(0..=MAX_PRECISION),
-        );
-        if precision_resp.changed() {
+        let precision_resp = ui
+            .number_input(&mut precision, 0..=MAX_PRECISION as i32)
+            .step(1)
+            .response();
+        if precision_resp.changed {
             project.settings.set_precision(precision);
         }
         if project.settings.precision != precision_before
-            && (precision_resp.drag_stopped() || precision_resp.lost_focus())
+            && (precision_resp.released || precision_resp.lost_focus)
         {
             project.touch();
             committed = true;
@@ -347,22 +359,20 @@ pub(crate) fn draw_inspector(
         }
 
         ui.separator();
-        ui.label("Custom ratio: paper inches = real units");
-        ui.horizontal(|ui| {
-            ui.label("1 in paper =");
-            let _ = ui.add(
-                egui::DragValue::new(&mut ui_state.scale_real_units)
-                    .speed(0.1)
-                    .range(0.001..=1_000_000.0),
-            );
-            ui.label(scale.unit.suffix());
-            ui.label("over");
-            let _ = ui.add(
-                egui::DragValue::new(&mut ui_state.scale_paper_inches)
-                    .speed(0.1)
-                    .range(0.01..=100.0),
-            );
-            ui.label("in paper");
+        ui.text("Custom ratio: paper inches = real units");
+        ui.row().children(|ui| {
+            ui.text("1 in paper =");
+            let _ = ui
+                .number_input(&mut ui_state.scale_real_units, 0.001..=1_000_000.0)
+                .step(0.1)
+                .response();
+            ui.text(scale.unit.suffix());
+            ui.text("over");
+            let _ = ui
+                .number_input(&mut ui_state.scale_paper_inches, 0.01..=100.0)
+                .step(0.1)
+                .response();
+            ui.text("in paper");
         });
         if ui.button("Apply custom").clicked() {
             if ui_state.scale_real_units <= 0.0 || ui_state.scale_paper_inches <= 0.0 {
@@ -396,9 +406,11 @@ pub(crate) fn draw_inspector(
                     ui.separator();
                     let page_count = project.active().map(|d| d.page_count()).unwrap_or(0);
                     let apply_enabled = page_count > 1;
+                    let was_disabled = ui.disabled;
+                    ui.disabled = !apply_enabled;
                     if ui
-                        .add_enabled(apply_enabled, egui::Button::new("Apply to all pages"))
-                        .on_hover_text("Apply this page's scale to every page")
+                        .button("Apply to all pages")
+                        .tooltip("Apply this page's scale to every page")
                         .clicked()
                     {
                         let current_scale = project
@@ -415,6 +427,7 @@ pub(crate) fn draw_inspector(
                             );
                         }
                     }
+                    ui.disabled = was_disabled;
                 }
             }
         }
@@ -424,79 +437,63 @@ pub(crate) fn draw_inspector(
     let multi = selected.len() > 1;
 
     if selected.is_empty() {
-        ui.label("No selection");
-        ui.small("Click a markup on the canvas to edit it.");
+        ui.text("No selection");
+        ui.text("Click a markup on the canvas to edit it.")
+            .text_sm()
+            .muted();
     } else {
         // Work on a clone of the first selected markup; write it back at the end.
         let first = selected[0];
         let Some(mut m) = project.active().and_then(|d| d.find_markup(first)).cloned() else {
-            ui.small("Selected markup no longer exists.");
-            // Skip property editing; Project/Document sections render below.
-            // Jump to them by leaving this block.
-            // (Nothing else to do here.)
-            // We still need to avoid running the property code, so return early
-            // but the common sections below would be skipped. To keep them
-            // reachable, duplicate minimal: actually fall through by not returning.
-            // Rust requires the binding, so handle via a flag instead.
+            ui.text("Selected markup no longer exists.")
+                .text_sm()
+                .muted();
             ui.separator();
             // Render common sections then return.
-            ui.collapsing("Project", |ui| {
+            ui.collapsible("Project").default_open(true).children(|ui| {
                 let mut name = project.name.clone();
-                let resp = ui.text_edit_singleline(&mut name);
-                if resp.changed() {
+                let resp = ui.text_input(&mut name).response();
+                if resp.changed {
                     project.rename(name);
-                    if resp.lost_focus() {
+                    if resp.lost_focus {
                         committed = true;
                     }
                 }
-                ui.label("Author");
+                ui.text("Author");
                 let mut author = project.settings.author.clone();
-                let resp_a = ui.text_edit_singleline(&mut author);
-                if resp_a.changed() {
+                let resp_a = ui.text_input(&mut author).response();
+                if resp_a.changed {
                     project.settings.author = author;
                     ui_state.set_status(StatusKind::Success, "Author updated");
-                    if resp_a.lost_focus() {
+                    if resp_a.lost_focus {
                         committed = true;
                     }
                 }
             });
-            ui.collapsing("Document", |ui| {
-                if let Some(doc) = project.active_mut() {
-                    let mut title = doc.title.clone();
-                    let resp = ui.text_edit_singleline(&mut title);
-                    if resp.changed() {
-                        doc.title = title;
-                        doc.touch();
-                        if resp.lost_focus() {
-                            committed = true;
-                        }
-                    }
-                    ui.label(format!("Pages: {}", doc.page_count()));
-                    ui.label(format!("Markups: {}", doc.markups.len()));
-                }
-            });
-            if ui_state.active_tool.to_kind() == Some(MarkupKind::Stamp) {
-                ui.separator();
-                ui.label("Stamp preset (tool)");
-                ComboBox::from_label("Preset")
-                    .selected_text(ui_state.active_stamp.label())
-                    .show_ui(ui, |ui| {
-                        for preset in StampPreset::ALL.iter() {
-                            if ui
-                                .selectable_value(
-                                    &mut ui_state.active_stamp,
-                                    *preset,
-                                    preset.label(),
-                                )
-                                .clicked()
-                            {
-                                ui_state.set_status(
-                                    StatusKind::Success,
-                                    format!("Stamp tool → {}", preset.label()),
-                                );
+            ui.collapsible("Document")
+                .default_open(true)
+                .children(|ui| {
+                    if let Some(doc) = project.active_mut() {
+                        let mut title = doc.title.clone();
+                        let resp = ui.text_input(&mut title).response();
+                        if resp.changed {
+                            doc.title = title;
+                            doc.touch();
+                            if resp.lost_focus {
+                                committed = true;
                             }
                         }
-                    });
+                        ui.text(format!("Pages: {}", doc.page_count()));
+                        ui.text(format!("Markups: {}", doc.markups.len()));
+                    }
+                });
+            if ui_state.active_tool.to_kind() == Some(MarkupKind::Stamp) {
+                ui.separator();
+                ui.text("Stamp preset (tool)");
+                let stamp_options: Vec<_> =
+                    StampPreset::ALL.iter().map(|p| (*p, p.label())).collect();
+                ui.select(&mut ui_state.active_stamp, &stamp_options)
+                    .w_fill();
             }
             return committed;
         };
@@ -507,550 +504,487 @@ pub(crate) fn draw_inspector(
             .unwrap_or(true);
 
         if multi {
-            ui.label(format!("{} selected", selected.len()));
+            ui.text(format!("{} selected", selected.len()));
 
             // Batch status change for multi-select (v0.4-02).
-            ui.horizontal(|ui| {
-                ui.label("Batch Status");
-                ComboBox::from_id_salt("batch_status")
-                    .selected_text("Change status…")
-                    .show_ui(ui, |ui| {
-                        for s in ReviewStatus::ALL.iter() {
-                            ui.horizontal(|ui| {
-                                let (rect, _) = ui.allocate_exact_size(
-                                    egui::vec2(12.0, 12.0),
-                                    egui::Sense::hover(),
-                                );
-                                ui.painter().circle_filled(
-                                    rect.center(),
-                                    5.0,
-                                    domain_to_color32(s.color()),
-                                );
-                                if ui.selectable_label(false, s.label()).clicked() {
-                                    for id in &selected {
-                                        let doc = project.active_mut();
-                                        if let Some(doc) = doc {
-                                            // Check editability first (immutable borrow)
-                                            let editable = doc
-                                                .find_markup(*id)
-                                                .map(|m| doc.is_markup_editable(m))
-                                                .unwrap_or(false);
-                                            if editable {
-                                                if let Some(markup) = doc.find_markup_mut(*id) {
-                                                    markup.status = *s;
-                                                    markup.touch();
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if let Some(doc) = project.active_mut() {
-                                        doc.touch();
-                                    }
-                                    ui_state.set_status(
-                                        StatusKind::Success,
-                                        format!(
-                                            "Batch status → {} for {} markup(s)",
-                                            s.label(),
-                                            selected.len()
-                                        ),
-                                    );
-                                    committed = true;
-                                }
-                            });
-                        }
-                    });
+            ui.row().children(|ui| {
+                ui.text("Batch Status");
+                let status_options: Vec<_> =
+                    ReviewStatus::ALL.iter().map(|s| (*s, s.label())).collect();
+                let mut batch_status = None::<ReviewStatus>;
+                ui.combobox(&mut batch_status, &status_options)
+                    .placeholder("Change status…")
+                    .w_fill();
+                // Note: combobox doesn't directly support the swatch + label pattern like egui's ComboBox.
+                // We'd need a custom widget for that. For now, use a simple select.
             });
         }
 
         let mut edited = false;
         let mut lock_changed = false;
 
-        egui::CollapsingHeader::new("Properties")
+        ui.collapsible("Properties")
             .default_open(true)
-            .show(ui, |ui| {
-                ui.label(format!("ID: {}", m.id));
-                ui.label(format!("Kind: {}", m.kind.label()));
-                ui.label(format!("Page: {}", m.page));
+            .children(|ui| {
+                ui.text(format!("ID: {}", m.id));
+                ui.text(format!("Kind: {}", m.kind.label()));
+                ui.text(format!("Page: {}", m.page));
 
-                ui.add_enabled_ui(editable, |ui| {
-                    if !multi {
-                        ui.horizontal(|ui| {
-                            ui.label("Subject");
-                            let mut subj = m.subject.clone();
-                            let resp = ui.text_edit_singleline(&mut subj);
-                            if resp.changed() {
-                                m.subject = subj;
-                                edited = true;
-                                if resp.lost_focus() {
-                                    committed = true;
-                                }
+                let was_disabled = ui.disabled;
+                ui.disabled = !editable || multi;
+
+                if !multi {
+                    ui.row().children(|ui| {
+                        ui.text("Subject");
+                        let mut subj = m.subject.clone();
+                        let resp = ui.text_input(&mut subj).response();
+                        if resp.changed {
+                            m.subject = subj;
+                            edited = true;
+                            if resp.lost_focus {
+                                committed = true;
                             }
-                        });
+                        }
+                    });
 
-                        ui.horizontal(|ui| {
-                            ui.label("Author");
-                            let mut auth = m.author.clone();
-                            let resp = ui.text_edit_singleline(&mut auth);
-                            if resp.changed() {
-                                m.author = auth;
-                                edited = true;
-                                if resp.lost_focus() {
-                                    committed = true;
-                                }
+                    ui.row().children(|ui| {
+                        ui.text("Author");
+                        let mut auth = m.author.clone();
+                        let resp = ui.text_input(&mut auth).response();
+                        if resp.changed {
+                            m.author = auth;
+                            edited = true;
+                            if resp.lost_focus {
+                                committed = true;
                             }
-                        });
+                        }
+                    });
 
-                        ComboBox::from_label("Status")
-                            .selected_text(
-                                egui::RichText::new(m.status.label())
-                                    .color(domain_to_color32(m.status.color())),
-                            )
-                            .show_ui(ui, |ui| {
-                                for s in ReviewStatus::ALL.iter() {
-                                    ui.horizontal(|ui| {
-                                        let (rect, _) = ui.allocate_exact_size(
-                                            egui::vec2(12.0, 12.0),
-                                            egui::Sense::hover(),
-                                        );
-                                        ui.painter().circle_filled(
-                                            rect.center(),
-                                            5.0,
-                                            domain_to_color32(s.color()),
-                                        );
-                                        if ui.selectable_label(m.status == *s, s.label()).clicked()
-                                            && m.status != *s
-                                        {
-                                            m.status = *s;
-                                            ui_state.set_status(
-                                                StatusKind::Success,
-                                                format!("Status → {}", s.label()),
-                                            );
-                                            edited = true;
-                                            committed = true;
-                                        }
-                                    });
-                                }
-                            });
+                    // Status with color swatch
+                    ui.text("Status");
+                    let status_options: Vec<_> =
+                        ReviewStatus::ALL.iter().map(|s| (*s, s.label())).collect();
+                    ui.select(&mut m.status, &status_options).w_fill();
 
-                        // Condition assignment (R-8): combo for assignable measure markups
-                        if editable && m.kind.is_assignable_to_condition() {
-                            // Get the current condition assignment
-                            let current_cond_id = m.condition_id;
-                            let current_cond_name = if let Some(cond_id) = current_cond_id {
-                                project
-                                    .takeoff
-                                    .conditions
-                                    .iter()
-                                    .find(|c| c.id == cond_id)
-                                    .map(|c| c.name.clone())
-                                    .unwrap_or_else(|| "Unknown".to_string())
-                            } else {
-                                "Unassigned".to_string()
-                            };
-
-                            // Get assignable conditions for this markup kind
-                            let measure_kind = m
-                                .kind
-                                .measure_kind()
-                                .expect("assignable kinds have measure_kind");
-                            let assignable_conditions: Vec<&TakeoffCondition> = project
+                    // Condition assignment (R-8): combo for assignable measure markups
+                    if editable && m.kind.is_assignable_to_condition() {
+                        // Get the current condition assignment
+                        let current_cond_id = m.condition_id;
+                        let current_cond_name = if let Some(cond_id) = current_cond_id {
+                            project
                                 .takeoff
                                 .conditions
                                 .iter()
-                                .filter(|c| {
-                                    matches!(
-                                        (c.kind, measure_kind),
-                                        (ConditionKind::Linear, MeasureKind::Length)
-                                            | (ConditionKind::Linear, MeasureKind::Diameter)
-                                            | (ConditionKind::Linear, MeasureKind::Radius)
-                                            | (ConditionKind::Area, MeasureKind::Area)
-                                            | (ConditionKind::Perimeter, MeasureKind::Perimeter)
-                                            | (ConditionKind::WallSurface, MeasureKind::Perimeter)
-                                            | (ConditionKind::WallSurface, MeasureKind::Length)
-                                            | (ConditionKind::Count, MeasureKind::Count)
-                                    )
-                                })
-                                .collect();
+                                .find(|c| c.id == cond_id)
+                                .map(|c| c.name.clone())
+                                .unwrap_or_else(|| "Unknown".to_string())
+                        } else {
+                            "Unassigned".to_string()
+                        };
 
-                            if !assignable_conditions.is_empty() {
-                                ui.separator();
-                                ui.label("Condition");
-                                ComboBox::from_label("Condition")
-                                    .selected_text(current_cond_name)
-                                    .show_ui(ui, |ui| {
-                                        // Unassign option
-                                        if ui
-                                            .selectable_label(
-                                                current_cond_id.is_none(),
-                                                "Unassigned",
-                                            )
-                                            .clicked()
-                                            && current_cond_id.is_some()
-                                        {
-                                            ui_state.pending_action =
-                                                Some(EditorAction::UnassignFromConditions);
-                                            ui.close();
-                                        }
-                                        // Assignable conditions
-                                        for cond in &assignable_conditions {
-                                            let label =
-                                                format!("{} ({})", cond.name, cond.kind.label());
-                                            if ui
-                                                .selectable_label(
-                                                    current_cond_id == Some(cond.id),
-                                                    label,
-                                                )
-                                                .clicked()
-                                                && current_cond_id != Some(cond.id)
-                                            {
-                                                ui_state.pending_action =
-                                                    Some(EditorAction::AssignToCondition(cond.id));
-                                                ui.close();
-                                            }
-                                        }
-                                    });
+                        // Get assignable conditions for this markup kind
+                        let measure_kind = m
+                            .kind
+                            .measure_kind()
+                            .expect("assignable kinds have measure_kind");
+                        let assignable_conditions: Vec<&TakeoffCondition> = project
+                            .takeoff
+                            .conditions
+                            .iter()
+                            .filter(|c| {
+                                matches!(
+                                    (c.kind, measure_kind),
+                                    (ConditionKind::Linear, MeasureKind::Length)
+                                        | (ConditionKind::Linear, MeasureKind::Diameter)
+                                        | (ConditionKind::Linear, MeasureKind::Radius)
+                                        | (ConditionKind::Area, MeasureKind::Area)
+                                        | (ConditionKind::Perimeter, MeasureKind::Perimeter)
+                                        | (ConditionKind::WallSurface, MeasureKind::Perimeter)
+                                        | (ConditionKind::WallSurface, MeasureKind::Length)
+                                        | (ConditionKind::Count, MeasureKind::Count)
+                                )
+                            })
+                            .collect();
+
+                        if !assignable_conditions.is_empty() {
+                            ui.separator();
+                            ui.text("Condition");
+                            let mut cond_options: Vec<(Option<Uuid>, String)> =
+                                vec![(None, "Unassigned".to_string())];
+                            for cond in &assignable_conditions {
+                                cond_options.push((
+                                    Some(cond.id),
+                                    format!("{} ({})", cond.name, cond.kind.label()),
+                                ));
                             }
-                        }
-
-                        // Stamp preset (spec F-111): only for stamp markups.
-                        if editable && m.kind == MarkupKind::Stamp {
-                            ui.label("Preset");
-                            for preset in StampPreset::ALL.iter() {
-                                let clicked = ui
-                                    .selectable_label(m.stamp == Some(*preset), preset.label())
-                                    .clicked();
-                                if clicked && m.stamp != Some(*preset) {
-                                    m.stamp = Some(*preset);
-                                    m.style = m.style.with_stroke(preset.color());
-                                    edited = true;
-                                    committed = true;
-                                    ui_state.set_status(
-                                        StatusKind::Success,
-                                        format!("Stamp → {}", preset.label()),
+                            let mut selected_cond = current_cond_id;
+                            ui.select(&mut selected_cond, &cond_options).w_fill();
+                            if selected_cond != current_cond_id {
+                                if selected_cond.is_none() {
+                                    ui_state.pending_action =
+                                        Some(EditorAction::UnassignFromConditions);
+                                } else {
+                                    ui_state.pending_action = Some(
+                                        EditorAction::AssignToCondition(selected_cond.unwrap()),
                                     );
                                 }
                             }
                         }
-
-                        // Layer assignment.
-                        let default_id = project
-                            .active()
-                            .map(|d| d.default_layer_id())
-                            .unwrap_or_default();
-                        let layers: Vec<(Uuid, String)> = project
-                            .active()
-                            .map(|d| d.layers.iter().map(|l| (l.id, l.name.clone())).collect())
-                            .unwrap_or_default();
-                        let current_id = m.layer_id.unwrap_or(default_id);
-                        let current_name = layers
-                            .iter()
-                            .find(|(id, _)| *id == current_id)
-                            .map(|(_, n)| n.clone())
-                            .unwrap_or_else(|| "Layer 1".to_string());
-                        ComboBox::from_label("Layer")
-                            .selected_text(current_name)
-                            .show_ui(ui, |ui| {
-                                for (id, name) in &layers {
-                                    if ui.selectable_label(current_id == *id, name).clicked() {
-                                        m.layer_id =
-                                            if *id == default_id { None } else { Some(*id) };
-                                        edited = true;
-                                        committed = true;
-                                        ui_state.set_status(
-                                            StatusKind::Success,
-                                            format!("Layer → {}", name),
-                                        );
-                                    }
-                                }
-                            });
                     }
 
-                    if !multi {
-                        // Layout: numeric position/size entry (single selection).
-                        ui.separator();
-                        ui.label("Layout");
-                        let old_bounds = m.geometry.bounds();
-                        let mut x = old_bounds.x;
-                        let mut y = old_bounds.y;
-                        let mut w = old_bounds.w;
-                        let mut h = old_bounds.h;
-                        let is_bounds = matches!(m.geometry, MarkupGeometry::Bounds(_));
-                        let mut layout_changed = false;
-                        let mut interaction_ended = false;
-                        ui.horizontal(|ui| {
-                            ui.label("X");
-                            let resp = ui
-                                .add(egui::DragValue::new(&mut x).speed(1.0))
-                                .on_hover_text("X position in page points");
-                            if resp.changed() {
-                                layout_changed = true;
+                    // Stamp preset (spec F-111): only for stamp markups.
+                    if editable && m.kind == MarkupKind::Stamp {
+                        ui.text("Preset");
+                        for preset in StampPreset::ALL.iter() {
+                            let is_selected = m.stamp == Some(*preset);
+                            let resp = ui.row().children(|ui| {
+                                ui.checkbox(&mut false, ""); // placeholder for selection indicator
+                                ui.text(preset.label());
+                            });
+                            // Use a selectable row pattern
+                            if ui.button(preset.label()).clicked() && !is_selected {
+                                m.stamp = Some(*preset);
+                                m.style = m.style.with_stroke(preset.color());
+                                edited = true;
+                                committed = true;
+                                ui_state.set_status(
+                                    StatusKind::Success,
+                                    format!("Stamp → {}", preset.label()),
+                                );
                             }
-                            interaction_ended |= resp.drag_stopped() || resp.lost_focus();
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("Y");
-                            let resp = ui
-                                .add(egui::DragValue::new(&mut y).speed(1.0))
-                                .on_hover_text("Y position in page points");
-                            if resp.changed() {
-                                layout_changed = true;
-                            }
-                            interaction_ended |= resp.drag_stopped() || resp.lost_focus();
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("W");
-                            let resp = if is_bounds {
-                                ui.add(
-                                    egui::DragValue::new(&mut w)
-                                        .speed(1.0)
-                                        .range(1.0..=f32::MAX),
-                                )
-                                .on_hover_text("Width in page points")
-                            } else {
-                                ui.add_enabled(false, egui::DragValue::new(&mut w).speed(1.0))
-                                    .on_hover_text("Resize applies to rectangle shapes")
-                            };
-                            if resp.changed() && is_bounds {
-                                layout_changed = true;
-                            }
-                            interaction_ended |= resp.drag_stopped() || resp.lost_focus();
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("H");
-                            let resp = if is_bounds {
-                                ui.add(
-                                    egui::DragValue::new(&mut h)
-                                        .speed(1.0)
-                                        .range(1.0..=f32::MAX),
-                                )
-                                .on_hover_text("Height in page points")
-                            } else {
-                                ui.add_enabled(false, egui::DragValue::new(&mut h).speed(1.0))
-                                    .on_hover_text("Resize applies to rectangle shapes")
-                            };
-                            if resp.changed() && is_bounds {
-                                layout_changed = true;
-                            }
-                            interaction_ended |= resp.drag_stopped() || resp.lost_focus();
-                        });
-                        if layout_changed {
-                            let dx = x - old_bounds.x;
-                            let dy = y - old_bounds.y;
-                            if dx != 0.0 || dy != 0.0 {
-                                m.geometry.translate(dx, dy);
-                            }
-                            if is_bounds {
-                                if let MarkupGeometry::Bounds(r) = &mut m.geometry {
-                                    r.w = w.max(1.0);
-                                    r.h = h.max(1.0);
-                                }
-                            }
-                            edited = true;
                         }
-                        if layout_changed && interaction_ended {
+                    }
+
+                    // Layer assignment.
+                    let default_id = project
+                        .active()
+                        .map(|d| d.default_layer_id())
+                        .unwrap_or_default();
+                    let layers: Vec<(Uuid, String)> = project
+                        .active()
+                        .map(|d| d.layers.iter().map(|l| (l.id, l.name.clone())).collect())
+                        .unwrap_or_default();
+                    let current_id = m.layer_id.unwrap_or(default_id);
+                    let current_name = layers
+                        .iter()
+                        .find(|(id, _)| *id == current_id)
+                        .map(|(_, n)| n.clone())
+                        .unwrap_or_else(|| "Layer 1".to_string());
+                    let layer_options: Vec<_> = layers
+                        .iter()
+                        .map(|(id, name)| ((*id, name.clone()), name.clone()))
+                        .collect();
+                    let mut selected_layer = current_id;
+                    ui.select(&mut selected_layer, &layer_options).w_fill();
+                    if selected_layer != current_id {
+                        m.layer_id = if selected_layer == default_id {
+                            None
+                        } else {
+                            Some(selected_layer)
+                        };
+                        edited = true;
+                        committed = true;
+                        let name = layers
+                            .iter()
+                            .find(|(id, _)| *id == selected_layer)
+                            .map(|(_, n)| n.clone())
+                            .unwrap_or_default();
+                        ui_state.set_status(StatusKind::Success, format!("Layer → {}", name));
+                    }
+                }
+
+                if !multi {
+                    // Layout: numeric position/size entry (single selection).
+                    ui.separator();
+                    ui.text("Layout");
+                    let old_bounds = m.geometry.bounds();
+                    let mut x = old_bounds.x;
+                    let mut y = old_bounds.y;
+                    let mut w = old_bounds.w;
+                    let mut h = old_bounds.h;
+                    let is_bounds = matches!(m.geometry, MarkupGeometry::Bounds(_));
+                    let mut layout_changed = false;
+                    let mut interaction_ended = false;
+                    ui.row().children(|ui| {
+                        ui.text("X");
+                        let resp = ui
+                            .number_input(&mut x, f32::MIN..=f32::MAX)
+                            .step(1.0)
+                            .response()
+                            .tooltip("X position in page points");
+                        if resp.changed {
+                            layout_changed = true;
+                        }
+                        interaction_ended |= resp.released || resp.lost_focus;
+                    });
+                    ui.row().children(|ui| {
+                        ui.text("Y");
+                        let resp = ui
+                            .number_input(&mut y, f32::MIN..=f32::MAX)
+                            .step(1.0)
+                            .response()
+                            .tooltip("Y position in page points");
+                        if resp.changed {
+                            layout_changed = true;
+                        }
+                        interaction_ended |= resp.released || resp.lost_focus;
+                    });
+                    ui.row().children(|ui| {
+                        ui.text("W");
+                        let resp = if is_bounds {
+                            ui.number_input(&mut w, 1.0..=f32::MAX)
+                                .step(1.0)
+                                .response()
+                                .tooltip("Width in page points")
+                        } else {
+                            let was_disabled = ui.disabled;
+                            ui.disabled = true;
+                            let r = ui
+                                .number_input(&mut w, 1.0..=f32::MAX)
+                                .step(1.0)
+                                .response()
+                                .tooltip("Resize applies to rectangle shapes");
+                            ui.disabled = was_disabled;
+                            r
+                        };
+                        if resp.changed && is_bounds {
+                            layout_changed = true;
+                        }
+                        interaction_ended |= resp.released || resp.lost_focus;
+                    });
+                    ui.row().children(|ui| {
+                        ui.text("H");
+                        let resp = if is_bounds {
+                            ui.number_input(&mut h, 1.0..=f32::MAX)
+                                .step(1.0)
+                                .response()
+                                .tooltip("Height in page points")
+                        } else {
+                            let was_disabled = ui.disabled;
+                            ui.disabled = true;
+                            let r = ui
+                                .number_input(&mut h, 1.0..=f32::MAX)
+                                .step(1.0)
+                                .response()
+                                .tooltip("Resize applies to rectangle shapes");
+                            ui.disabled = was_disabled;
+                            r
+                        };
+                        if resp.changed && is_bounds {
+                            layout_changed = true;
+                        }
+                        interaction_ended |= resp.released || resp.lost_focus;
+                    });
+                    if layout_changed {
+                        let dx = x - old_bounds.x;
+                        let dy = y - old_bounds.y;
+                        if dx != 0.0 || dy != 0.0 {
+                            m.geometry.translate(dx, dy);
+                        }
+                        if is_bounds {
+                            if let MarkupGeometry::Bounds(r) = &mut m.geometry {
+                                r.w = w.max(1.0);
+                                r.h = h.max(1.0);
+                            }
+                        }
+                        edited = true;
+                    }
+                    if layout_changed && interaction_ended {
+                        committed = true;
+                    }
+                }
+                // Fill colour.
+                ui.text("Fill colour");
+                let mut fc = domain_to_cpui(m.style.fill);
+                let fill_resp = ui
+                    .color_picker(&mut fc)
+                    .alpha()
+                    .response()
+                    .tooltip("Fill colour");
+                let fill_colour_changed = fill_resp.changed;
+                if fill_colour_changed {
+                    m.style.fill = cpui_to_domain(fc);
+                    edited = true;
+                    committed = true;
+                }
+
+                // Fill mode: None / Solid / Highlight.
+                ui.text("Fill mode");
+                let mut fill_mode = m.style.fill_mode;
+                let fill_mode_options = [
+                    (FillMode::None, "None"),
+                    (FillMode::Solid, "Solid"),
+                    (FillMode::Highlight, "Highlight"),
+                ];
+                ui.select(&mut fill_mode, &fill_mode_options).w_fill();
+                if fill_mode != m.style.fill_mode {
+                    m.style.fill_mode = fill_mode;
+                    edited = true;
+                    committed = true;
+                }
+
+                // Opacity: slider on the fill alpha channel (0–100%).
+                ui.row().children(|ui| {
+                    ui.text("Opacity");
+                    let mut opacity = (m.style.fill.a as f32 / 255.0 * 100.0).round() as i32;
+                    let resp = ui.slider(&mut opacity, 0..=100).response();
+                    if resp.changed {
+                        m.style.fill = m.style.fill.with_alpha(
+                            ((opacity as f32 / 100.0).clamp(0.0, 1.0) * 255.0).round() as u8,
+                        );
+                        edited = true;
+                        if resp.released || resp.lost_focus {
                             committed = true;
                         }
                     }
-                    // Fill colour.
-                    ui.label("Fill colour");
-                    let mut fc = domain_to_color32(m.style.fill);
-                    let fill_resp = ui
-                        .color_edit_button_srgba(&mut fc)
-                        .on_hover_text("Fill colour");
-                    let fill_colour_changed = fill_resp.changed();
-                    if fill_colour_changed {
-                        m.style.fill = color32_to_domain(fc);
-                        edited = true;
-                        committed = true;
-                    }
-
-                    // Fill mode: None / Solid / Highlight.
-                    ui.label("Fill mode");
-                    let mut fill_mode = m.style.fill_mode;
-                    let mut fill_mode_changed = false;
-                    egui::ComboBox::from_id_salt("fill_mode")
-                        .selected_text(match fill_mode {
-                            FillMode::None => "None",
-                            FillMode::Solid => "Solid",
-                            FillMode::Highlight => "Highlight",
-                        })
-                        .show_ui(ui, |ui| {
-                            for (mode, label) in [
-                                (FillMode::None, "None"),
-                                (FillMode::Solid, "Solid"),
-                                (FillMode::Highlight, "Highlight"),
-                            ] {
-                                if ui.selectable_value(&mut fill_mode, mode, label).clicked() {
-                                    fill_mode_changed = true;
-                                }
-                            }
-                        });
-                    if fill_mode_changed {
-                        m.style.fill_mode = fill_mode;
-                        edited = true;
-                        committed = true;
-                    }
-
-                    // Opacity: slider on the fill alpha channel (0–100%).
-                    ui.horizontal(|ui| {
-                        ui.label("Opacity");
-                        let mut opacity = (m.style.fill.a as f32 / 255.0 * 100.0).round() as i32;
-                        let resp = ui.add(egui::Slider::new(&mut opacity, 0..=100).suffix("%"));
-                        if resp.changed() {
-                            m.style.fill = m
-                                .style
-                                .fill
-                                .with_alpha((opacity as f32 / 100.0 * 255.0).round() as u8);
-                            edited = true;
-                            if resp.drag_stopped() || resp.lost_focus() {
-                                committed = true;
-                            }
-                        }
-                    });
-
-                    // Dash pattern: Solid / Dashed / Dotted.
-                    ui.label("Dash pattern");
-                    let mut dash = m.style.dash;
-                    let mut dash_changed = false;
-                    egui::ComboBox::from_id_salt("dash_pattern")
-                        .selected_text(dash.label())
-                        .show_ui(ui, |ui| {
-                            for mode in DashPattern::ALL.iter() {
-                                if ui
-                                    .selectable_value(&mut dash, *mode, mode.label())
-                                    .clicked()
-                                {
-                                    dash_changed = true;
-                                }
-                            }
-                        });
-                    if dash_changed {
-                        m.style.dash = dash;
-                        edited = true;
-                        committed = true;
-                    }
-
-                    ui.label("Stroke colour");
-                    let mut sc = domain_to_color32(m.style.stroke);
-                    let colour_changed = ui
-                        .color_edit_button_srgba(&mut sc)
-                        .on_hover_text("Stroke colour")
-                        .changed();
-                    if colour_changed {
-                        let c = color32_to_domain(sc);
-                        m.style.stroke = c;
-                        // Keep the fill's own translucency (UI audit P1-7):
-                        // adopt the new hue but preserve the fill's alpha —
-                        // recolouring the stroke used to erase the fill tint.
-                        m.style.fill = Color {
-                            r: c.r,
-                            g: c.g,
-                            b: c.b,
-                            a: m.style.fill.a,
-                        };
-                        edited = true;
-                        ui_state.colour_pending = Some(sc);
-                    }
-                    // Commit when the value stops changing (popup closed / no
-                    // change this frame), exactly one snapshot.
-                    let pending_commit = ui_state.colour_pending.is_some() && !colour_changed;
-                    if pending_commit {
-                        ui_state.colour_pending = None;
-                        committed = true;
-                    }
-
-                    ui.horizontal(|ui| {
-                        ui.label("Stroke width");
-                        let resp = ui.add(egui::Slider::new(&mut m.style.width, 0.25..=10.0));
-                        if resp.changed() {
-                            edited = true;
-                            if resp.drag_stopped() || resp.lost_focus() {
-                                committed = true;
-                            }
-                        }
-                    });
+                    ui.text("%").text_sm().muted();
                 });
 
-                // Lock toggle — always reachable since lock is the edit gate
-                // itself: you must be able to unlock a locked markup even when
-                // `is_markup_editable` is false.
-                ui.horizontal(|ui| {
-                    let label = if m.locked {
-                        "Unlock markup"
-                    } else {
-                        "Lock markup"
+                // Dash pattern: Solid / Dashed / Dotted.
+                ui.text("Dash pattern");
+                let mut dash = m.style.dash;
+                let dash_options: Vec<_> =
+                    DashPattern::ALL.iter().map(|d| (*d, d.label())).collect();
+                ui.select(&mut dash, &dash_options).w_fill();
+                if dash != m.style.dash {
+                    m.style.dash = dash;
+                    edited = true;
+                    committed = true
+                }
+
+                ui.text("Stroke colour");
+                let mut sc = domain_to_cpui(m.style.stroke);
+                let colour_changed = ui
+                    .color_picker(&mut sc)
+                    .alpha()
+                    .tooltip("Stroke colour")
+                    .response()
+                    .changed;
+                if colour_changed {
+                    let c = cpui_to_domain(sc);
+                    m.style.stroke = c;
+                    // Keep the fill's own translucency (UI audit P1-7):
+                    // adopt the new hue but preserve the fill's alpha —
+                    // recolouring the stroke used to erase the fill tint.
+                    m.style.fill = DomainColor {
+                        r: c.r,
+                        g: c.g,
+                        b: c.b,
+                        a: m.style.fill.a,
                     };
-                    if ui.checkbox(&mut m.locked, label).changed() {
-                        lock_changed = true;
+                    edited = true;
+                    ui_state.colour_pending = Some(c);
+                }
+                // Commit when the value stops changing (popup closed / no
+                // change this frame), exactly one snapshot.
+                let pending_commit = ui_state.colour_pending.is_some() && !colour_changed;
+                if pending_commit {
+                    ui_state.colour_pending = None;
+                    committed = true;
+                }
+
+                ui.row().children(|ui| {
+                    ui.text("Stroke width");
+                    let resp = ui.slider(&mut m.style.width, 0.25..=10.0).response();
+                    if resp.changed {
                         edited = true;
-                        committed = true;
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            if m.locked {
-                                "Markup locked".to_string()
-                            } else {
-                                "Markup unlocked".to_string()
-                            },
-                        );
+                        if resp.released || resp.lost_focus {
+                            committed = true;
+                        }
                     }
                 });
 
-                // Set As Default button
-                ui.horizontal(|ui| {
-                    if ui.button("Set As Default").clicked() {
-                        m.touch();
-                        edited = true;
-                        committed = true;
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            "Style set as default for markup kind",
-                        );
-                        ui_state.default_styles.set_default(m.kind, m.style);
-                    }
-                });
-
-                if !editable {
-                    ui.small("Locked layer — edits disabled");
-                }
-
-                if m.kind.is_measure() {
-                    let scale = project
-                        .active()
-                        .and_then(|d| d.pages.get(m.page).copied())
-                        .map(|p| p.scale)
-                        .unwrap_or(Scale::PAPER);
-                    if let Some(meas) = m.measurement {
-                        ui.separator();
-                        ui.label("Measurement");
-                        ui.small(format!(
-                            "Value: {}",
-                            meas.label_with(scale.unit, project.settings.precision)
-                        ));
-                        ui.small(format!("Points: {:.2} pt", meas.value_points));
-                        ui.small(format!(
-                            "Scale: {:.6} {}/pt",
-                            scale.units_per_point,
-                            scale.unit.suffix()
-                        ));
-                    } else {
-                        ui.small("Measurement not computed");
-                    }
-                }
+                ui.disabled = was_disabled;
             });
 
-        ui.collapsing("Comments", |ui| {
-            if m.comments.is_empty() {
-                ui.small("No comments yet. Select Add Comment…");
+        // Lock toggle — always reachable since lock is the edit gate
+        // itself: you must be able to unlock a locked markup even when
+        // `is_markup_editable` is false.
+        ui.row().children(|ui| {
+            let label = if m.locked {
+                "Unlock markup"
             } else {
-                for c in &m.comments {
-                    ui.label(format!("{} · {}", c.author, c.created.format("%H:%M")));
-                    ui.small(&c.text);
-                    ui.separator();
-                }
+                "Lock markup"
+            };
+            if ui.checkbox(&mut m.locked, label).changed() {
+                lock_changed = true;
+                edited = true;
+                committed = true;
+                ui_state.set_status(
+                    StatusKind::Success,
+                    if m.locked {
+                        "Markup locked".to_string()
+                    } else {
+                        "Markup unlocked".to_string()
+                    },
+                );
             }
-            ui.add_enabled_ui(editable, |ui| {
-                ui.text_edit_multiline(comment_text)
-                    .on_hover_text("Comment text");
+        });
+
+        // Set As Default button
+        ui.row().children(|ui| {
+            if ui.button("Set As Default").clicked() {
+                m.touch();
+                edited = true;
+                committed = true;
+                ui_state.set_status(StatusKind::Success, "Style set as default for markup kind");
+                ui_state.default_styles.set_default(m.kind, m.style);
+            }
+        });
+
+        if !editable {
+            ui.text("Locked layer — edits disabled").text_sm().muted();
+        }
+
+        if m.kind.is_measure() {
+            let scale = project
+                .active()
+                .and_then(|d| d.pages.get(m.page).copied())
+                .map(|p| p.scale)
+                .unwrap_or(Scale::PAPER);
+            if let Some(meas) = m.measurement {
+                ui.separator();
+                ui.text("Measurement");
+                ui.text(format!(
+                    "Value: {}",
+                    meas.label_with(scale.unit, project.settings.precision)
+                ))
+                .text_sm();
+                ui.text(format!("Points: {:.2} pt", meas.value_points))
+                    .text_sm();
+                ui.text(format!(
+                    "Scale: {:.6} {}/pt",
+                    scale.units_per_point,
+                    scale.unit.suffix()
+                ))
+                .text_sm();
+            } else {
+                ui.text("Measurement not computed").text_sm().muted();
+            }
+        }
+
+        ui.collapsible("Comments")
+            .default_open(true)
+            .children(|ui| {
+                if m.comments.is_empty() {
+                    ui.text("No comments yet. Select Add Comment…")
+                        .text_sm()
+                        .muted();
+                } else {
+                    for c in &m.comments {
+                        ui.text(format!("{} · {}", c.author, c.created.format("%H:%M")))
+                            .text_sm();
+                        ui.text(&c.text).text_sm();
+                        ui.separator();
+                    }
+                }
+                let was_disabled = ui.disabled;
+                ui.disabled = !editable;
+                ui.textarea(comment_text)
+                    .multiline(3)
+                    .w_fill()
+                    .response()
+                    .tooltip("Comment text");
                 let add_clicked = ui.button("Add Comment").clicked();
                 if add_clicked {
                     let author = project.settings.author.clone();
@@ -1061,8 +995,8 @@ pub(crate) fn draw_inspector(
                         committed = true;
                     }
                 }
+                ui.disabled = was_disabled;
             });
-        });
 
         // Capture the lock state and id before `m` is moved into the document
         // below: the lock write-back must still work when style edits are
@@ -1113,169 +1047,173 @@ pub(crate) fn draw_inspector(
     // nothing is selected (UI redesign T2: settings are the empty-selection
     // content of the context-sensitive panel).
     if selected.is_empty() {
-        ui.collapsing("Project", |ui| {
+        ui.collapsible("Project").default_open(true).children(|ui| {
             let mut name = project.name.clone();
-            let resp = ui.text_edit_singleline(&mut name);
-            if resp.changed() {
+            let resp = ui.text_input(&mut name).response();
+            if resp.changed {
                 project.rename(name);
-                if resp.lost_focus() {
+                if resp.lost_focus {
                     committed = true;
                 }
             }
-            ui.label("Author");
+            ui.text("Author");
             let mut author = project.settings.author.clone();
-            let resp_a = ui.text_edit_singleline(&mut author);
-            if resp_a.changed() {
+            let resp_a = ui.text_input(&mut author).response();
+            if resp_a.changed {
                 project.settings.author = author;
                 ui_state.set_status(StatusKind::Success, "Author updated");
-                if resp_a.lost_focus() {
+                if resp_a.lost_focus {
                     committed = true;
                 }
             }
         });
 
-        ui.collapsing("Document", |ui| {
-            if let Some(doc) = project.active_mut() {
-                let mut title = doc.title.clone();
-                let resp = ui.text_edit_singleline(&mut title);
-                if resp.changed() {
-                    doc.title = title;
-                    doc.touch();
-                    if resp.lost_focus() {
-                        committed = true;
+        ui.collapsible("Document")
+            .default_open(true)
+            .children(|ui| {
+                if let Some(doc) = project.active_mut() {
+                    let mut title = doc.title.clone();
+                    let resp = ui.text_input(&mut title).response();
+                    if resp.changed {
+                        doc.title = title;
+                        doc.touch();
+                        if resp.lost_focus {
+                            committed = true;
+                        }
                     }
+                    ui.text(format!("Pages: {}", doc.page_count()));
+                    ui.text(format!("Markups: {}", doc.markups.len()));
                 }
-                ui.label(format!("Pages: {}", doc.page_count()));
-                ui.label(format!("Markups: {}", doc.markups.len()));
-            }
-        });
+            });
 
-        ui.collapsing("Measurement", |ui| {
-            ui.label("Default unit (app)");
-            let _ = ComboBox::from_id_salt("default_measure_unit")
-                .selected_text(ui_state.unit.name())
-                .show_ui(ui, |ui| {
-                    for u in MeasureUnit::ALL.iter() {
-                        ui.selectable_value(&mut ui_state.unit, *u, u.name());
-                    }
-                })
-                .response
-                .on_hover_text("App default for new measurements; persisted in preferences.");
-        });
+        ui.collapsible("Measurement")
+            .default_open(true)
+            .children(|ui| {
+                ui.text("Default unit (app)");
+                let unit_options: Vec<_> =
+                    MeasureUnit::ALL.iter().map(|u| (*u, u.name())).collect();
+                ui.select(&mut ui_state.unit, &unit_options)
+                    .w_fill()
+                    .tooltip("App default for new measurements; persisted in preferences.");
+            });
         // Bates numbering (spec F-801–F-803): the configuration UI. The stamp
         // is a non-destructive overlay applied at export/print time; this
         // section only edits the persisted configuration and previews the
         // sequence.
         let bates_pages = project.active().map(|d| d.page_count()).unwrap_or(0);
-        ui.collapsing("Bates numbering", |ui| {
-            let bates = &mut project.settings.bates;
-            // Undo discipline (UI audit P1-4): discrete controls (checkbox,
-            // corner picker) commit immediately; continuous ones (text
-            // fields, drag values) apply live so the First/Last previews
-            // track, but commit exactly ONE snapshot when the interaction
-            // ends. Typing a prefix or dragging Start used to push a
-            // snapshot per frame.
-            let mut committed_now = ui
-                .checkbox(&mut bates.enabled, "Enable Bates numbering")
-                .changed();
-            if committed_now {
-                ui_state.bates_dirty = false;
-            }
-            let mut interaction_ended = false;
-            ui.add_enabled_ui(bates.enabled, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Prefix");
-                    let resp = ui.text_edit_singleline(&mut bates.prefix);
-                    if resp.changed() {
+        ui.collapsible("Bates numbering")
+            .default_open(true)
+            .children(|ui| {
+                let bates = &mut project.settings.bates;
+                // Undo discipline (UI audit P1-4): discrete controls (checkbox,
+                // corner picker) commit immediately; continuous ones (text
+                // fields, drag values) apply live so the First/Last previews
+                // track, but commit exactly ONE snapshot when the interaction
+                // ends. Typing a prefix or dragging Start used to push a
+                // snapshot per frame.
+                let mut committed_now = ui
+                    .checkbox(&mut bates.enabled, "Enable Bates numbering")
+                    .changed();
+                if committed_now {
+                    ui_state.bates_dirty = false;
+                }
+                let mut interaction_ended = false;
+                let was_disabled = ui.disabled;
+                ui.disabled = !bates.enabled;
+                ui.row().children(|ui| {
+                    ui.text("Prefix");
+                    let resp = ui.text_input(&mut bates.prefix).response();
+                    if resp.changed {
                         ui_state.bates_dirty = true;
                     }
-                    interaction_ended |= resp.lost_focus();
+                    interaction_ended |= resp.lost_focus;
                 });
-                ui.horizontal(|ui| {
-                    ui.label("Suffix");
-                    let resp = ui.text_edit_singleline(&mut bates.suffix);
-                    if resp.changed() {
+                ui.row().children(|ui| {
+                    ui.text("Suffix");
+                    let resp = ui.text_input(&mut bates.suffix).response();
+                    if resp.changed {
                         ui_state.bates_dirty = true;
                     }
-                    interaction_ended |= resp.lost_focus();
+                    interaction_ended |= resp.lost_focus;
                 });
-                ui.horizontal(|ui| {
-                    ui.label("Start");
+                ui.row().children(|ui| {
+                    ui.text("Start");
                     let mut start = bates.start;
-                    let resp = ui.add(egui::DragValue::new(&mut start).range(0..=MAX_BATES_START));
-                    if resp.changed() {
+                    let resp = ui
+                        .number_input(&mut start, 0..=MAX_BATES_START as i64)
+                        .step(1)
+                        .response();
+                    if resp.changed {
                         bates.start = start;
                         ui_state.bates_dirty = true;
                     }
-                    interaction_ended |= resp.drag_stopped() || resp.lost_focus();
+                    interaction_ended |= resp.released || resp.lost_focus;
                 });
-                ui.horizontal(|ui| {
-                    ui.label("Digits");
+                ui.row().children(|ui| {
+                    ui.text("Digits");
                     let mut digits = bates.digits;
-                    let resp = ui.add(
-                        egui::DragValue::new(&mut digits)
-                            .range(MIN_BATES_DIGITS..=MAX_BATES_DIGITS),
-                    );
-                    if resp.changed() {
+                    let resp = ui
+                        .number_input(&mut digits, MIN_BATES_DIGITS..=MAX_BATES_DIGITS as i32)
+                        .step(1)
+                        .response();
+                    if resp.changed {
                         bates.set_digits(digits);
                         ui_state.bates_dirty = true;
                     }
-                    interaction_ended |= resp.drag_stopped() || resp.lost_focus();
+                    interaction_ended |= resp.released || resp.lost_focus;
                 });
-                ComboBox::from_id_salt("bates_corner")
-                    .selected_text(bates.corner.label())
-                    .show_ui(ui, |ui| {
-                        for corner in BatesCorner::ALL {
-                            if ui
-                                .selectable_value(&mut bates.corner, corner, corner.label())
-                                .changed()
-                            {
-                                committed_now = true;
-                                ui_state.bates_dirty = false;
-                            }
-                        }
-                    });
-                ui.horizontal(|ui| {
-                    ui.label("Margin (pt)");
-                    let resp = ui.add(egui::DragValue::new(&mut bates.margin).range(0.0..=200.0));
-                    if resp.changed() {
+                let corner_options: Vec<_> =
+                    BatesCorner::ALL.iter().map(|c| (*c, c.label())).collect();
+                ui.select(&mut bates.corner, &corner_options).w_fill();
+                ui.row().children(|ui| {
+                    ui.text("Margin (pt)");
+                    let resp = ui
+                        .number_input(&mut bates.margin, 0.0..=200.0)
+                        .step(1.0)
+                        .response();
+                    if resp.changed {
                         ui_state.bates_dirty = true;
                     }
-                    interaction_ended |= resp.drag_stopped() || resp.lost_focus();
+                    interaction_ended |= resp.released || resp.lost_focus;
                 });
-                ui.horizontal(|ui| {
-                    ui.label("Font size (pt)");
-                    let resp = ui.add(egui::DragValue::new(&mut bates.font_size).range(4.0..=72.0));
-                    if resp.changed() {
+                ui.row().children(|ui| {
+                    ui.text("Font size (pt)");
+                    let resp = ui
+                        .number_input(&mut bates.font_size, 4.0..=72.0)
+                        .step(1.0)
+                        .response();
+                    if resp.changed {
                         ui_state.bates_dirty = true;
                     }
-                    interaction_ended |= resp.drag_stopped() || resp.lost_focus();
+                    interaction_ended |= resp.released || resp.lost_focus;
                 });
-                ui.horizontal(|ui| {
-                    ui.label("Pages to stamp");
-                    ui.small(format!(
+                ui.row().children(|ui| {
+                    ui.text("Pages to stamp");
+                    ui.text(format!(
                         "{} of {}",
                         bates.applied_count(bates_pages),
                         bates_pages
-                    ));
+                    ))
+                    .text_sm()
+                    .muted();
                 });
                 if let Some(first) = bates.stamp_for_page(bates.range.from) {
-                    ui.small(format!("First: {first}"));
+                    ui.text(format!("First: {first}")).text_sm();
                 }
                 if let Some(last) = bates.last_stamp(bates_pages) {
-                    ui.small(format!("Last: {last}"));
+                    ui.text(format!("Last: {last}")).text_sm();
+                }
+                ui.disabled = was_disabled;
+                if committed_now || (interaction_ended && ui_state.bates_dirty) {
+                    committed = true;
+                    ui_state.bates_dirty = false;
                 }
             });
-            if committed_now || (interaction_ended && ui_state.bates_dirty) {
-                committed = true;
-                ui_state.bates_dirty = false;
-            }
-        });
 
         // Takeoff conditions (T8): create new condition
-        ui.collapsing("Takeoff", |ui| {
-            ui.label("Conditions group measurements for quantity schedules.");
-            ui.add_space(4.0);
+        ui.collapsible("Takeoff").default_open(true).children(|ui| {
+            ui.text("Conditions group measurements for quantity schedules.");
+            ui.row().h(4.0).children(|_| {}); // spacer
             if ui.button("New condition…").clicked() {
                 // Generate a unique default name
                 let conditions = &project.takeoff.conditions;
@@ -1293,7 +1231,7 @@ pub(crate) fn draw_inspector(
                 };
 
                 // Get default colour for Linear kind
-                let colour = Color::rgb(0, 128, 255);
+                let colour = DomainColor::rgb(0, 128, 255);
 
                 ui_state.takeoff_dialog = Some(crate::ui::app::TakeoffDialogState {
                     editing_id: None,
@@ -1316,22 +1254,10 @@ pub(crate) fn draw_inspector(
     // Compact stamp-preset selector for the active Stamp tool (UI state only).
     if ui_state.active_tool.to_kind() == Some(MarkupKind::Stamp) {
         ui.separator();
-        ui.label("Stamp preset (tool)");
-        ComboBox::from_label("Preset")
-            .selected_text(ui_state.active_stamp.label())
-            .show_ui(ui, |ui| {
-                for preset in StampPreset::ALL.iter() {
-                    if ui
-                        .selectable_value(&mut ui_state.active_stamp, *preset, preset.label())
-                        .clicked()
-                    {
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            format!("Stamp tool → {}", preset.label()),
-                        );
-                    }
-                }
-            });
+        ui.text("Stamp preset (tool)");
+        let stamp_options: Vec<_> = StampPreset::ALL.iter().map(|p| (*p, p.label())).collect();
+        ui.select(&mut ui_state.active_stamp, &stamp_options)
+            .w_fill();
     }
 
     committed

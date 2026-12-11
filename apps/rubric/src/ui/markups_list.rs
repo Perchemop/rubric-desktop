@@ -12,15 +12,14 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use eframe::egui::{self, ComboBox, RichText, Ui};
+use cpui::{Align, Color, Response, Ui};
 use uuid::Uuid;
 
-use crate::domain::units::{MeasureKind, MeasureUnit, Scale};
 use crate::domain::{
+    session::{MarkupLayerFilter, StatusKind, UiState},
     MarkupGroupKey, MarkupKind, MarkupList, MarkupListFilter, MarkupListSort, Project,
     ReviewStatus, NONE_LABEL,
 };
-use crate::ui::app::{MarkupLayerFilter, StatusKind, UiState};
 
 /// A column shown in the Markups List table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -142,21 +141,21 @@ where
     map.into_values().collect()
 }
 
-fn status_color(status: ReviewStatus) -> egui::Color32 {
+fn status_color(status: ReviewStatus) -> Color {
     let c = status.color();
-    egui::Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+    Color::from_rgba(c.r, c.g, c.b, c.a)
 }
 
 /// Status colour for *text*: the bright swatch on the dark chrome (where it
 /// already reads), and the darkened [`ReviewStatus::text_color`] on the light
 /// chrome, where the swatch fails WCAG AA (the amber is only ≈ 1.9:1 on white).
-fn status_text_color(status: ReviewStatus, dark: bool) -> egui::Color32 {
+fn status_text_color(status: ReviewStatus, dark: bool) -> Color {
     let c = if dark {
         status.color()
     } else {
         status.text_color()
     };
-    egui::Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+    Color::from_rgba(c.r, c.g, c.b, c.a)
 }
 
 /// Keep a table cell from stretching the panel on a long value.
@@ -197,7 +196,7 @@ pub(crate) fn draw_markups_list(
     let Some(doc) = project.active() else {
         ui.heading("Markups List");
         ui.separator();
-        ui.label("No active document.");
+        ui.text("No active document.");
         return (None, false);
     };
 
@@ -218,219 +217,123 @@ pub(crate) fn draw_markups_list(
         .map(|l| l.name.clone())
         .unwrap_or_else(|| "Default".to_string());
 
-    ui.horizontal(|ui| {
+    // Header row
+    ui.row().justify_end().children(|ui| {
         ui.heading("Markups List");
         let plural = if all.len() == 1 { "" } else { "s" };
-        ui.label(format!("{} markup{plural}", all.len()));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Clear filters").clicked() {
-                clear_markup_filters(state);
-                state.set_status(StatusKind::Info, "Markup filters cleared");
-            }
-            ui.separator();
-            ui.menu_button("Columns…", |ui| {
-                ui.label("Visible columns");
-                for col in MarkupListColumn::ALL {
-                    let mut on = state.markup_list_columns.contains(&col);
-                    if ui.checkbox(&mut on, col.label()).changed() {
-                        if on {
-                            if !state.markup_list_columns.contains(&col) {
-                                state.markup_list_columns.push(col);
-                            }
-                        } else {
-                            state.markup_list_columns.retain(|c| *c != col);
-                            // Always keep at least one column visible.
-                            if state.markup_list_columns.is_empty() {
-                                state.markup_list_columns.push(MarkupListColumn::Status);
-                            }
+        ui.text(format!("{} markup{plural}", all.len()));
+        if ui.button("Clear filters").clicked() {
+            clear_markup_filters(state);
+            state.set_status(StatusKind::Info, "Markup filters cleared");
+        }
+        ui.separator();
+        // Columns menu
+        ui.menu_button("Columns…").children(|ui| {
+            ui.text("Visible columns");
+            for col in MarkupListColumn::ALL {
+                let mut on = state.markup_list_columns.contains(&col);
+                if ui.checkbox(&mut on, col.label()).changed() {
+                    if on {
+                        if !state.markup_list_columns.contains(&col) {
+                            state.markup_list_columns.push(col);
+                        }
+                    } else {
+                        state.markup_list_columns.retain(|c| *c != col);
+                        // Always keep at least one column visible.
+                        if state.markup_list_columns.is_empty() {
+                            state.markup_list_columns.push(MarkupListColumn::Status);
                         }
                     }
                 }
-            });
+            }
         });
     });
     ui.separator();
 
-    ui.horizontal_wrapped(|ui| {
-        ui.add(
-            egui::TextEdit::singleline(&mut state.markup_search)
-                .hint_text("Search author, subject, summary")
-                .desired_width(170.0),
-        );
+    // Filter row - split into two rows to avoid wrapping issues
+    // Row 1: Search, Status, Author, Subject
+    ui.row().gap(8).children(|ui| {
+        // Search field
+        ui.text_input(&mut state.markup_search)
+            .placeholder("Search author, subject, summary")
+            .w(170.0);
 
-        let response = ComboBox::from_id_salt("markup_status_filter")
-            .selected_text(
-                state
-                    .markup_status
-                    .map(|s| s.label())
-                    .unwrap_or("All statuses"),
+        // Status filter
+        let status_options: Vec<_> = std::iter::once((None, "All statuses".to_string()))
+            .chain(
+                ReviewStatus::ALL
+                    .iter()
+                    .map(|s| (Some(*s), s.label().to_string())),
             )
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.markup_status, None, "All statuses");
-                for status in ReviewStatus::ALL {
-                    ui.selectable_value(&mut state.markup_status, Some(status), status.label());
-                }
-            })
-            .response;
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::ComboBox,
-                response.enabled(),
-                "Filter by status".to_owned(),
-            )
-        });
+            .collect();
+        ui.select(&mut state.markup_status, &status_options)
+            .w_fill();
 
-        let response = ComboBox::from_id_salt("markup_author_filter")
-            .selected_text(state.markup_author.as_deref().unwrap_or("All authors"))
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.markup_author, None, "All authors");
-                for author in &authors {
-                    ui.selectable_value(
-                        &mut state.markup_author,
-                        Some(author.clone()),
-                        author.as_str(),
-                    );
-                }
-            })
-            .response;
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::ComboBox,
-                response.enabled(),
-                "Filter by author".to_owned(),
-            )
-        });
+        // Author filter
+        let author_options: Vec<_> = std::iter::once((None, "All authors".to_string()))
+            .chain(authors.iter().map(|a| (Some(a.clone()), a.clone())))
+            .collect();
+        ui.select(&mut state.markup_author, &author_options)
+            .w_fill();
 
-        let response = ComboBox::from_id_salt("markup_subject_filter")
-            .selected_text(state.markup_subject.as_deref().unwrap_or("All subjects"))
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.markup_subject, None, "All subjects");
-                for subject in &subjects {
-                    ui.selectable_value(
-                        &mut state.markup_subject,
-                        Some(subject.clone()),
-                        subject.as_str(),
-                    );
-                }
-            })
-            .response;
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::ComboBox,
-                response.enabled(),
-                "Filter by subject".to_owned(),
-            )
-        });
+        // Subject filter
+        let subject_options: Vec<_> = std::iter::once((None, "All subjects".to_string()))
+            .chain(subjects.iter().map(|s| (Some(s.clone()), s.clone())))
+            .collect();
+        ui.select(&mut state.markup_subject, &subject_options)
+            .w_fill();
+    });
 
-        let response = ComboBox::from_id_salt("markup_kind_filter")
-            .selected_text(state.markup_kind.map(|k| k.label()).unwrap_or("All kinds"))
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.markup_kind, None, "All kinds");
-                for kind in MarkupKind::ALL {
-                    ui.selectable_value(&mut state.markup_kind, Some(kind), kind.label());
-                }
-            })
-            .response;
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::ComboBox,
-                response.enabled(),
-                "Filter by kind".to_owned(),
+    // Row 2: Kind, Page, Layer, Sort, Group
+    ui.row().gap(8).children(|ui| {
+        // Kind filter
+        let kind_options: Vec<_> = std::iter::once((None, "All kinds".to_string()))
+            .chain(
+                MarkupKind::ALL
+                    .iter()
+                    .map(|k| (Some(*k), k.label().to_string())),
             )
-        });
+            .collect();
+        ui.select(&mut state.markup_kind, &kind_options).w_fill();
 
-        let response = ComboBox::from_id_salt("markup_page_filter")
-            .selected_text(match state.markup_page {
-                Some(p) => format!("Page {}", p + 1),
-                None => "All pages".to_string(),
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.markup_page, None, "All pages");
-                for page in 0..doc.pages.len() {
-                    ui.selectable_value(
-                        &mut state.markup_page,
-                        Some(page),
-                        format!("Page {}", page + 1),
-                    );
-                }
-            })
-            .response;
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::ComboBox,
-                response.enabled(),
-                "Filter by page".to_owned(),
-            )
-        });
+        // Page filter
+        let page_options: Vec<_> = std::iter::once((None, "All pages".to_string()))
+            .chain((0..doc.pages.len()).map(|p| (Some(p), format!("Page {}", p + 1))))
+            .collect();
+        ui.select(&mut state.markup_page, &page_options).w_fill();
 
-        let response = ComboBox::from_id_salt("markup_layer_filter")
-            .selected_text(match state.markup_layer {
-                MarkupLayerFilter::All => "All layers".to_string(),
-                MarkupLayerFilter::DefaultLayer => {
-                    format!("{default_layer_name} (default)")
-                }
-                MarkupLayerFilter::Layer(id) => layer_name(id),
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(
-                    &mut state.markup_layer,
-                    MarkupLayerFilter::All,
-                    "All layers",
-                );
-                ui.selectable_value(
-                    &mut state.markup_layer,
+        // Layer filter
+        let layer_options: Vec<_> =
+            std::iter::once((MarkupLayerFilter::All, "All layers".to_string()))
+                .chain(std::iter::once((
                     MarkupLayerFilter::DefaultLayer,
                     format!("{default_layer_name} (default)"),
-                );
-                for layer in doc.layers.iter().skip(1) {
-                    ui.selectable_value(
-                        &mut state.markup_layer,
-                        MarkupLayerFilter::Layer(layer.id),
-                        layer.name.as_str(),
-                    );
-                }
-            })
-            .response;
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::ComboBox,
-                response.enabled(),
-                "Filter by layer".to_owned(),
-            )
-        });
+                )))
+                .chain(
+                    doc.layers
+                        .iter()
+                        .skip(1)
+                        .map(|l| (MarkupLayerFilter::Layer(l.id), l.name.clone())),
+                )
+                .collect();
+        ui.select(&mut state.markup_layer, &layer_options).w_fill();
 
-        let response = ComboBox::from_id_salt("markup_sort_filter")
-            .selected_text(state.markup_sort.label())
-            .show_ui(ui, |ui| {
-                for sort in MarkupListSort::ALL {
-                    ui.selectable_value(&mut state.markup_sort, sort, sort.label());
-                }
-            })
-            .response;
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::ComboBox,
-                response.enabled(),
-                "Sort markups by".to_owned(),
-            )
-        });
+        // Sort filter
+        let sort_options: Vec<_> = MarkupListSort::ALL
+            .iter()
+            .map(|s| (*s, s.label().to_string()))
+            .collect();
+        ui.select(&mut state.markup_sort, &sort_options).w_fill();
 
-        let response = ComboBox::from_id_salt("markup_group_filter")
-            .selected_text(state.markup_group.map(|key| key.label()).unwrap_or("None"))
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.markup_group, None, "None");
-                for key in MarkupGroupKey::ALL {
-                    ui.selectable_value(&mut state.markup_group, Some(key), key.label());
-                }
-            })
-            .response;
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::ComboBox,
-                response.enabled(),
-                "Group markups by".to_owned(),
+        // Group filter
+        let group_options: Vec<_> = std::iter::once((None, "None".to_string()))
+            .chain(
+                MarkupGroupKey::ALL
+                    .iter()
+                    .map(|k| (Some(*k), k.label().to_string())),
             )
-        });
+            .collect();
+        ui.select(&mut state.markup_group, &group_options).w_fill();
     });
     ui.separator();
 
@@ -438,84 +341,69 @@ pub(crate) fn draw_markups_list(
     let mut filtered = all.filter(&filter);
     filtered.sort(state.markup_sort);
 
-    ui.horizontal(|ui| {
+    // Showing count and export
+    ui.row().justify_end().children(|ui| {
         let plural = if filtered.len() == 1 { "" } else { "s" };
-        ui.small(format!(
+        ui.text(format!(
             "Showing {} markup{plural} of {}",
             filtered.len(),
             all.len()
-        ));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Export CSV…").clicked() {
-                export_csv(project, &filtered, state);
-            }
-        });
+        ))
+        .text_sm();
+        if ui.button("Export CSV…").clicked() {
+            export_csv(project, &filtered, state);
+        }
     });
 
-    // Batch status for multi-select (v0.4-02).
+    // Batch status for multi-select (v0.4-02)
     let selected_count = state.selected.len();
     if selected_count > 1 {
-        ui.horizontal(|ui| {
-            ui.label(format!("{} selected:", selected_count));
-            let response = ComboBox::from_id_salt("batch_status_list")
-                .selected_text("Change status…")
-                .show_ui(ui, |ui| {
-                    for s in ReviewStatus::ALL.iter() {
-                        ui.horizontal(|ui| {
-                            let (rect, _) = ui
-                                .allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
-                            ui.painter()
-                                .circle_filled(rect.center(), 5.0, status_color(*s));
-                            if ui.selectable_label(false, s.label()).clicked() {
-                                for id in &state.selected {
-                                    let doc = project.active_mut();
-                                    if let Some(doc) = doc {
-                                        // Check editability first (immutable borrow)
-                                        let editable = doc
-                                            .find_markup(*id)
-                                            .map(|m| doc.is_markup_editable(m))
-                                            .unwrap_or(false);
-                                        if editable {
-                                            if let Some(markup) = doc.find_markup_mut(*id) {
-                                                markup.status = *s;
-                                                markup.touch();
-                                            }
-                                        }
-                                    }
-                                }
-                                if let Some(doc) = project.active_mut() {
-                                    doc.touch();
-                                }
-                                status_changed = true;
-                                state.set_status(
-                                    StatusKind::Success,
-                                    format!(
-                                        "Batch status → {} for {} markup(s)",
-                                        s.label(),
-                                        selected_count
-                                    ),
-                                );
+        ui.row().children(|ui| {
+            ui.text(format!("{} selected:", selected_count));
+            let batch_options: Vec<_> = ReviewStatus::ALL
+                .iter()
+                .map(|s| (*s, s.label().to_string()))
+                .collect();
+            let mut batch_status = ReviewStatus::Approved; // default
+            let before = batch_status;
+            ui.select(&mut batch_status, &batch_options);
+            if batch_status != before {
+                for id in &state.selected {
+                    if let Some(doc) = project.active_mut() {
+                        let editable = doc
+                            .find_markup(*id)
+                            .map(|m| doc.is_markup_editable(m))
+                            .unwrap_or(false);
+                        if editable {
+                            if let Some(markup) = doc.find_markup_mut(*id) {
+                                markup.status = batch_status;
+                                markup.touch();
                             }
-                        });
+                        }
                     }
-                })
-                .response;
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(
-                    egui::Role::ComboBox,
-                    response.enabled(),
-                    "Change status of selected markups".to_owned(),
-                )
-            });
+                }
+                if let Some(doc) = project.active_mut() {
+                    doc.touch();
+                }
+                status_changed = true;
+                state.set_status(
+                    StatusKind::Success,
+                    format!(
+                        "Batch status → {} for {} markup(s)",
+                        batch_status.label(),
+                        selected_count
+                    ),
+                );
+            }
         });
         ui.separator();
     }
 
     if filtered.is_empty() {
         if all.is_empty() {
-            ui.label("No markups yet. Draw a markup on the canvas to see it here.");
+            ui.text("No markups yet. Draw a markup on the canvas to see it here.");
         } else {
-            ui.label("No markups match the current filters.");
+            ui.text("No markups match the current filters.");
             if ui.button("Clear filters").clicked() {
                 clear_markup_filters(state);
                 state.set_status(StatusKind::Info, "Markup filters cleared");
@@ -524,22 +412,20 @@ pub(crate) fn draw_markups_list(
         return (None, status_changed);
     }
 
-    let list_action = egui::ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            render_list(
-                ui,
-                &filtered,
-                project,
-                state,
-                &layer_name,
-                &default_layer_name,
-                &mut status_changed,
-            )
-        })
-        .inner;
+    // Render list with scrolling
+    let list_action = ui.scroll().vertical().children(|ui| {
+        render_list(
+            ui,
+            &filtered,
+            project,
+            state,
+            &layer_name,
+            &default_layer_name,
+            &mut status_changed,
+        )
+    });
 
-    // Measurement totals footer over the FILTERED view.
+    // Measurement totals footer over the FILTERED view
     render_totals_footer(ui, project, &filtered);
 
     (list_action, status_changed)
@@ -565,10 +451,9 @@ fn render_list(
                     label.clone()
                 };
                 let mut action = None;
-                egui::CollapsingHeader::new(format!("{} ({})", shown, group.len()))
-                    .id_salt(format!("markup-group-{label}"))
+                ui.collapsible(format!("{} ({})", shown, group.len()))
                     .default_open(true)
-                    .show(ui, |ui| {
+                    .children(|ui| {
                         action = render_rows(ui, &group, project, state, &label, status_changed);
                     });
                 if action.is_some() {
@@ -590,188 +475,154 @@ fn render_rows(
     status_changed: &mut bool,
 ) -> Option<MarkupListAction> {
     let mut action = None;
-    let dark = ui.visuals().dark_mode;
+    let dark = ui.theme().is_dark();
     let visible: Vec<MarkupListColumn> = state.markup_list_columns.clone();
 
-    egui::Grid::new(format!("markups-grid-{id_salt}"))
-        .num_columns(visible.len())
-        .striped(true)
-        .spacing(egui::vec2(12.0, 3.0))
-        .show(ui, |ui| {
+    // Header row
+    ui.row().children(|ui| {
+        for col in &visible {
+            ui.text(col.label()).strong();
+        }
+    });
+    ui.separator();
+
+    // Data rows
+    for row in list.rows() {
+        let selected = state.selected.contains(&row.id);
+        let mut clicked = false;
+
+        ui.row().children(|ui| {
             for col in &visible {
-                ui.label(RichText::new(col.label()).strong());
-            }
-            ui.end_row();
-
-            for row in list.rows() {
-                let selected = state.selected.contains(&row.id);
-                let mut clicked = false;
-
-                for col in &visible {
-                    let cell_clicked: Option<bool> = match col {
-                        MarkupListColumn::Page => Some(
-                            ui.selectable_label(selected, (row.page + 1).to_string())
-                                .on_hover_text(format!("Page {}", row.page + 1))
-                                .clicked(),
-                        ),
-                        MarkupListColumn::Type => Some(
-                            ui.selectable_label(selected, row.kind.label())
-                                .on_hover_text(row.kind.label())
-                                .clicked(),
-                        ),
-                        MarkupListColumn::Author => Some(
-                            ui.selectable_label(selected, truncate(row.author.as_str(), 24))
-                                .on_hover_text(row.author.as_str())
-                                .clicked(),
-                        ),
-                        MarkupListColumn::Subject => Some(
-                            ui.selectable_label(selected, truncate(row.subject.as_str(), 24))
-                                .on_hover_text(row.subject.as_str())
-                                .clicked(),
-                        ),
-                        MarkupListColumn::Summary => Some(
-                            ui.selectable_label(selected, truncate(row.summary.as_str(), 40))
-                                .on_hover_text(row.summary.as_str())
-                                .clicked(),
-                        ),
-                        MarkupListColumn::Date => Some(
-                            ui.selectable_label(selected, format_date(row.created))
-                                .on_hover_text(format_date(row.created).as_str())
-                                .clicked(),
-                        ),
-                        MarkupListColumn::Colour => {
-                            // Colour swatch: the markup's stroke colour, or the
-                            // kind default when the markup is not in the doc.
-                            let colour = project
-                                .active()
-                                .and_then(|d| d.markups.iter().find(|m| m.id == row.id))
-                                .map(|m| m.style.stroke)
-                                .unwrap_or_else(|| row.kind.default_style().stroke);
-                            let (rect, resp) = ui
-                                .allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                            ui.painter().rect_filled(
-                                rect,
-                                2.0,
-                                egui::Color32::from_rgba_unmultiplied(
-                                    colour.r, colour.g, colour.b, colour.a,
-                                ),
-                            );
-                            ui.painter().rect_stroke(
-                                rect,
-                                2.0,
-                                ui.visuals().widgets.inactive.bg_stroke,
-                                egui::StrokeKind::Middle,
-                            );
-                            resp.on_hover_text(format!(
-                                "#{:02X}{:02X}{:02X}",
-                                colour.r, colour.g, colour.b
-                            ));
-                            None
+                match col {
+                    MarkupListColumn::Page => {
+                        let resp = ui.selectable_label(selected, (row.page + 1).to_string());
+                        resp.tooltip(format!("Page {}", row.page + 1));
+                        if resp.clicked() {
+                            clicked = true;
                         }
-                        MarkupListColumn::Layer => {
-                            let layer_label = project
-                                .active()
-                                .and_then(|d| {
-                                    row.layer_id
-                                        .and_then(|id| {
-                                            d.layers
-                                                .iter()
-                                                .find(|l| l.id == id)
-                                                .map(|l| l.name.clone())
-                                        })
-                                        .or_else(|| d.default_layer().map(|l| l.name.clone()))
-                                })
-                                .unwrap_or_else(|| "Default".to_string());
-                            Some(
-                                ui.selectable_label(selected, &layer_label)
-                                    .on_hover_text(&layer_label)
-                                    .clicked(),
-                            )
+                    }
+                    MarkupListColumn::Type => {
+                        let resp = ui.selectable_label(selected, row.kind.label());
+                        resp.tooltip(row.kind.label());
+                        if resp.clicked() {
+                            clicked = true;
                         }
-                        MarkupListColumn::Status => {
-                            // Inline status editor. Locked (or otherwise
-                            // non-editable) markups show a dimmed label.
-                            let editable = project
-                                .active()
-                                .and_then(|d| d.find_markup(row.id))
-                                .map(|m| {
-                                    project
-                                        .active()
-                                        .map(|d| d.is_markup_editable(m))
-                                        .unwrap_or(false)
-                                })
-                                .unwrap_or(false);
-                            if editable {
-                                let mut new_status = row.status;
-                                let response = ComboBox::from_id_salt(format!(
-                                    "markup-row-status-{}-{id_salt}",
-                                    row.id
-                                ))
-                                .selected_text(row.status.label())
-                                .show_ui(ui, |ui| {
-                                    for s in ReviewStatus::ALL.iter() {
-                                        ui.horizontal(|ui| {
-                                            let (rect, _) = ui.allocate_exact_size(
-                                                egui::vec2(12.0, 12.0),
-                                                egui::Sense::hover(),
-                                            );
-                                            ui.painter().circle_filled(
-                                                rect.center(),
-                                                5.0,
-                                                status_color(*s),
-                                            );
-                                            if ui
-                                                .selectable_label(row.status == *s, s.label())
-                                                .clicked()
-                                            {
-                                                new_status = *s;
-                                            }
-                                        });
-                                    }
-                                })
-                                .response;
-                                response.widget_info(|| {
-                                    egui::WidgetInfo::labeled(
-                                        egui::Role::ComboBox,
-                                        response.enabled(),
-                                        "Change status of this markup".to_owned(),
-                                    )
-                                });
-                                if new_status != row.status {
-                                    if let Some(doc) = project.active_mut() {
-                                        doc.apply_status_to(&[row.id], new_status);
-                                    }
-                                    *status_changed = true;
-                                    state.set_status(
-                                        StatusKind::Success,
-                                        format!("Status → {} for 1 markup", new_status.label()),
-                                    );
+                    }
+                    MarkupListColumn::Author => {
+                        let resp = ui.selectable_label(selected, truncate(row.author.as_str(), 24));
+                        resp.tooltip(row.author.as_str());
+                        if resp.clicked() {
+                            clicked = true;
+                        }
+                    }
+                    MarkupListColumn::Subject => {
+                        let resp =
+                            ui.selectable_label(selected, truncate(row.subject.as_str(), 24));
+                        resp.tooltip(row.subject.as_str());
+                        if resp.clicked() {
+                            clicked = true;
+                        }
+                    }
+                    MarkupListColumn::Summary => {
+                        let resp =
+                            ui.selectable_label(selected, truncate(row.summary.as_str(), 40));
+                        resp.tooltip(row.summary.as_str());
+                        if resp.clicked() {
+                            clicked = true;
+                        }
+                    }
+                    MarkupListColumn::Date => {
+                        let date_str = format_date(row.created);
+                        let resp = ui.selectable_label(selected, date_str.clone());
+                        resp.tooltip(date_str);
+                        if resp.clicked() {
+                            clicked = true;
+                        }
+                    }
+                    MarkupListColumn::Colour => {
+                        // Colour swatch: the markup's stroke colour, or the
+                        // kind default when the markup is not in the doc.
+                        let colour = project
+                            .active()
+                            .and_then(|d| d.markups.iter().find(|m| m.id == row.id))
+                            .map(|m| m.style.stroke)
+                            .unwrap_or_else(|| row.kind.default_style().stroke);
+                        let swatch_color = Color::from_rgba(colour.r, colour.g, colour.b, colour.a);
+                        let theme = ui.theme();
+                        let border_color = theme.border;
+
+                        ui.canvas(16.0, 16.0)
+                            .paint(|p| {
+                                let rect = Rect::new(0.0, 0.0, 16.0, 16.0);
+                                p.rounded(rect, 2.0, swatch_color);
+                                p.rounded_stroke(rect, 2.0, 1.0, border_color);
+                            })
+                            .tooltip(format!("#{:02X}{:02X}{:02X}", colour.r, colour.g, colour.b));
+                    }
+                    MarkupListColumn::Layer => {
+                        let layer_label = project
+                            .active()
+                            .and_then(|d| {
+                                row.layer_id
+                                    .and_then(|id| {
+                                        d.layers.iter().find(|l| l.id == id).map(|l| l.name.clone())
+                                    })
+                                    .or_else(|| d.default_layer().map(|l| l.name.clone()))
+                            })
+                            .unwrap_or_else(|| "Default".to_string());
+                        let resp = ui.selectable_label(selected, &layer_label);
+                        resp.tooltip(&layer_label);
+                        if resp.clicked() {
+                            clicked = true;
+                        }
+                    }
+                    MarkupListColumn::Status => {
+                        // Inline status editor. Locked (or otherwise
+                        // non-editable) markups show a dimmed label.
+                        let editable = project
+                            .active()
+                            .and_then(|d| d.find_markup(row.id))
+                            .map(|m| {
+                                project
+                                    .active()
+                                    .map(|d| d.is_markup_editable(m))
+                                    .unwrap_or(false)
+                            })
+                            .unwrap_or(false);
+                        if editable {
+                            let status_options: Vec<_> = ReviewStatus::ALL
+                                .iter()
+                                .map(|s| (*s, s.label().to_string()))
+                                .collect();
+                            let mut new_status = row.status;
+                            let before = new_status;
+                            ui.select(&mut new_status, &status_options);
+                            if new_status != before {
+                                if let Some(doc) = project.active_mut() {
+                                    doc.apply_status_to(&[row.id], new_status);
                                 }
-                            } else {
-                                ui.label(
-                                    RichText::new(row.status.label())
-                                        .color(status_text_color(row.status, dark))
-                                        .weak(),
+                                *status_changed = true;
+                                state.set_status(
+                                    StatusKind::Success,
+                                    format!("Status → {} for 1 markup", new_status.label()),
                                 );
                             }
-                            None
+                        } else {
+                            let color = status_text_color(row.status, dark);
+                            ui.text(row.status.label()).color(color).weak();
                         }
-                    };
-                    if let Some(cell_clicked) = cell_clicked {
-                        clicked |= cell_clicked;
                     }
-                }
-
-                ui.end_row();
-
-                if clicked {
-                    action = Some(MarkupListAction {
-                        id: row.id,
-                        page: row.page,
-                    });
                 }
             }
         });
+
+        if clicked {
+            action = Some(MarkupListAction {
+                id: row.id,
+                page: row.page,
+            });
+        }
+    }
     action
 }
 
@@ -780,7 +631,14 @@ fn render_totals_footer(ui: &mut Ui, project: &Project, filtered: &MarkupList) {
     let Some(doc) = project.active() else {
         return;
     };
-    let mut by_kind: BTreeMap<&'static str, (MeasureKind, f64, MeasureUnit)> = BTreeMap::new();
+    let mut by_kind: BTreeMap<
+        &'static str,
+        (
+            crate::domain::units::MeasureKind,
+            f64,
+            crate::domain::units::MeasureUnit,
+        ),
+    > = BTreeMap::new();
     let mut total_measurements = 0usize;
     let mut count_markers = 0usize;
     for row in filtered.rows() {
@@ -798,10 +656,14 @@ fn render_totals_footer(ui: &mut Ui, project: &Project, filtered: &MarkupList) {
             .pages
             .get(row.page)
             .map(|p| p.scale)
-            .unwrap_or(Scale::PAPER);
+            .unwrap_or(crate::domain::Scale::PAPER);
         let converted = match meas.kind {
-            MeasureKind::Angle | MeasureKind::Count => meas.value_points,
-            MeasureKind::Area => meas.value_points * scale.units_per_point * scale.units_per_point,
+            crate::domain::units::MeasureKind::Angle | crate::domain::units::MeasureKind::Count => {
+                meas.value_points
+            }
+            crate::domain::units::MeasureKind::Area => {
+                meas.value_points * scale.units_per_point * scale.units_per_point
+            }
             _ => scale.points_to_units(meas.value_points),
         };
         let entry = by_kind
@@ -809,16 +671,18 @@ fn render_totals_footer(ui: &mut Ui, project: &Project, filtered: &MarkupList) {
             .or_insert((meas.kind, 0.0, scale.unit));
         entry.1 += converted;
     }
-    ui.horizontal_wrapped(|ui| {
+    ui.row().children(|ui| {
         for (kind, sum, unit) in by_kind.values() {
             let label = match kind {
-                MeasureKind::Length => "Total length".to_string(),
-                MeasureKind::Area => "Total area".to_string(),
-                MeasureKind::Count => format!("Count: {} markers", *sum as usize),
+                crate::domain::units::MeasureKind::Length => "Total length".to_string(),
+                crate::domain::units::MeasureKind::Area => "Total area".to_string(),
+                crate::domain::units::MeasureKind::Count => {
+                    format!("Count: {} markers", *sum as usize)
+                }
                 _ => format!("Total {}", kind.label()),
             };
-            if matches!(kind, MeasureKind::Count) {
-                ui.label(label.to_string());
+            if matches!(kind, crate::domain::units::MeasureKind::Count) {
+                ui.text(label);
             } else {
                 let text = crate::domain::units::format_value_precise(
                     *kind,
@@ -826,13 +690,15 @@ fn render_totals_footer(ui: &mut Ui, project: &Project, filtered: &MarkupList) {
                     *sum,
                     project.settings.precision,
                 );
-                ui.label(format!("{label}: {text}"));
+                ui.text(format!("{label}: {text}"));
             }
         }
-        if count_markers > 0 && !by_kind.contains_key(MeasureKind::Count.label()) {
-            ui.label(format!("Count: {} markers", count_markers));
+        if count_markers > 0
+            && !by_kind.contains_key(crate::domain::units::MeasureKind::Count.label())
+        {
+            ui.text(format!("Count: {} markers", count_markers));
         }
-        ui.label(format!("Measurements: {}", total_measurements));
+        ui.text(format!("Measurements: {}", total_measurements));
     });
 }
 
@@ -859,7 +725,7 @@ fn export_csv(project: &Project, filtered: &MarkupList, state: &mut UiState) {
                     .pages
                     .get(row.page)
                     .map(|p| p.scale)
-                    .unwrap_or(Scale::PAPER);
+                    .unwrap_or(crate::domain::Scale::PAPER);
                 me.label_with(scale.unit, project.settings.precision)
             })
             .unwrap_or_default();

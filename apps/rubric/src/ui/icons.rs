@@ -1,17 +1,15 @@
 //! Icon loading (embedded app icon).
 
-use std::sync::Arc;
-
-use egui::IconData;
+use cpui::Bitmap;
 
 fn png_bytes() -> &'static [u8] {
     include_bytes!("../../../../assets/icons/icon_256.png")
 }
 
-pub fn load_icon() -> IconData {
+pub fn load_icon_bitmap() -> Bitmap {
     let bytes = png_bytes();
-    let img = match image::load_from_memory(bytes) {
-        Ok(img) => img.to_rgba8(),
+    match Bitmap::from_png(bytes) {
+        Ok(bmp) => bmp,
         Err(_) => {
             // Fallback: solid 256x256 tile.
             let mut px = vec![0u8; 256 * 256 * 4];
@@ -21,17 +19,7 @@ pub fn load_icon() -> IconData {
                 v[2] = 69;
                 v[3] = 255;
             }
-            image::RgbaImage::from_raw(256, 256, px).expect("fallback icon")
+            Bitmap::from_rgba(256, 256, px).expect("fallback icon")
         }
-    };
-    let (w, h) = img.dimensions();
-    IconData {
-        rgba: img.into_raw(),
-        width: w,
-        height: h,
     }
-}
-
-pub fn load_icon_arc() -> Arc<IconData> {
-    Arc::new(load_icon())
 }

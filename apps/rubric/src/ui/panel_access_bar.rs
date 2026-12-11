@@ -5,7 +5,7 @@
 //! (`split_wheel.rs`) turns into a drop. Auto-hide collapses the bar to its
 //! narrow form and expands it after a hover dwell.
 
-use egui::{Sense, Ui};
+use cpui::{Align, Button, Style, Ui};
 use std::time::{Duration, Instant};
 
 /// One entry rendered in the access bar.
@@ -73,7 +73,7 @@ impl PanelAccessBar {
         // pointer away collapses it again. The dwell is the 150 ms ease-out
         // window from the spec (AC-15).
         if self.auto_hide {
-            let hovered = ui.ui_contains_pointer();
+            let hovered = ui.is_hovered();
             if hovered {
                 if self.hover_since.is_none() {
                     self.hover_since = Some(Instant::now());
@@ -92,27 +92,30 @@ impl PanelAccessBar {
             self.expanded = true;
         }
 
-        ui.vertical(|ui| {
+        ui.column().gap(4).children(|ui| {
             for (i, entry) in entries.iter().enumerate() {
                 let label = if self.expanded {
                     entry.label.clone()
                 } else {
                     entry.short.clone()
                 };
-                let btn = ui.add_sized(
-                    [ui.available_width(), 26.0],
-                    egui::Button::selectable(entry.visible, label),
-                );
-                if btn.clicked() {
+                let btn = ui
+                    .button(label)
+                    .selected(entry.visible)
+                    .w_fill()
+                    .h(26.0)
+                    .align(Align::Start);
+                let resp = btn.response();
+                if resp.clicked() {
                     action = AccessBarAction::Toggled(i);
                 }
-                if btn.drag_started() {
+                if resp.dragged() {
                     action = AccessBarAction::DragStarted(i);
                 }
                 if self.expanded {
-                    btn.on_hover_text(format!("{} ({})", entry.label, entry.hint));
+                    resp.tooltip(&format!("{} ({})", entry.label, entry.hint));
                 } else {
-                    btn.on_hover_text(format!(
+                    resp.tooltip(&format!(
                         "{} — {} ({})",
                         entry.label, entry.hint, "click to toggle, drag to dock"
                     ));
@@ -121,14 +124,8 @@ impl PanelAccessBar {
         });
 
         // Right-click anywhere on the bar toggles auto-hide (AC-16).
-        if ui
-            .interact(
-                ui.min_rect(),
-                ui.scope_id().with("access_bar_bg"),
-                Sense::click(),
-            )
-            .secondary_clicked()
-        {
+        let bg_resp = ui.interact(Sense::click()).w_fill().h_fill().response();
+        if bg_resp.secondary_clicked() {
             self.auto_hide = !self.auto_hide;
         }
 

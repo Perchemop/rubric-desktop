@@ -1,11 +1,13 @@
-//! Toolbar runtime: builds egui toolbars from a [`ToolbarConfig`] and renders
+//! Toolbar runtime: builds cpui toolbars from a [`ToolbarConfig`] and renders
 //! the Main Toolbar, Quick Access Area, Properties Toolbar and custom toolbars.
 //!
 //! Domain persistence (profile integration) is a hook only at this stage: the
 //! runtime calls `on_change`-style callbacks via the `ToolbarManager::dirty`
 //! flag so the app shell can debounce-save to the profile.
 
-use eframe::egui::Ui;
+use crate::domain::toolbar::{CommandCategory, CommandId, ToolbarLockState};
+use cpui::{Button, IconName, Style, Ui};
+
 /// A single entry in a toolbar.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ToolbarItem {
@@ -58,11 +60,11 @@ pub enum ToolbarDock {
     Float,
 }
 
-/// Runtime manager owning toolbar configs + lock state. Builds egui UI.
+/// Runtime manager owning toolbar configs + lock state. Builds cpui UI.
 #[derive(Debug, Clone, Default)]
 pub struct ToolbarManager {
     pub toolbars: Vec<ToolbarConfig>,
-    pub lock: crate::domain::toolbar::ToolbarLockState,
+    pub lock: ToolbarLockState,
     /// Set when config changed; app shell debounces save (500ms).
     pub dirty: bool,
     /// Last change instant for debounce.
@@ -75,73 +77,67 @@ impl ToolbarManager {
         // Initialize the three predefined toolbars with sensible defaults so
         // the app is usable before any profile is loaded (F-608 AC-05).
         let tool = |id: &str| ToolbarItem::Tool(id.to_string());
-        manager
-            .toolbars
-            .push(crate::ui::toolbar_runtime::ToolbarConfig {
-                id: "main".to_string(),
-                name: "Main Toolbar".to_string(),
-                predefined: true,
-                dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
-                visible: true,
-                items: vec![
-                    tool("sel"),
-                    tool("pan"),
-                    ToolbarItem::Divider,
-                    tool("zi"),
-                    tool("zo"),
-                    tool("zf"),
-                    ToolbarItem::Divider,
-                    tool("hl"),
-                    tool("txt"),
-                    tool("rect"),
-                    tool("ink"),
-                    tool("stamp"),
-                    ToolbarItem::Divider,
-                    tool("ln"),
-                    tool("ar"),
-                    tool("cal"),
-                    ToolbarItem::Divider,
-                    tool("add_cm"),
-                    tool("status"),
-                ],
-                locked_override: None,
-            });
-        manager
-            .toolbars
-            .push(crate::ui::toolbar_runtime::ToolbarConfig {
-                id: "quick_access".to_string(),
-                name: "Quick Access Area".to_string(),
-                predefined: true,
-                dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
-                visible: true,
-                items: vec![
-                    tool("save"),
-                    tool("zi"),
-                    tool("zo"),
-                    tool("zf"),
-                    tool("sel"),
-                    tool("hl"),
-                    tool("ln"),
-                    tool("add_cm"),
-                ],
-                locked_override: None,
-            });
-        manager
-            .toolbars
-            .push(crate::ui::toolbar_runtime::ToolbarConfig {
-                id: "properties".to_string(),
-                name: "Properties Toolbar".to_string(),
-                predefined: true,
-                dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
-                visible: true,
-                items: vec![
-                    tool("copy_prop"),
-                    tool("paste_prop"),
-                    tool("toggle_lock"),
-                    tool("layer"),
-                ],
-                locked_override: None,
-            });
+        manager.toolbars.push(ToolbarConfig {
+            id: "main".to_string(),
+            name: "Main Toolbar".to_string(),
+            predefined: true,
+            dock: ToolbarDock::Top,
+            visible: true,
+            items: vec![
+                tool("sel"),
+                tool("pan"),
+                ToolbarItem::Divider,
+                tool("zi"),
+                tool("zo"),
+                tool("zf"),
+                ToolbarItem::Divider,
+                tool("hl"),
+                tool("txt"),
+                tool("rect"),
+                tool("ink"),
+                tool("stamp"),
+                ToolbarItem::Divider,
+                tool("ln"),
+                tool("ar"),
+                tool("cal"),
+                ToolbarItem::Divider,
+                tool("add_cm"),
+                tool("status"),
+            ],
+            locked_override: None,
+        });
+        manager.toolbars.push(ToolbarConfig {
+            id: "quick_access".to_string(),
+            name: "Quick Access Area".to_string(),
+            predefined: true,
+            dock: ToolbarDock::Top,
+            visible: true,
+            items: vec![
+                tool("save"),
+                tool("zi"),
+                tool("zo"),
+                tool("zf"),
+                tool("sel"),
+                tool("hl"),
+                tool("ln"),
+                tool("add_cm"),
+            ],
+            locked_override: None,
+        });
+        manager.toolbars.push(ToolbarConfig {
+            id: "properties".to_string(),
+            name: "Properties Toolbar".to_string(),
+            predefined: true,
+            dock: ToolbarDock::Top,
+            visible: true,
+            items: vec![
+                tool("copy_prop"),
+                tool("paste_prop"),
+                tool("toggle_lock"),
+                tool("layer"),
+            ],
+            locked_override: None,
+        });
         manager
     }
 
@@ -189,7 +185,7 @@ impl ToolbarManager {
             return false;
         }
         // Lock state affects customization (dialog), not command execution.
-        ui.horizontal(|ui| {
+        ui.row().gap(4).children(|ui| {
             for item in &cfg.items {
                 match item {
                     ToolbarItem::Tool(id) => {
@@ -200,10 +196,10 @@ impl ToolbarManager {
                         }
                     }
                     ToolbarItem::Divider => {
-                        ui.separator();
+                        ui.vertical_separator();
                     }
                     ToolbarItem::Spacer => {
-                        ui.add_space(8.0);
+                        ui.spacer();
                     }
                 }
             }
@@ -219,21 +215,21 @@ impl ToolbarManager {
         if !cfg.visible {
             return false;
         }
-        ui.horizontal(|ui| {
+        ui.row().gap(2).children(|ui| {
             for item in &cfg.items {
                 match item {
                     ToolbarItem::Tool(id) => {
                         let label = Self::command_label(id);
-                        if ui.small_button(label).clicked() {
+                        if ui.button(label).small().clicked() {
                             *_active_command = Some(id.clone());
                             clicked = true;
                         }
                     }
                     ToolbarItem::Divider => {
-                        ui.separator();
+                        ui.vertical_separator();
                     }
                     ToolbarItem::Spacer => {
-                        ui.add_space(4.0);
+                        ui.spacer();
                     }
                 }
             }
@@ -254,21 +250,21 @@ impl ToolbarManager {
         if !cfg.visible {
             return false;
         }
-        ui.horizontal(|ui| {
+        ui.row().gap(2).children(|ui| {
             for item in &cfg.items {
                 match item {
                     ToolbarItem::Tool(id) => {
                         let label = Self::command_label(id);
-                        if ui.small_button(label).clicked() {
+                        if ui.button(label).small().clicked() {
                             *_active_command = Some(id.clone());
                             clicked = true;
                         }
                     }
                     ToolbarItem::Divider => {
-                        ui.separator();
+                        ui.vertical_separator();
                     }
                     ToolbarItem::Spacer => {
-                        ui.add_space(4.0);
+                        ui.spacer();
                     }
                 }
             }
@@ -290,7 +286,7 @@ impl ToolbarManager {
             return false;
         }
         // Lock state affects customization (dialog), not command execution.
-        ui.horizontal(|ui| {
+        ui.row().gap(4).children(|ui| {
             for item in &cfg.items {
                 match item {
                     ToolbarItem::Tool(cmd) => {
@@ -301,10 +297,10 @@ impl ToolbarManager {
                         }
                     }
                     ToolbarItem::Divider => {
-                        ui.separator();
+                        ui.vertical_separator();
                     }
                     ToolbarItem::Spacer => {
-                        ui.add_space(8.0);
+                        ui.spacer();
                     }
                 }
             }
@@ -338,7 +334,7 @@ impl ToolbarManager {
             .map(domain_toolbar)
             .unwrap_or_else(crate::domain::toolbar::ToolbarConfig::main);
 
-        let quick_access_items: Vec<crate::domain::toolbar::CommandId> = self
+        let quick_access_items: Vec<CommandId> = self
             .toolbars
             .iter()
             .find(|t| t.id == "quick_access")
@@ -346,9 +342,7 @@ impl ToolbarManager {
                 tb.items
                     .iter()
                     .filter_map(|i| match i {
-                        ToolbarItem::Tool(id) => {
-                            Some(crate::domain::toolbar::CommandId::new(id.clone()))
-                        }
+                        ToolbarItem::Tool(id) => Some(CommandId::new(id.clone())),
                         _ => None,
                     })
                     .collect()

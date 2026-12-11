@@ -1,7 +1,13 @@
-# Documentation Screenshots Workflow
+# Documentation Screenshots Workflow (DISABLED - migrated to cpui)
 # Generates high-quality PNG screenshots for README, release notes, and
 # documentation via the egui_kittest wgpu renderer (same harness the a11y
-# snapshot job uses). Trigger manually with:
+# snapshot job uses).
+#
+# This workflow is DISABLED because we migrated from egui to cpui.
+# cpui does not have egui_kittest equivalent for snapshot testing.
+# Will be re-enabled when cpui visual regression testing is available.
+#
+# Trigger manually with:
 #   gh workflow run docs-screenshots.yml
 # On a release publish it also attaches the PNGs to that release.
 
@@ -19,9 +25,10 @@ permissions:
 
 jobs:
   generate-screenshots:
-    name: Generate documentation screenshots
+    name: Generate documentation screenshots (DISABLED)
     runs-on: macos-latest # real GPU adapter for the wgpu renderer
     timeout-minutes: 30
+    if: false # DISABLED - cpui doesn't have egui_kittest equivalent
 
     steps:
       - name: Checkout repository

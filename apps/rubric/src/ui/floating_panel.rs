@@ -1,8 +1,8 @@
-//! Floating panel windows — Windowed (native decorations) and Overlay (frameless,
-//! always-on-top) modes.
+// Floating panel windows — Windowed (native decorations) and Overlay (frameless,
+// always-on-top) modes.
 
 use crate::domain::workspace::PanelId;
-use egui::{Context, Ui, Window};
+use cpui::{Button, Dialog, Side, Ui};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FloatMode {
@@ -14,8 +14,8 @@ pub enum FloatMode {
 pub struct FloatingPanelState {
     pub panel: PanelId,
     pub mode: FloatMode,
-    pub pos: egui::Pos2,
-    pub size: egui::Vec2,
+    pub pos: (f32, f32),
+    pub size: (f32, f32),
     pub open: bool,
 }
 
@@ -24,8 +24,8 @@ impl Default for FloatingPanelState {
         Self {
             panel: PanelId::Properties,
             mode: FloatMode::Windowed,
-            pos: egui::Pos2::new(100.0, 100.0),
-            size: egui::Vec2::new(320.0, 240.0),
+            pos: (100.0, 100.0),
+            size: (320.0, 240.0),
             open: false,
         }
     }
@@ -54,23 +54,23 @@ impl FloatingPanelWindow {
     }
 
     /// Render the floating window. Returns true if still open.
-    pub fn show(&mut self, ctx: &Context, ui_content: impl FnOnce(&mut Ui)) -> bool {
+    pub fn show(&mut self, ui: &mut Ui, ui_content: impl FnOnce(&mut Ui)) -> bool {
         if !self.state.open {
             return false;
         }
         let mut open = self.state.open;
         let title = self.state.panel.to_string();
-        let mut window = Window::new(title)
-            .default_pos(self.state.pos)
-            .default_size(self.state.size)
-            .resizable(true);
-        if self.state.mode == FloatMode::Overlay {
-            window = window.title_bar(false);
-        }
+
+        let dialog = ui
+            .dialog(&format!("floating_{}", self.state.panel))
+            .title(&title)
+            .side(Side::Center)
+            .size(self.state.size.0, self.state.size.1);
+
         let mut should_close = false;
-        window.open(&mut open).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(self.state.panel.to_string());
+        dialog.children(|ui| {
+            ui.row().gap(8).children(|ui| {
+                ui.label(&title);
                 if ui.small_button("Mode").clicked() {
                     self.toggle_mode();
                 }
@@ -81,6 +81,7 @@ impl FloatingPanelWindow {
             ui.separator();
             ui_content(ui);
         });
+
         if should_close {
             open = false;
         }

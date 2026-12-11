@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-use eframe::egui::TextureHandle;
+use cpui::Bitmap;
 
 use crate::data::print::print_image;
 use crate::data::render::render_page_to_png_bytes;
@@ -18,8 +18,8 @@ use crate::domain::export_print::{
     ExportPrintError, ExportPrintJob, ExportPrintKind, ExportPrintOutcome, ExportPrintSuccess,
 };
 use crate::domain::geom::Pt;
+use crate::domain::session::{DrawState, UiState};
 use crate::domain::Project;
-use crate::ui::app::{DrawState, UiState};
 
 /// Everything the worker needs to rasterize one page: the small job plus a
 /// cloned snapshot of the state `render_page_to_png_bytes` reads. Cloning at
@@ -40,9 +40,8 @@ pub(crate) struct ExportPrintWorker {
 }
 
 impl ExportPrintWorker {
-    /// Spawn the worker thread. `ctx` is cloned for repaint wakes.
-    pub(crate) fn spawn(ctx: &egui::Context) -> Self {
-        let ctx = ctx.clone();
+    /// Spawn the worker thread. `waker` is cloned for repaint wakes.
+    pub(crate) fn spawn(waker: cpui::Waker) -> Self {
         let (jobs, job_rx) = mpsc::channel::<ExportPrintRequest>();
         let (result_tx, results) = mpsc::channel::<ExportPrintOutcome>();
 
@@ -53,7 +52,7 @@ impl ExportPrintWorker {
                 let outcome = run_request(&req);
                 let _ = result_tx.send(outcome);
                 // Wake the UI so it picks up the result on the next frame.
-                ctx.request_repaint();
+                waker.wake();
             }
         });
 
@@ -91,7 +90,7 @@ fn run_request(req: &ExportPrintRequest) -> ExportPrintOutcome {
 /// Rasterize the requested page and write the PNG to the job's output path.
 fn export_png(req: &ExportPrintRequest) -> Result<ExportPrintSuccess, ExportPrintError> {
     let mut project = req.project.clone();
-    let mut page_textures: HashMap<String, TextureHandle> = HashMap::new();
+    let mut page_textures: HashMap<String, Bitmap> = HashMap::new();
     let mut failed_page_textures: HashSet<String> = HashSet::new();
     let mut bg_error: Option<String> = None;
     let mut last_page_pos: Option<Pt> = None;
@@ -129,7 +128,7 @@ fn export_png(req: &ExportPrintRequest) -> Result<ExportPrintSuccess, ExportPrin
 /// command, then remove the temporary PNG regardless of the outcome.
 fn print(req: &ExportPrintRequest) -> Result<ExportPrintSuccess, ExportPrintError> {
     let mut project = req.project.clone();
-    let mut page_textures: HashMap<String, TextureHandle> = HashMap::new();
+    let mut page_textures: HashMap<String, Bitmap> = HashMap::new();
     let mut failed_page_textures: HashSet<String> = HashSet::new();
     let mut bg_error: Option<String> = None;
     let mut last_page_pos: Option<Pt> = None;

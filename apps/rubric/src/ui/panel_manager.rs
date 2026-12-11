@@ -5,7 +5,6 @@
 
 use crate::domain::workspace::PanelId;
 use crate::domain::{PanelLayout, Region, WorkspaceState};
-use egui::Context;
 
 /// A 4-zone split target used by the Split Wheel overlay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,9 +152,5 @@ impl PanelManager {
 
     pub fn is_visible(&self, panel: PanelId) -> bool {
         self.workspace.open.contains(&panel) || self.workspace.floating.contains_key(&panel)
-    }
-
-    pub fn _ctx(&self) -> Option<&Context> {
-        None
     }
 }

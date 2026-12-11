@@ -45,7 +45,9 @@ pub enum ProfileError {
     InvalidPath(String),
 
     /// Maximum profile count reached.
-    #[error("Maximum {max} profiles reached ({current} already exist). Delete unused profiles to create more.")]
+    #[error(
+        "Maximum {max} profiles reached ({current} already exist). Delete unused profiles to create more."
+    )]
     ProfileLimit { max: usize, current: usize },
 }
 

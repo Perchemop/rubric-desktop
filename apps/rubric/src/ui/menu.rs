@@ -9,18 +9,109 @@
 //! single path in `RubricApp` performs the work and owns history snapshots and
 //! status text.
 
-use eframe::egui::{self, Ui};
+use cpui::{Key, KeyCode, Mods, Shortcut, Ui};
 
 use crate::domain::project;
 use crate::domain::{
-    markup::ReviewStatus, takeoff::ConditionKind, units::MeasureKind, EditorAction, Tool,
+    markup::ReviewStatus,
+    session::{StatusKind, UiState},
+    takeoff::ConditionKind,
+    units::MeasureKind,
+    EditorAction, Tool,
 };
-use crate::ui::app::{StatusKind, UiState};
 
 /// Menu label for a tool. `Select` has no markup kind, so it is named
 /// explicitly; every other tool uses its kind label.
 pub(crate) fn tool_label(tool: Tool) -> &'static str {
     project::tool_meta(tool).map(|m| m.label).unwrap_or("Tool")
+}
+
+/// Convert a shortcut hint string (e.g. "Ctrl+Z", "Del") to a cpui `Shortcut`.
+fn parse_shortcut_hint(hint: &str) -> Option<Shortcut> {
+    let hint = hint.trim();
+    if hint.is_empty() {
+        return None;
+    }
+    // Parse modifiers and key
+    let parts: Vec<&str> = hint.split('+').collect();
+    if parts.is_empty() {
+        return None;
+    }
+    let key_part = parts.last().unwrap().trim();
+    let mut mods = Mods::default();
+    for part in &parts[..parts.len() - 1] {
+        match part.trim().to_lowercase().as_str() {
+            "ctrl" | "control" => mods.ctrl = true,
+            "cmd" | "command" | "mod" | "super" => mods.cmd = true,
+            "shift" => mods.shift = true,
+            "alt" | "option" => mods.alt = true,
+            _ => {}
+        }
+    }
+    let key_code = match key_part.to_lowercase().as_str() {
+        "del" | "delete" => KeyCode::Named(Key::Delete),
+        "z" => KeyCode::Char('z'),
+        "y" => KeyCode::Char('y'),
+        "d" => KeyCode::Char('d'),
+        "a" => KeyCode::Char('a'),
+        "c" => KeyCode::Char('c'),
+        "v" => KeyCode::Char('v'),
+        "x" => KeyCode::Char('x'),
+        "s" => KeyCode::Char('s'),
+        "n" => KeyCode::Char('n'),
+        "o" => KeyCode::Char('o'),
+        "p" => KeyCode::Char('p'),
+        "q" => KeyCode::Char('q'),
+        "u" => KeyCode::Char('u'),
+        "h" => KeyCode::Char('h'),
+        "r" => KeyCode::Char('r'),
+        "m" => KeyCode::Char('m'),
+        "t" => KeyCode::Char('t'),
+        "k" => KeyCode::Char('k'),
+        "1" => KeyCode::Char('1'),
+        "2" => KeyCode::Char('2'),
+        "3" => KeyCode::Char('3'),
+        "4" => KeyCode::Char('4'),
+        "5" => KeyCode::Char('5'),
+        "6" => KeyCode::Char('6'),
+        "7" => KeyCode::Char('7'),
+        "8" => KeyCode::Char('8'),
+        "9" => KeyCode::Char('9'),
+        "0" => KeyCode::Char('0'),
+        "f1" => KeyCode::Named(Key::F1),
+        "f2" => KeyCode::Named(Key::F2),
+        "f3" => KeyCode::Named(Key::F3),
+        "f4" => KeyCode::Named(Key::F4),
+        "f5" => KeyCode::Named(Key::F5),
+        "f6" => KeyCode::Named(Key::F6),
+        "f7" => KeyCode::Named(Key::F7),
+        "f8" => KeyCode::Named(Key::F8),
+        "f9" => KeyCode::Named(Key::F9),
+        "f10" => KeyCode::Named(Key::F10),
+        "f11" => KeyCode::Named(Key::F11),
+        "f12" => KeyCode::Named(Key::F12),
+        "enter" => KeyCode::Named(Key::Enter),
+        "escape" | "esc" => KeyCode::Named(Key::Escape),
+        "tab" => KeyCode::Named(Key::Tab),
+        "space" => KeyCode::Named(Key::Space),
+        "backspace" => KeyCode::Named(Key::Backspace),
+        "up" => KeyCode::Named(Key::Up),
+        "down" => KeyCode::Named(Key::Down),
+        "left" => KeyCode::Named(Key::Left),
+        "right" => KeyCode::Named(Key::Right),
+        "home" => KeyCode::Named(Key::Home),
+        "end" => KeyCode::Named(Key::End),
+        "pageup" => KeyCode::Named(Key::PageUp),
+        "pagedown" => KeyCode::Named(Key::PageDown),
+        _ if key_part.len() == 1 => {
+            KeyCode::Char(key_part.chars().next().unwrap().to_ascii_lowercase())
+        }
+        _ => return None,
+    };
+    Some(Shortcut {
+        mods,
+        key: key_code,
+    })
 }
 
 /// Record `action` on `ui_state` when its menu entry is clicked.
@@ -34,13 +125,15 @@ fn action_button(ui: &mut Ui, ui_state: &mut UiState, action: EditorAction) {
     }
     // Show the keyboard shortcut on the right when the action has one
     // (full-app audit M5).
-    let mut button = egui::Button::new(action.label());
-    if let Some(shortcut) = action.shortcut_hint() {
-        button = button.shortcut_text(shortcut);
+    let mut item = ui.menu_item(action.label());
+    if let Some(shortcut_hint) = action.shortcut_hint() {
+        if let Some(shortcut) = parse_shortcut_hint(shortcut_hint) {
+            item = item.shortcut(shortcut);
+        }
     }
-    if ui.add_enabled(enabled, button).clicked() {
+    if item.disabled(!enabled).clicked() {
         ui_state.pending_action = Some(action);
-        ui.close();
+        // Menu closes automatically when an item is chosen
     }
 }
 
@@ -57,15 +150,15 @@ pub(crate) fn draw_selection_commands(ui: &mut Ui, ui_state: &mut UiState) {
         action_button(ui, ui_state, action);
     }
 
-    ui.separator();
+    ui.menu_separator();
 
     for action in [EditorAction::CopyProperties, EditorAction::PasteProperties] {
         action_button(ui, ui_state, action);
     }
 
-    ui.separator();
+    ui.menu_separator();
 
-    ui.menu_button("Order", |ui| {
+    ui.submenu("Order").children(|ui| {
         for action in [
             EditorAction::BringForward,
             EditorAction::SendBackward,
@@ -76,7 +169,7 @@ pub(crate) fn draw_selection_commands(ui: &mut Ui, ui_state: &mut UiState) {
         }
     });
 
-    ui.menu_button("Batch Status", |ui| {
+    ui.submenu("Batch Status").children(|ui| {
         for status in ReviewStatus::ALL {
             action_button(ui, ui_state, EditorAction::BatchStatus(status));
         }
@@ -158,19 +251,19 @@ pub(crate) fn draw_assign_condition_menu(
         false
     });
 
-    ui.menu_button("Assign to condition", |ui| {
+    ui.submenu("Assign to condition").children(|ui| {
         for (cond_id, cond_name, cond_kind) in conditions {
             let label = format!("{} ({})", cond_name, cond_kind.label());
             // action_button already sets pending_action and closes
-            if ui.button(&label).clicked() {
+            if ui.menu_item(label).clicked() {
                 ui_state.pending_action = Some(EditorAction::AssignToCondition(cond_id));
-                ui.close();
+                // Menu closes automatically when an item is chosen
             }
             // Add a small kind indicator - the action_button handles the click
         }
 
         if has_assigned {
-            ui.separator();
+            ui.menu_separator();
             action_button(ui, ui_state, EditorAction::UnassignFromConditions);
         }
     });
@@ -186,26 +279,32 @@ pub(crate) fn draw_editor_context_menu(
     draw_assign_condition_menu(ui, ui_state, project);
 
     // Tool submenu — reuses the F-601 shortcut keys for discoverability.
-    ui.menu_button("Tool", |ui| {
+    ui.submenu("Tool").children(|ui| {
         for tool in Tool::ALL {
             let selected = ui_state.active_tool == tool;
             let text = match tool.shortcut_key() {
                 Some(key) => format!("{}\t{}", tool_label(tool), key.to_ascii_uppercase()),
                 None => tool_label(tool).to_string(),
             };
-            if ui.selectable_label(selected, text).clicked() {
+            // Convert the single-key shortcut to a cpui Shortcut (no modifiers)
+            let shortcut = tool.shortcut_key().map(|k| Shortcut::new(k));
+            let mut item = ui.menu_item(text);
+            if let Some(sc) = shortcut {
+                item = item.shortcut(sc);
+            }
+            if item.checked(selected).clicked() {
                 ui_state.active_tool = tool;
                 ui_state.set_status(StatusKind::Info, format!("Tool: {}", tool_label(tool)));
-                ui.close();
+                // Menu closes automatically when an item is chosen
             }
         }
     });
 
-    ui.separator();
+    ui.menu_separator();
 
     draw_selection_commands(ui, ui_state);
 
-    ui.separator();
+    ui.menu_separator();
 
     // History and view actions. History actions are additionally gated on the
     // per-frame enablement snapshot (audit M19): with an empty stack Undo and
@@ -220,12 +319,15 @@ pub(crate) fn draw_editor_context_menu(
     ] {
         let enabled = history_ok
             && action.is_enabled(ui_state.selected.len(), ui_state.style_clipboard.is_some());
-        if ui
-            .add_enabled(enabled, egui::Button::new(action.label()))
-            .clicked()
-        {
+        let mut item = ui.menu_item(action.label());
+        if let Some(shortcut_hint) = action.shortcut_hint() {
+            if let Some(shortcut) = parse_shortcut_hint(shortcut_hint) {
+                item = item.shortcut(shortcut);
+            }
+        }
+        if item.disabled(!enabled).clicked() {
             ui_state.pending_action = Some(action);
-            ui.close();
+            // Menu closes automatically when an item is chosen
         }
     }
 }

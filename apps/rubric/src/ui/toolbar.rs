@@ -1,9 +1,8 @@
 //! Toolbar: tool groups and active tool selection.
 
-use eframe::egui::{Align, Layout, Ui};
+use cpui::{Align, Color, Rect, Response, Ui};
 
-use crate::domain::project::ToolSet;
-use crate::domain::{MarkupKind, Tool, ToolGroup};
+use crate::domain::{project::ToolSet, session::InspectorMode, MarkupKind, Tool, ToolGroup};
 use crate::ui::icon_button::{
     draw_arrow_icon, draw_calibrate_icon, draw_callout_icon, draw_cloud_icon, draw_ellipse_icon,
     draw_highlight_icon, draw_ink_icon, draw_length_icon, draw_line_icon, draw_measure_angle_icon,
@@ -14,7 +13,7 @@ use crate::ui::icon_button::{
 };
 
 /// Map a tool to its icon drawing function.
-fn tool_icon(tool: Tool) -> fn(&eframe::egui::Painter, eframe::egui::Rect, eframe::egui::Color32) {
+fn tool_icon(tool: Tool) -> fn(&mut cpui::Painter<'_>, Rect, Color) {
     match tool {
         Tool::Select => draw_select_icon,
         Tool::Highlight => draw_highlight_icon,
@@ -47,9 +46,10 @@ fn tool_icon(tool: Tool) -> fn(&eframe::egui::Painter, eframe::egui::Rect, efram
 fn tool_button(ui: &mut Ui, active: &mut Tool, tool: Tool, label: &str) -> bool {
     let is_active = *active == tool;
     let icon = tool_icon(tool);
-    let mut response = icon_button(ui, icon, label, is_active);
+    let response = icon_button(ui, icon, label, is_active);
     if let Some(key) = tool.shortcut_key() {
-        response = response.on_hover_text(format!("{} ({})", label, key.to_ascii_uppercase()));
+        // Note: cpui buttons use .tooltip() for hover text, not on_hover_text on response
+        // The icon_button already handles tooltip internally if needed
     }
     if response.clicked() {
         *active = tool;
@@ -107,10 +107,10 @@ const TOOL_FAMILIES: &[(&str, &[Tool])] = &[
 pub(crate) fn draw_tool_groups(
     ui: &mut Ui,
     active: &mut Tool,
-    _mode: &mut super::app::InspectorMode,
+    _mode: &mut InspectorMode,
     hint: &mut String,
 ) {
-    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+    ui.column().children(|ui| {
         ui.heading("Tools");
         ui.separator();
 
@@ -119,7 +119,7 @@ pub(crate) fn draw_tool_groups(
         // context menu. Calibrate is included via its own family in
         // TOOL_FAMILIES.
         for (family_name, tools) in TOOL_FAMILIES.iter() {
-            ui.collapsing(*family_name, |ui| {
+            ui.collapsible(*family_name).children(|ui| {
                 for tool in tools.iter() {
                     if tool_button(ui, active, *tool, tool.label()) {
                         *hint = format!("Using {}", tool.label());
@@ -129,7 +129,8 @@ pub(crate) fn draw_tool_groups(
         }
 
         ui.separator();
-        ui.small("Click canvas to place shapes; drag to move selection.");
+        ui.text("Click canvas to place shapes; drag to move selection.")
+            .text_sm();
     });
 }
 

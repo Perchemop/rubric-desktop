@@ -5,7 +5,7 @@ use crate::ui::app::RubricApp;
 
 impl RubricApp {
     /// Apply a complete profile to the application state.
-    pub fn apply_profile(&mut self, ctx: &egui::Context, profile: &Profile) -> anyhow::Result<()> {
+    pub fn apply_profile(&mut self, profile: &Profile) -> anyhow::Result<()> {
         // Apply panel layout
         self.panel_manager
             .apply_layout(profile.panel_layout.clone());
@@ -14,24 +14,24 @@ impl RubricApp {
         self.apply_toolbar_layout(&profile.toolbar_layout);
 
         // Apply measurement defaults
-        self.ui.unit = profile.measurement_defaults.unit;
+        self.ui_state.unit = profile.measurement_defaults.unit;
         self.history.current_mut().settings.precision = profile.measurement_defaults.precision;
         if let Some(scale) = profile.measurement_defaults.scale {
             if let Some(page) = self.active_doc_mut().and_then(|doc| doc.pages.first_mut()) {
                 page.scale = scale;
             }
         }
-        self.ui.grid = profile.measurement_defaults.grid;
+        self.ui_state.grid = profile.measurement_defaults.grid;
         // rulers_visible is tracked via grid.snap
 
         // Apply canvas settings
-        self.ui.zoom = profile.canvas_settings.zoom;
+        self.ui_state.zoom = profile.canvas_settings.zoom;
         // ruler_visible and guides_visible are tracked via grid.snap
         // background_color would need a canvas_background field
 
         // Apply theme override
         if let Some(theme) = profile.theme_override {
-            self.set_theme(ctx, theme);
+            self.set_theme(theme);
         }
 
         // Update active profile name
