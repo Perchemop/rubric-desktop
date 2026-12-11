@@ -2,11 +2,7 @@
 
 use cpui::{Align, Color, Rect, Response, Ui};
 
-use crate::domain::{
-    project::ToolSet,
-    session::InspectorMode,
-    MarkupKind, Tool, ToolGroup,
-};
+use crate::domain::{project::ToolSet, session::InspectorMode, MarkupKind, Tool, ToolGroup};
 use crate::ui::icon_button::{
     draw_arrow_icon, draw_calibrate_icon, draw_callout_icon, draw_cloud_icon, draw_ellipse_icon,
     draw_highlight_icon, draw_ink_icon, draw_length_icon, draw_line_icon, draw_measure_angle_icon,
@@ -133,7 +129,8 @@ pub(crate) fn draw_tool_groups(
         }
 
         ui.separator();
-        ui.text("Click canvas to place shapes; drag to move selection.").text_sm();
+        ui.text("Click canvas to place shapes; drag to move selection.")
+            .text_sm();
     });
 }
 

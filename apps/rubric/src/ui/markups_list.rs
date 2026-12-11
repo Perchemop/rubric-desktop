@@ -16,7 +16,7 @@ use cpui::{Align, Color, Layout, Rect, Response, Ui, Vec2};
 use uuid::Uuid;
 
 use crate::domain::{
-    session::{StatusKind, MarkupLayerFilter, UiState},
+    session::{MarkupLayerFilter, StatusKind, UiState},
     MarkupGroupKey, MarkupKind, MarkupList, MarkupListFilter, MarkupListSort, Project,
     ReviewStatus, NONE_LABEL,
 };
@@ -262,28 +262,39 @@ pub(crate) fn draw_markups_list(
 
         // Status filter
         let status_options: Vec<_> = std::iter::once((None, "All statuses".to_string()))
-            .chain(ReviewStatus::ALL.iter().map(|s| (Some(*s), s.label().to_string())))
+            .chain(
+                ReviewStatus::ALL
+                    .iter()
+                    .map(|s| (Some(*s), s.label().to_string())),
+            )
             .collect();
-        ui.select(&mut state.markup_status, &status_options).w_fill();
+        ui.select(&mut state.markup_status, &status_options)
+            .w_fill();
 
         // Author filter
         let author_options: Vec<_> = std::iter::once((None, "All authors".to_string()))
             .chain(authors.iter().map(|a| (Some(a.clone()), a.clone())))
             .collect();
-        ui.select(&mut state.markup_author, &author_options).w_fill();
+        ui.select(&mut state.markup_author, &author_options)
+            .w_fill();
 
         // Subject filter
         let subject_options: Vec<_> = std::iter::once((None, "All subjects".to_string()))
             .chain(subjects.iter().map(|s| (Some(s.clone()), s.clone())))
             .collect();
-        ui.select(&mut state.markup_subject, &subject_options).w_fill();
+        ui.select(&mut state.markup_subject, &subject_options)
+            .w_fill();
     });
 
     // Row 2: Kind, Page, Layer, Sort, Group
     ui.row().gap(8).children(|ui| {
         // Kind filter
         let kind_options: Vec<_> = std::iter::once((None, "All kinds".to_string()))
-            .chain(MarkupKind::ALL.iter().map(|k| (Some(*k), k.label().to_string())))
+            .chain(
+                MarkupKind::ALL
+                    .iter()
+                    .map(|k| (Some(*k), k.label().to_string())),
+            )
             .collect();
         ui.select(&mut state.markup_kind, &kind_options).w_fill();
 
@@ -294,22 +305,35 @@ pub(crate) fn draw_markups_list(
         ui.select(&mut state.markup_page, &page_options).w_fill();
 
         // Layer filter
-        let layer_options: Vec<_> = std::iter::once((MarkupLayerFilter::All, "All layers".to_string()))
-            .chain(std::iter::once((
-                MarkupLayerFilter::DefaultLayer,
-                format!("{default_layer_name} (default)"),
-            )))
-            .chain(doc.layers.iter().skip(1).map(|l| (MarkupLayerFilter::Layer(l.id), l.name.clone())))
-            .collect();
+        let layer_options: Vec<_> =
+            std::iter::once((MarkupLayerFilter::All, "All layers".to_string()))
+                .chain(std::iter::once((
+                    MarkupLayerFilter::DefaultLayer,
+                    format!("{default_layer_name} (default)"),
+                )))
+                .chain(
+                    doc.layers
+                        .iter()
+                        .skip(1)
+                        .map(|l| (MarkupLayerFilter::Layer(l.id), l.name.clone())),
+                )
+                .collect();
         ui.select(&mut state.markup_layer, &layer_options).w_fill();
 
         // Sort filter
-        let sort_options: Vec<_> = MarkupListSort::ALL.iter().map(|s| (*s, s.label().to_string())).collect();
+        let sort_options: Vec<_> = MarkupListSort::ALL
+            .iter()
+            .map(|s| (*s, s.label().to_string()))
+            .collect();
         ui.select(&mut state.markup_sort, &sort_options).w_fill();
 
         // Group filter
         let group_options: Vec<_> = std::iter::once((None, "None".to_string()))
-            .chain(MarkupGroupKey::ALL.iter().map(|k| (Some(*k), k.label().to_string())))
+            .chain(
+                MarkupGroupKey::ALL
+                    .iter()
+                    .map(|k| (Some(*k), k.label().to_string())),
+            )
             .collect();
         ui.select(&mut state.markup_group, &group_options).w_fill();
     });
@@ -326,7 +350,8 @@ pub(crate) fn draw_markups_list(
             "Showing {} markup{plural} of {}",
             filtered.len(),
             all.len()
-        )).text_sm();
+        ))
+        .text_sm();
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui.button("Export CSV…").clicked() {
                 export_csv(project, &filtered, state);
@@ -339,7 +364,10 @@ pub(crate) fn draw_markups_list(
     if selected_count > 1 {
         ui.row().children(|ui| {
             ui.text(format!("{} selected:", selected_count));
-            let batch_options: Vec<_> = ReviewStatus::ALL.iter().map(|s| (*s, s.label().to_string())).collect();
+            let batch_options: Vec<_> = ReviewStatus::ALL
+                .iter()
+                .map(|s| (*s, s.label().to_string()))
+                .collect();
             let mut batch_status = ReviewStatus::Approved; // default
             let before = batch_status;
             ui.select(&mut batch_status, &batch_options);
@@ -364,7 +392,11 @@ pub(crate) fn draw_markups_list(
                 status_changed = true;
                 state.set_status(
                     StatusKind::Success,
-                    format!("Batch status → {} for {} markup(s)", batch_status.label(), selected_count),
+                    format!(
+                        "Batch status → {} for {} markup(s)",
+                        batch_status.label(),
+                        selected_count
+                    ),
                 );
             }
         });
@@ -488,14 +520,16 @@ fn render_rows(
                         }
                     }
                     MarkupListColumn::Subject => {
-                        let resp = ui.selectable_label(selected, truncate(row.subject.as_str(), 24));
+                        let resp =
+                            ui.selectable_label(selected, truncate(row.subject.as_str(), 24));
                         resp.tooltip(row.subject.as_str());
                         if resp.clicked() {
                             clicked = true;
                         }
                     }
                     MarkupListColumn::Summary => {
-                        let resp = ui.selectable_label(selected, truncate(row.summary.as_str(), 40));
+                        let resp =
+                            ui.selectable_label(selected, truncate(row.summary.as_str(), 40));
                         resp.tooltip(row.summary.as_str());
                         if resp.clicked() {
                             clicked = true;
@@ -521,11 +555,13 @@ fn render_rows(
                         let theme = ui.theme();
                         let border_color = theme.border;
 
-                        ui.canvas(16.0, 16.0).paint(|p| {
-                            let rect = Rect::new(0.0, 0.0, 16.0, 16.0);
-                            p.rounded(rect, 2.0, swatch_color);
-                            p.rounded_stroke(rect, 2.0, 1.0, border_color);
-                        }).tooltip(format!("#{:02X}{:02X}{:02X}", colour.r, colour.g, colour.b));
+                        ui.canvas(16.0, 16.0)
+                            .paint(|p| {
+                                let rect = Rect::new(0.0, 0.0, 16.0, 16.0);
+                                p.rounded(rect, 2.0, swatch_color);
+                                p.rounded_stroke(rect, 2.0, 1.0, border_color);
+                            })
+                            .tooltip(format!("#{:02X}{:02X}{:02X}", colour.r, colour.g, colour.b));
                     }
                     MarkupListColumn::Layer => {
                         let layer_label = project
@@ -533,10 +569,7 @@ fn render_rows(
                             .and_then(|d| {
                                 row.layer_id
                                     .and_then(|id| {
-                                        d.layers
-                                            .iter()
-                                            .find(|l| l.id == id)
-                                            .map(|l| l.name.clone())
+                                        d.layers.iter().find(|l| l.id == id).map(|l| l.name.clone())
                                     })
                                     .or_else(|| d.default_layer().map(|l| l.name.clone()))
                             })
@@ -561,7 +594,10 @@ fn render_rows(
                             })
                             .unwrap_or(false);
                         if editable {
-                            let status_options: Vec<_> = ReviewStatus::ALL.iter().map(|s| (*s, s.label().to_string())).collect();
+                            let status_options: Vec<_> = ReviewStatus::ALL
+                                .iter()
+                                .map(|s| (*s, s.label().to_string()))
+                                .collect();
                             let mut new_status = row.status;
                             let before = new_status;
                             ui.select(&mut new_status, &status_options);
@@ -599,7 +635,14 @@ fn render_totals_footer(ui: &mut Ui, project: &Project, filtered: &MarkupList) {
     let Some(doc) = project.active() else {
         return;
     };
-    let mut by_kind: BTreeMap<&'static str, (crate::domain::units::MeasureKind, f64, crate::domain::units::MeasureUnit)> = BTreeMap::new();
+    let mut by_kind: BTreeMap<
+        &'static str,
+        (
+            crate::domain::units::MeasureKind,
+            f64,
+            crate::domain::units::MeasureUnit,
+        ),
+    > = BTreeMap::new();
     let mut total_measurements = 0usize;
     let mut count_markers = 0usize;
     for row in filtered.rows() {
@@ -619,8 +662,12 @@ fn render_totals_footer(ui: &mut Ui, project: &Project, filtered: &MarkupList) {
             .map(|p| p.scale)
             .unwrap_or(crate::domain::Scale::PAPER);
         let converted = match meas.kind {
-            crate::domain::units::MeasureKind::Angle | crate::domain::units::MeasureKind::Count => meas.value_points,
-            crate::domain::units::MeasureKind::Area => meas.value_points * scale.units_per_point * scale.units_per_point,
+            crate::domain::units::MeasureKind::Angle | crate::domain::units::MeasureKind::Count => {
+                meas.value_points
+            }
+            crate::domain::units::MeasureKind::Area => {
+                meas.value_points * scale.units_per_point * scale.units_per_point
+            }
             _ => scale.points_to_units(meas.value_points),
         };
         let entry = by_kind
@@ -633,7 +680,9 @@ fn render_totals_footer(ui: &mut Ui, project: &Project, filtered: &MarkupList) {
             let label = match kind {
                 crate::domain::units::MeasureKind::Length => "Total length".to_string(),
                 crate::domain::units::MeasureKind::Area => "Total area".to_string(),
-                crate::domain::units::MeasureKind::Count => format!("Count: {} markers", *sum as usize),
+                crate::domain::units::MeasureKind::Count => {
+                    format!("Count: {} markers", *sum as usize)
+                }
                 _ => format!("Total {}", kind.label()),
             };
             if matches!(kind, crate::domain::units::MeasureKind::Count) {
@@ -648,7 +697,9 @@ fn render_totals_footer(ui: &mut Ui, project: &Project, filtered: &MarkupList) {
                 ui.text(format!("{label}: {text}"));
             }
         }
-        if count_markers > 0 && !by_kind.contains_key(crate::domain::units::MeasureKind::Count.label()) {
+        if count_markers > 0
+            && !by_kind.contains_key(crate::domain::units::MeasureKind::Count.label())
+        {
             ui.text(format!("Count: {} markers", count_markers));
         }
         ui.text(format!("Measurements: {}", total_measurements));

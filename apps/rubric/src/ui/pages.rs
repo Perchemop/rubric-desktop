@@ -3,7 +3,7 @@
 //! The sidebar only renders when a document is open and has pages; a project
 //! with no PDF still shows numbered placeholders so navigation stays available.
 
-use cpui::{Button, Color, FontId, Rect, Sense, StrokeKind, TextureHandle, Ui, Vec2, Align2};
+use cpui::{Align2, Button, Color, FontId, Rect, Sense, StrokeKind, TextureHandle, Ui, Vec2};
 
 use crate::data::render_worker::RenderWorker;
 use crate::domain::thumb_layout;

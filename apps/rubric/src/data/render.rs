@@ -16,8 +16,8 @@ use image::ImageFormat;
 use crate::data::error::DataError;
 use crate::data::pdf;
 use crate::domain::geom::Pt;
-use crate::domain::Project;
 use crate::domain::session::{DrawState, UiState};
+use crate::domain::Project;
 use crate::ui::canvas;
 
 /// Dots per inch used by page-image export and print rasterisation.
@@ -55,12 +55,7 @@ pub(crate) fn render_page_to_png_bytes(
     // Page background texture (loaded now that we have a ctx). A failure here
     // is reported instead of silently exporting a blank page (audit M4).
     if let Some(pdf_path) = &project.source_pdf {
-        load_page_background(
-            pdf_path,
-            ui_state.current_page,
-            page.width,
-            page_textures,
-        )?;
+        load_page_background(pdf_path, ui_state.current_page, page.width, page_textures)?;
     }
 
     // Export/print must rasterise the page itself, not the editor view: the

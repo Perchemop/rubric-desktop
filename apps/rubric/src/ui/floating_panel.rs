@@ -60,17 +60,18 @@ impl FloatingPanelWindow {
         }
         let mut open = self.state.open;
         let title = self.state.panel.to_string();
-        
-        let dialog = ui.dialog(&format!("floating_{}", self.state.panel))
+
+        let dialog = ui
+            .dialog(&format!("floating_{}", self.state.panel))
             .title(&title)
             .side(Side::Center)
             .size(self.state.size.x, self.state.size.y);
-        
+
         if self.state.mode == FloatMode::Overlay {
             // For overlay mode, we'd use a sheet or drawer
             // For now, just use a dialog without title bar
         }
-        
+
         let mut should_close = false;
         dialog.children(|ui| {
             ui.row().gap(8).children(|ui| {

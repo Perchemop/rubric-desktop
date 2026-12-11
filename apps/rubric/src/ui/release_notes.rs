@@ -4,7 +4,7 @@
 //! (`docs/tokens.json`) are embedded at build time so the popup works in a
 //! packaged binary, not only in a source checkout.
 
-use cpui::{Button, Dialog, Scroll, Side, Ui, Align, Layout};
+use cpui::{Align, Button, Dialog, Layout, Scroll, Side, Ui};
 
 use crate::ui::app::RubricApp;
 use crate::ui::theme;
@@ -114,7 +114,8 @@ pub fn draw_release_notes(app: &mut RubricApp, ui: &mut Ui) {
     }
 
     let mut open = true;
-    let dialog = ui.dialog("release_notes")
+    let dialog = ui
+        .dialog("release_notes")
         .title("Release Notes")
         .side(Side::Center)
         .size(720.0, 560.0)
@@ -126,8 +127,7 @@ pub fn draw_release_notes(app: &mut RubricApp, ui: &mut Ui) {
         ui.separator();
 
         let current_version = env!("CARGO_PKG_VERSION");
-        let ledger: serde_json::Value =
-            serde_json::from_str(EMBEDDED_TOKENS).unwrap_or_default();
+        let ledger: serde_json::Value = serde_json::from_str(EMBEDDED_TOKENS).unwrap_or_default();
         let total = ledger
             .get("total_tokens_since_start")
             .and_then(|v| v.as_u64())

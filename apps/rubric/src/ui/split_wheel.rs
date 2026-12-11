@@ -95,12 +95,12 @@ impl SplitWheelOverlay {
         let hot = Color::rgb(255, 200, 90);
 
         let rect = Rect::from_center_size(self.center, Vec2::splat(self.size));
-        
+
         // Draw using custom area
         ui.custom_area(|p| {
             let center = self.center;
             let size = self.size;
-            
+
             p.circle_filled(center, size * 0.62, fade(accent.alpha(0.25)));
             p.rect_stroke(rect, 6.0, (1.5, fade(accent)), cpui::StrokeKind::Inside);
 

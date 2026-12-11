@@ -5,8 +5,8 @@
 //! runtime calls `on_change`-style callbacks via the `ToolbarManager::dirty`
 //! flag so the app shell can debounce-save to the profile.
 
-use cpui::{Button, IconName, Style, Ui};
 use crate::domain::toolbar::{CommandCategory, CommandId, ToolbarLockState};
+use cpui::{Button, IconName, Style, Ui};
 
 /// A single entry in a toolbar.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -77,73 +77,67 @@ impl ToolbarManager {
         // Initialize the three predefined toolbars with sensible defaults so
         // the app is usable before any profile is loaded (F-608 AC-05).
         let tool = |id: &str| ToolbarItem::Tool(id.to_string());
-        manager
-            .toolbars
-            .push(ToolbarConfig {
-                id: "main".to_string(),
-                name: "Main Toolbar".to_string(),
-                predefined: true,
-                dock: ToolbarDock::Top,
-                visible: true,
-                items: vec![
-                    tool("sel"),
-                    tool("pan"),
-                    ToolbarItem::Divider,
-                    tool("zi"),
-                    tool("zo"),
-                    tool("zf"),
-                    ToolbarItem::Divider,
-                    tool("hl"),
-                    tool("txt"),
-                    tool("rect"),
-                    tool("ink"),
-                    tool("stamp"),
-                    ToolbarItem::Divider,
-                    tool("ln"),
-                    tool("ar"),
-                    tool("cal"),
-                    ToolbarItem::Divider,
-                    tool("add_cm"),
-                    tool("status"),
-                ],
-                locked_override: None,
-            });
-        manager
-            .toolbars
-            .push(ToolbarConfig {
-                id: "quick_access".to_string(),
-                name: "Quick Access Area".to_string(),
-                predefined: true,
-                dock: ToolbarDock::Top,
-                visible: true,
-                items: vec![
-                    tool("save"),
-                    tool("zi"),
-                    tool("zo"),
-                    tool("zf"),
-                    tool("sel"),
-                    tool("hl"),
-                    tool("ln"),
-                    tool("add_cm"),
-                ],
-                locked_override: None,
-            });
-        manager
-            .toolbars
-            .push(ToolbarConfig {
-                id: "properties".to_string(),
-                name: "Properties Toolbar".to_string(),
-                predefined: true,
-                dock: ToolbarDock::Top,
-                visible: true,
-                items: vec![
-                    tool("copy_prop"),
-                    tool("paste_prop"),
-                    tool("toggle_lock"),
-                    tool("layer"),
-                ],
-                locked_override: None,
-            });
+        manager.toolbars.push(ToolbarConfig {
+            id: "main".to_string(),
+            name: "Main Toolbar".to_string(),
+            predefined: true,
+            dock: ToolbarDock::Top,
+            visible: true,
+            items: vec![
+                tool("sel"),
+                tool("pan"),
+                ToolbarItem::Divider,
+                tool("zi"),
+                tool("zo"),
+                tool("zf"),
+                ToolbarItem::Divider,
+                tool("hl"),
+                tool("txt"),
+                tool("rect"),
+                tool("ink"),
+                tool("stamp"),
+                ToolbarItem::Divider,
+                tool("ln"),
+                tool("ar"),
+                tool("cal"),
+                ToolbarItem::Divider,
+                tool("add_cm"),
+                tool("status"),
+            ],
+            locked_override: None,
+        });
+        manager.toolbars.push(ToolbarConfig {
+            id: "quick_access".to_string(),
+            name: "Quick Access Area".to_string(),
+            predefined: true,
+            dock: ToolbarDock::Top,
+            visible: true,
+            items: vec![
+                tool("save"),
+                tool("zi"),
+                tool("zo"),
+                tool("zf"),
+                tool("sel"),
+                tool("hl"),
+                tool("ln"),
+                tool("add_cm"),
+            ],
+            locked_override: None,
+        });
+        manager.toolbars.push(ToolbarConfig {
+            id: "properties".to_string(),
+            name: "Properties Toolbar".to_string(),
+            predefined: true,
+            dock: ToolbarDock::Top,
+            visible: true,
+            items: vec![
+                tool("copy_prop"),
+                tool("paste_prop"),
+                tool("toggle_lock"),
+                tool("layer"),
+            ],
+            locked_override: None,
+        });
         manager
     }
 
@@ -348,9 +342,7 @@ impl ToolbarManager {
                 tb.items
                     .iter()
                     .filter_map(|i| match i {
-                        ToolbarItem::Tool(id) => {
-                            Some(CommandId::new(id.clone()))
-                        }
+                        ToolbarItem::Tool(id) => Some(CommandId::new(id.clone())),
                         _ => None,
                     })
                     .collect()

@@ -3,7 +3,7 @@
 //! Extracted from `ui/app.rs` to reduce the god-file size. All methods called
 //! from here must be `pub(crate)` on `RubricApp`.
 
-use cpui::{Ui, Shortcut};
+use cpui::{Shortcut, Ui};
 
 use std::path::{Path, PathBuf};
 
@@ -48,7 +48,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 .source_pdf
                 .as_deref()
                 .is_some_and(|p| !p.is_empty());
-            if ui.menu_item("Export Report…")
+            if ui
+                .menu_item("Export Report…")
                 .enabled(report_enabled)
                 .on_disabled_hover_text("No markups to report yet")
                 .clicked()
@@ -62,7 +63,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     total_markups,
                 });
             }
-            if ui.menu_item("Export Page Image…")
+            if ui
+                .menu_item("Export Page Image…")
                 .enabled(has_source_pdf)
                 .on_disabled_hover_text("Import a PDF before exporting an image")
                 .clicked()
@@ -76,7 +78,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     app.export_page_image(ui, path);
                 }
             }
-            if ui.menu_item("Export PDF…")
+            if ui
+                .menu_item("Export PDF…")
                 .enabled(has_source_pdf)
                 .on_disabled_hover_text("Import a PDF before exporting")
                 .clicked()
@@ -111,10 +114,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                             }
                         }
                     } else {
-                        app.set_status(
-                            StatusKind::Error,
-                            "Nothing to export — import a PDF first",
-                        );
+                        app.set_status(StatusKind::Error, "Nothing to export — import a PDF first");
                     }
                 }
             }
@@ -122,21 +122,24 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // Both items need the imported source PDF — without one there is no
             // page content to flatten the markups onto — so they are disabled
             // until a PDF is imported.
-            if ui.menu_item("Export Page to PDF…")
+            if ui
+                .menu_item("Export Page to PDF…")
                 .enabled(has_source_pdf)
                 .on_disabled_hover_text("Import a PDF before flattening a page")
                 .clicked()
             {
                 app.export_current_page_to_pdf();
             }
-            if ui.menu_item("Export All Pages to PDF…")
+            if ui
+                .menu_item("Export All Pages to PDF…")
                 .enabled(has_source_pdf)
                 .on_disabled_hover_text("Import a PDF before flattening pages")
                 .clicked()
             {
                 app.export_all_pages_to_pdf_action();
             }
-            if ui.menu_item("Print…")
+            if ui
+                .menu_item("Print…")
                 .enabled(has_source_pdf)
                 .on_disabled_hover_text("Import a PDF before printing")
                 .clicked()
@@ -168,10 +171,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                         // Report the real outcome: don't claim success when
                         // the recents file could not be rewritten (audit M2).
                         match crate::data::save_recent(&recent) {
-                            Ok(()) => app.set_status(
-                                StatusKind::Success,
-                                "Recent list cleared",
-                            ),
+                            Ok(()) => app.set_status(StatusKind::Success, "Recent list cleared"),
                             Err(e) => app.set_status(
                                 StatusKind::Error,
                                 format!("Could not clear the recent list: {e}"),
@@ -190,10 +190,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // is project data, so each change pushes one undo snapshot.
             ui.submenu("Auto-save").children(|ui| {
                 let mut enabled = app.history.current().settings.auto_save;
-                if ui.menu_item("Enable Auto-save")
-                    .checked(enabled)
-                    .clicked()
-                {
+                if ui.menu_item("Enable Auto-save").checked(enabled).clicked() {
                     app.history.current_mut().settings.auto_save = enabled;
                     app.set_status(
                         StatusKind::Success,
@@ -242,14 +239,16 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             }
         });
         ui.menu("Edit").children(|ui| {
-            if ui.menu_item("Undo")
+            if ui
+                .menu_item("Undo")
                 .shortcut("Ctrl+Z")
                 .enabled(app.history.can_undo())
                 .clicked()
             {
                 app.apply_editor_action(crate::domain::EditorAction::Undo);
             }
-            if ui.menu_item("Redo")
+            if ui
+                .menu_item("Redo")
                 .shortcut("Ctrl+Y")
                 .enabled(app.history.can_redo())
                 .clicked()
@@ -279,7 +278,10 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // Drag calibration (v0.4 gap #4): selecting the tool starts a
             // two-click reference segment on the canvas; the dialog that
             // follows writes the page scale.
-            if ui.menu_item("Calibrate Scale (click two points on canvas)…").clicked() {
+            if ui
+                .menu_item("Calibrate Scale (click two points on canvas)…")
+                .clicked()
+            {
                 app.select_tool(crate::domain::Tool::Calibrate);
             }
             ui.menu_separator();
@@ -287,7 +289,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // document boundaries so the menu never silently does nothing.
             let count = app.active_doc().map(|d| d.page_count()).unwrap_or(0);
             let current = app.ui.current_page.min(count.saturating_sub(1));
-            if ui.menu_item("Previous Page")
+            if ui
+                .menu_item("Previous Page")
                 .shortcut("PageUp")
                 .enabled(current > 0)
                 .on_disabled_hover_text("Already on the first page")
@@ -295,7 +298,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             {
                 app.jump_to_page(current.saturating_sub(1));
             }
-            if ui.menu_item("Next Page")
+            if ui
+                .menu_item("Next Page")
                 .shortcut("PageDown")
                 .enabled(current + 1 < count)
                 .on_disabled_hover_text("Already on the last page")
@@ -331,7 +335,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // Custom zoom entry (type any percentage).
             ui.menu_item("Custom zoom:").children(|ui| {
                 let mut custom_zoom = (app.ui.zoom * 100.0) as i32;
-                if ui.number_input(&mut custom_zoom)
+                if ui
+                    .number_input(&mut custom_zoom)
                     .speed(1)
                     .range(
                         (crate::domain::view::MIN_ZOOM * 100.0) as i32
@@ -341,10 +346,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     .changed()
                 {
                     app.ui.zoom = crate::domain::view::clamp_zoom(custom_zoom as f32 / 100.0);
-                    app.set_toast(
-                        StatusKind::Info,
-                        format!("Zoom {}%", custom_zoom),
-                    );
+                    app.set_toast(StatusKind::Info, format!("Zoom {}%", custom_zoom));
                 }
             });
             ui.menu_separator();
@@ -370,22 +372,21 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             ui.submenu("Grid Spacing").children(|ui| {
                 let mut spacing = app.ui.grid.spacing;
                 for s in crate::domain::Grid::SPACINGS {
-                    if ui.menu_item(format!("{} pt", s))
+                    if ui
+                        .menu_item(format!("{} pt", s))
                         .checked(spacing == s)
                         .clicked()
                     {
                         app.ui.grid.spacing = s;
-                        app.set_status(
-                            StatusKind::Info,
-                            format!("Grid spacing → {s} pt"),
-                        );
+                        app.set_status(StatusKind::Info, format!("Grid spacing → {s} pt"));
                     }
                 }
             });
             ui.menu_separator();
             {
                 let mut show_measurements = app.history.current().settings.show_measurements;
-                if ui.menu_item("Show Measurements")
+                if ui
+                    .menu_item("Show Measurements")
                     .checked(show_measurements)
                     .clicked()
                 {
@@ -405,7 +406,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             ui.submenu("Theme").children(|ui| {
                 for option in crate::domain::Theme::ALL {
                     let mut current = app.theme;
-                    if ui.menu_item(option.label())
+                    if ui
+                        .menu_item(option.label())
                         .checked(current == option)
                         .clicked()
                         && current != app.theme
@@ -416,7 +418,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 }
             });
             let mut high_contrast = app.high_contrast;
-            if ui.menu_item("High Contrast")
+            if ui
+                .menu_item("High Contrast")
                 .checked(high_contrast)
                 .on_hover_text("Maximum contrast for low-vision use (WCAG AAA text)")
                 .clicked()
@@ -429,7 +432,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // factor already persisted in prefs and applied at startup.
             ui.menu_item("UI Scale:").children(|ui| {
                 let mut ui_scale = (app.ui_scale * 100.0) as i32;
-                if ui.number_input(&mut ui_scale)
+                if ui
+                    .number_input(&mut ui_scale)
                     .speed(1)
                     .range(50..=200)
                     .suffix(" %")
@@ -437,10 +441,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 {
                     app.ui_scale = ui_scale as f32 / 100.0;
                     ui.set_text_scale(cpui::TextScale::Fixed(app.ui_scale));
-                    app.set_status(
-                        StatusKind::Info,
-                        format!("UI scale {}%", ui_scale),
-                    );
+                    app.set_status(StatusKind::Info, format!("UI scale {}%", ui_scale));
                     app.save_app_prefs();
                 }
             });
@@ -449,10 +450,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // tabs (UI redesign T1), so the per-panel toggles below replace
             // the old "Show Tool Chest"/"Show Pages" checkboxes.
             let mut focus_mode = app.ui.focus_mode;
-            if ui.menu_item("Focus Mode")
-                .checked(focus_mode)
-                .clicked()
-            {
+            if ui.menu_item("Focus Mode").checked(focus_mode).clicked() {
                 app.ui.focus_mode = focus_mode;
                 app.set_status(
                     StatusKind::Info,
@@ -465,7 +463,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 app.save_app_prefs();
             }
             let mut left_visible = app.ui.left_panel_visible;
-            if ui.menu_item("Show Left Panel (Ctrl+1)")
+            if ui
+                .menu_item("Show Left Panel (Ctrl+1)")
                 .checked(left_visible)
                 .clicked()
             {
@@ -482,7 +481,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 app.save_app_prefs();
             }
             let mut inspector_visible = app.ui.inspector_visible;
-            if ui.menu_item("Show Inspector (Ctrl+2)")
+            if ui
+                .menu_item("Show Inspector (Ctrl+2)")
                 .checked(inspector_visible)
                 .clicked()
             {
@@ -499,7 +499,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 app.save_app_prefs();
             }
             let mut bottom_visible = app.ui.bottom_panel_visible;
-            if ui.menu_item("Show Bottom Panel (Ctrl+3)")
+            if ui
+                .menu_item("Show Bottom Panel (Ctrl+3)")
                 .checked(bottom_visible)
                 .clicked()
             {
@@ -518,7 +519,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             ui.menu_separator();
             ui.submenu("Bottom Tab").children(|ui| {
                 for tab in crate::ui::app_bottom_panel::BottomTab::ALL {
-                    if ui.menu_item(tab.label())
+                    if ui
+                        .menu_item(tab.label())
                         .checked(app.ui.bottom_tab == tab)
                         .clicked()
                     {
@@ -530,7 +532,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             });
             ui.submenu("Left Tab").children(|ui| {
                 for tab in crate::ui::app_left_panel::LeftPanel::ALL {
-                    if ui.menu_item(tab.label())
+                    if ui
+                        .menu_item(tab.label())
                         .checked(app.ui.left_panel == tab)
                         .clicked()
                     {
@@ -545,10 +548,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // dialog with live preview and drag-to-assign commands.
             if ui.menu_item("Customize Toolbars…").clicked() {
                 app.toolbar_customize_state.open = true;
-                app.set_status(
-                    StatusKind::Info,
-                    "Toolbar customization opened",
-                );
+                app.set_status(StatusKind::Info, "Toolbar customization opened");
             }
         });
         ui.menu("Profiles").children(|ui| {

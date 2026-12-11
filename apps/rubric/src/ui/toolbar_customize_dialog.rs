@@ -1,9 +1,7 @@
 //! Toolbar Customization Dialog (spec F-608): 4-pane modal
 //! (Categories, Commands, Toolbars, Items) with drag-drop, live preview hooks.
 
-use cpui::{
-    Button, Color, ContextMenu, IconName, Scroll, Separator, Side, Style, Ui, Align,
-};
+use cpui::{Align, Button, Color, ContextMenu, IconName, Scroll, Separator, Side, Style, Ui};
 use std::collections::HashSet;
 
 use crate::domain::toolbar::CommandCategory;
@@ -131,7 +129,8 @@ pub fn show(
     ui.open_dialog("customize_toolbars");
 
     // Render dialog
-    if let Some(_dialog) = ui.dialog("customize_toolbars")
+    if let Some(_dialog) = ui
+        .dialog("customize_toolbars")
         .title("Customize Toolbars")
         .children(|ui| {
             ui.row().gap(8).children(|ui| {
@@ -170,7 +169,9 @@ pub fn show(
                     ui.heading("Commands").text_sm();
                     ui.separator();
                     let search = state.search.clone();
-                    ui.text_input(&mut state.search).placeholder("Search commands...").icon(IconName::Search);
+                    ui.text_input(&mut state.search)
+                        .placeholder("Search commands...")
+                        .icon(IconName::Search);
                     let filtered: Vec<&CommandEntry> = commands
                         .iter()
                         .filter(|c| {
@@ -274,16 +275,15 @@ pub fn show(
                             if ui.button("Create").clicked() {
                                 let name = state.name_buffer.trim().to_string();
                                 if !name.is_empty() {
-                                    let id = format!(
-                                        "custom_{}",
-                                        name.to_lowercase().replace(' ', "_")
-                                    );
-                                    let exists = toolbars
-                                        .iter()
-                                        .any(|t| t.name.eq_ignore_ascii_case(&name));
+                                    let id =
+                                        format!("custom_{}", name.to_lowercase().replace(' ', "_"));
+                                    let exists =
+                                        toolbars.iter().any(|t| t.name.eq_ignore_ascii_case(&name));
                                     if exists {
                                         // error: duplicate
-                                    } else if toolbars.iter().filter(|t| !t.predefined).count() >= 20 {
+                                    } else if toolbars.iter().filter(|t| !t.predefined).count()
+                                        >= 20
+                                    {
                                         // max reached
                                     } else {
                                         // AC-34: a dropped command seeds the new toolbar.
@@ -352,7 +352,12 @@ pub fn show(
                     }
                     // AC-34: dropping a command on this area prompts for a new
                     // toolbar seeded with that command.
-                    let drop_zone = ui.drop_target::<String>().w_fill().h(60).bordered().rounded_md();
+                    let drop_zone = ui
+                        .drop_target::<String>()
+                        .w_fill()
+                        .h(60)
+                        .bordered()
+                        .rounded_md();
                     if let Some(payload) = drop_zone.dropped() {
                         let p = payload.clone();
                         if !p.starts_with("item:") && p != "divider" && p != "spacer" {
@@ -385,7 +390,9 @@ pub fn show(
                     ui.row().gap(8).children(|ui| {
                         let up_en = can_edit && state.selected_item.is_some_and(|i| i > 0);
                         if ui.button("Move up").enabled(up_en).clicked() {
-                            if let (Some(idx), Some(id)) = (state.selected_item, selected_id.clone()) {
+                            if let (Some(idx), Some(id)) =
+                                (state.selected_item, selected_id.clone())
+                            {
                                 if let Some(tb) = toolbars.iter_mut().find(|t| t.id == id) {
                                     tb.items.swap(idx - 1, idx);
                                     state.selected_item = Some(idx - 1);
@@ -398,7 +405,9 @@ pub fn show(
                                 .selected_item
                                 .is_some_and(|i| i + 1 < items_clone.len());
                         if ui.button("Move down").enabled(down_en).clicked() {
-                            if let (Some(idx), Some(id)) = (state.selected_item, selected_id.clone()) {
+                            if let (Some(idx), Some(id)) =
+                                (state.selected_item, selected_id.clone())
+                            {
                                 if let Some(tb) = toolbars.iter_mut().find(|t| t.id == id) {
                                     tb.items.swap(idx, idx + 1);
                                     state.selected_item = Some(idx + 1);
@@ -411,7 +420,9 @@ pub fn show(
                             .enabled(can_edit && state.selected_item.is_some())
                             .clicked()
                         {
-                            if let (Some(idx), Some(id)) = (state.selected_item, selected_id.clone()) {
+                            if let (Some(idx), Some(id)) =
+                                (state.selected_item, selected_id.clone())
+                            {
                                 if let Some(tb) = toolbars.iter_mut().find(|t| t.id == id) {
                                     if idx < tb.items.len() {
                                         tb.items.remove(idx);
@@ -459,7 +470,12 @@ pub fn show(
                     });
 
                     // Handle drop
-                    let drop_zone = ui.drop_target::<String>().w_fill().h(40).bordered().rounded_md();
+                    let drop_zone = ui
+                        .drop_target::<String>()
+                        .w_fill()
+                        .h(40)
+                        .bordered()
+                        .rounded_md();
                     if let Some(payload) = drop_zone.dropped() {
                         let p = payload.clone();
                         if let (true, Some(id)) = (can_edit, state.selected_toolbar.clone()) {

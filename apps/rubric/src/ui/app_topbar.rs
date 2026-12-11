@@ -46,7 +46,8 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
             }
             btn.tooltip(title);
             if count > 1 {
-                if ui.button("x")
+                if ui
+                    .button("x")
                     .small()
                     .icon_only()
                     .tooltip("Close document")
@@ -56,7 +57,13 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
                 }
             }
         }
-        if ui.button("+").small().icon_only().tooltip("New document").clicked() {
+        if ui
+            .button("+")
+            .small()
+            .icon_only()
+            .tooltip("New document")
+            .clicked()
+        {
             app.add_new_document();
         }
     });
@@ -127,50 +134,46 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
     });
 
     // Right-aligned section: zoom, page nav, toast
-    ui.row()
-        .w_fill()
-        .justify_end()
-        .gap(8)
-        .children(|ui| {
-            // Zoom percentage
-            ui.text(format!("{:.0}%", app.ui.zoom * 100.0));
+    ui.row().w_fill().justify_end().gap(8).children(|ui| {
+        // Zoom percentage
+        ui.text(format!("{:.0}%", app.ui.zoom * 100.0));
 
-            // Page navigation chrome.
-            let count = app.active_doc().map(|d| d.page_count()).unwrap_or(0);
-            if count > 0 {
-                let current = app.ui.current_page.min(count - 1);
-                if triangle_button(ui, TriangleDir::Right, current + 1 < count, "Next page") {
-                    app.jump_to_page(current + 1);
-                }
-                ui.text(format!("Page {}/{}", current + 1, count));
-                if triangle_button(ui, TriangleDir::Left, current > 0, "Previous page") {
-                    app.jump_to_page(current.saturating_sub(1));
-                }
+        // Page navigation chrome.
+        let count = app.active_doc().map(|d| d.page_count()).unwrap_or(0);
+        if count > 0 {
+            let current = app.ui.current_page.min(count - 1);
+            if triangle_button(ui, TriangleDir::Right, current + 1 < count, "Next page") {
+                app.jump_to_page(current + 1);
             }
+            ui.text(format!("Page {}/{}", current + 1, count));
+            if triangle_button(ui, TriangleDir::Left, current > 0, "Previous page") {
+                app.jump_to_page(current.saturating_sub(1));
+            }
+        }
 
-            // Toast notification (UI audit P1-1-b): transient, auto-clears after 3s.
-            if let Some(toast) = &mut app.toast {
-                let (kind, msg, instant) = toast;
-                let age = instant.elapsed().as_secs_f32();
-                if age >= RubricApp::TOAST_DURATION_SECS {
-                    app.toast = None;
-                } else {
-                    let prefixed = match kind {
-                        StatusKind::Info => msg.clone(),
-                        StatusKind::Success => format!("Success: {}", msg),
-                        StatusKind::Warning => format!("Warning: {}", msg),
-                        StatusKind::Error => format!("Error: {}", msg),
-                    };
-                    // NOTE: severity_text_color needs cpui version; using theme colors directly for now
-                    let theme = ui.theme();
-                    let toast_color = match kind {
-                        StatusKind::Info => theme.foreground,
-                        StatusKind::Success => theme.success,
-                        StatusKind::Warning => theme.warning,
-                        StatusKind::Error => theme.danger,
-                    };
-                    ui.text(prefixed).text_color(toast_color);
-                }
+        // Toast notification (UI audit P1-1-b): transient, auto-clears after 3s.
+        if let Some(toast) = &mut app.toast {
+            let (kind, msg, instant) = toast;
+            let age = instant.elapsed().as_secs_f32();
+            if age >= RubricApp::TOAST_DURATION_SECS {
+                app.toast = None;
+            } else {
+                let prefixed = match kind {
+                    StatusKind::Info => msg.clone(),
+                    StatusKind::Success => format!("Success: {}", msg),
+                    StatusKind::Warning => format!("Warning: {}", msg),
+                    StatusKind::Error => format!("Error: {}", msg),
+                };
+                // NOTE: severity_text_color needs cpui version; using theme colors directly for now
+                let theme = ui.theme();
+                let toast_color = match kind {
+                    StatusKind::Info => theme.foreground,
+                    StatusKind::Success => theme.success,
+                    StatusKind::Warning => theme.warning,
+                    StatusKind::Error => theme.danger,
+                };
+                ui.text(prefixed).text_color(toast_color);
             }
-        });
+        }
+    });
 }

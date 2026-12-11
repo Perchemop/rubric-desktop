@@ -71,14 +71,19 @@ pub(crate) fn draw_quantities_content(
     ui.scroll().h_fill().children(|ui| {
         ui.column().gap(0).children(|ui| {
             // Header row
-            ui.row().gap(4).px(4).py(4).bg(ui.theme().muted).children(|ui| {
-                ui.add_space(4.0);
-                ui.label(RichText::new("Condition").strong());
-                ui.label(RichText::new("Kind").strong());
-                ui.label(RichText::new("Items").strong());
-                ui.label(RichText::new("Quantity").strong());
-                ui.label(RichText::new("Unit").strong());
-            });
+            ui.row()
+                .gap(4)
+                .px(4)
+                .py(4)
+                .bg(ui.theme().muted)
+                .children(|ui| {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Condition").strong());
+                    ui.label(RichText::new("Kind").strong());
+                    ui.label(RichText::new("Items").strong());
+                    ui.label(RichText::new("Quantity").strong());
+                    ui.label(RichText::new("Unit").strong());
+                });
             ui.separator();
 
             if let Some(a) = draw_quantities_table(ui, project, state, &rows) {

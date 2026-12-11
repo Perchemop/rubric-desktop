@@ -156,10 +156,7 @@ fn render_split_tree(
 
                     // Draw divider
                     let divider_rect = ui.allocate_space(Vec2::new(ui.available_width(), 4.0));
-                    let divider_response = ui.interact(
-                        divider_rect,
-                        Sense::drag(),
-                    );
+                    let divider_response = ui.interact(divider_rect, Sense::drag());
                     if divider_response.dragged() {
                         // TODO: Update ratio based on drag
                     }
@@ -192,10 +189,7 @@ fn render_split_tree(
 
                     // Draw divider
                     let divider_rect = ui.allocate_space(Vec2::new(4.0, ui.available_height()));
-                    let divider_response = ui.interact(
-                        divider_rect,
-                        Sense::drag(),
-                    );
+                    let divider_response = ui.interact(divider_rect, Sense::drag());
                     if divider_response.dragged() {
                         // TODO: Update ratio based on drag
                     }

@@ -23,14 +23,18 @@ pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
 
         ui.separator();
         ui.text(app.ui_state.hint.clone()).small();
-        
+
         if let (Some(pages), Some(title)) = (page_count, doc_title) {
             let plural = if pages == 1 { "" } else { "s" };
             ui.spacer();
             // Version button styled as clickable (UI audit follow-up):
             // a framed button rather than frameless plain text, so the
             // release-notes affordance is discoverable.
-            if ui.button(format!("v{}", env!("CARGO_PKG_VERSION"))).small().clicked() {
+            if ui
+                .button(format!("v{}", env!("CARGO_PKG_VERSION")))
+                .small()
+                .clicked()
+            {
                 // TODO: show release notes
             }
             ui.text(format!("{pages} page{plural}")).small();

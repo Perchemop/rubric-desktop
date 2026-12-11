@@ -3,7 +3,7 @@
 //! All functions take screen-space/page-space coordinates and draw directly
 //! onto a cpui_render [`Frame`].
 
-use cpui::{Color, Font, Point, Rect, Stroke, Vec2, Frame};
+use cpui::{Color, Font, Frame, Point, Rect, Stroke, Vec2};
 use cpui_render::VectorScratch;
 
 use crate::domain::bates::BatesConfig;
@@ -20,7 +20,12 @@ pub(crate) fn draw_measure_badge(frame: &mut Frame<'_>, anchor: Point, label: St
     let text_width = frame.measure(font, &label);
     let text_height = font.size();
     let text_rect = Rect::from_min_size(anchor, Vec2::new(text_width, text_height));
-    frame.rect_clipped(text_rect.expand(4.0), 4.0, Color::from_black_alpha(180), clip);
+    frame.rect_clipped(
+        text_rect.expand(4.0),
+        4.0,
+        Color::from_black_alpha(180),
+        clip,
+    );
     frame.text(font, (anchor.x, anchor.y), &label, Color::WHITE, clip);
 }
 
@@ -106,7 +111,12 @@ pub(crate) fn draw_rulers(
     let top = base_y - RULER_H;
     if top > -RULER_H {
         frame.stroke(
-            &[Stroke::Line(page_rect.min.x, base_y - 1.0, page_rect.max.x, base_y - 1.0)],
+            &[Stroke::Line(
+                page_rect.min.x,
+                base_y - 1.0,
+                page_rect.max.x,
+                base_y - 1.0,
+            )],
             1.0,
             1.0,
             (0, 0),
@@ -148,7 +158,12 @@ pub(crate) fn draw_rulers(
     let left = base_x - RULER_W;
     if left > -RULER_W {
         frame.stroke(
-            &[Stroke::Line(base_x - 1.0, page_rect.min.y, base_x - 1.0, page_rect.max.y)],
+            &[Stroke::Line(
+                base_x - 1.0,
+                page_rect.min.y,
+                base_x - 1.0,
+                page_rect.max.y,
+            )],
             1.0,
             1.0,
             (0, 0),
@@ -265,7 +280,14 @@ pub(crate) fn draw_minimap(
     let anchor = Point::new(anchor_x, anchor_y);
 
     let minimap_rect = Rect::from_min_size(anchor, Vec2::new(minimap_w, minimap_h));
-    frame.rounded_rect(minimap_rect, 4.0, Color::from_rgba_unmultiplied(0, 0, 0, 120), clip, None, None);
+    frame.rounded_rect(
+        minimap_rect,
+        4.0,
+        Color::from_rgba_unmultiplied(0, 0, 0, 120),
+        clip,
+        None,
+        None,
+    );
     // rounded_rect_stroke using Stroke::rounded_rect
     let shapes = Stroke::rounded_rect(minimap_rect, 4.0);
     frame.stroke(
@@ -282,9 +304,8 @@ pub(crate) fn draw_minimap(
     let page_h = page_bounds.h;
     let scale = minimap_w / page_w.max(1.0);
     let page_height_scaled = page_h * scale;
-    let page_rect_minimap =
-        Rect::from_min_size(anchor, Vec2::new(minimap_w, page_height_scaled))
-            .translate(Vec2::new(0.0, (minimap_h - page_height_scaled) / 2.0));
+    let page_rect_minimap = Rect::from_min_size(anchor, Vec2::new(minimap_w, page_height_scaled))
+        .translate(Vec2::new(0.0, (minimap_h - page_height_scaled) / 2.0));
 
     // rect_stroke using Stroke::rounded_rect
     let shapes = Stroke::rounded_rect(page_rect_minimap, 0.0);

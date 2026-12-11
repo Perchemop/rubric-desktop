@@ -13,8 +13,11 @@ use cpui::{Key, KeyCode, Mods, Shortcut, Ui};
 
 use crate::domain::project;
 use crate::domain::{
+    markup::ReviewStatus,
     session::{StatusKind, UiState},
-    markup::ReviewStatus, takeoff::ConditionKind, units::MeasureKind, EditorAction, Tool,
+    takeoff::ConditionKind,
+    units::MeasureKind,
+    EditorAction, Tool,
 };
 
 /// Menu label for a tool. `Select` has no markup kind, so it is named
@@ -100,10 +103,15 @@ fn parse_shortcut_hint(hint: &str) -> Option<Shortcut> {
         "end" => KeyCode::Named(Key::End),
         "pageup" => KeyCode::Named(Key::PageUp),
         "pagedown" => KeyCode::Named(Key::PageDown),
-        _ if key_part.len() == 1 => KeyCode::Char(key_part.chars().next().unwrap().to_ascii_lowercase()),
+        _ if key_part.len() == 1 => {
+            KeyCode::Char(key_part.chars().next().unwrap().to_ascii_lowercase())
+        }
         _ => return None,
     };
-    Some(Shortcut { mods, key: key_code })
+    Some(Shortcut {
+        mods,
+        key: key_code,
+    })
 }
 
 /// Record `action` on `ui_state` when its menu entry is clicked.

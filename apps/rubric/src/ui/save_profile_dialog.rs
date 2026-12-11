@@ -31,7 +31,8 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
     let mut close = false;
     let mut commit = false;
 
-    let dialog = ui.dialog("save_profile")
+    let dialog = ui
+        .dialog("save_profile")
         .title("Save Profile")
         .side(Side::Center)
         .size(420.0, 260.0)
@@ -47,16 +48,19 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
         let name_empty = name_trimmed.is_empty();
         let name_too_long = name_trimmed.chars().count() > 64;
         if name_empty {
-            ui.small("Name cannot be empty").text_color(ui.theme().danger);
+            ui.small("Name cannot be empty")
+                .text_color(ui.theme().danger);
         }
         if name_too_long {
-            ui.small("Name exceeds 64 characters").text_color(ui.theme().danger);
+            ui.small("Name exceeds 64 characters")
+                .text_color(ui.theme().danger);
         }
 
         ui.label("Description (optional, max 256 chars)");
         ui.text_input(&mut desc).w(320.0).multiline(3);
         if desc.chars().count() > 256 {
-            ui.small("Description exceeds 256 characters").text_color(ui.theme().danger);
+            ui.small("Description exceeds 256 characters")
+                .text_color(ui.theme().danger);
         }
 
         ui.checkbox(&mut active, "Set as active profile");
@@ -95,10 +99,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
         );
 
         if let Err(e) = app.profile_store.save_profile(&profile) {
-            app.set_status(
-                StatusKind::Error,
-                format!("Save failed: {}", e),
-            );
+            app.set_status(StatusKind::Error, format!("Save failed: {}", e));
         } else if active {
             // Set as active profile
             app.active_profile = name.clone();

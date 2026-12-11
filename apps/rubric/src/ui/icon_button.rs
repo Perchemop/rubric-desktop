@@ -45,8 +45,18 @@ pub(crate) fn icon_button(
             // so we draw four lines or use a path
             let stroke_width = 1.0;
             p.line((0.0, 0.0), (total_width, 0.0), stroke_width, active_color);
-            p.line((total_width, 0.0), (total_width, height), stroke_width, active_color);
-            p.line((total_width, height), (0.0, height), stroke_width, active_color);
+            p.line(
+                (total_width, 0.0),
+                (total_width, height),
+                stroke_width,
+                active_color,
+            );
+            p.line(
+                (total_width, height),
+                (0.0, height),
+                stroke_width,
+                active_color,
+            );
             p.line((0.0, height), (0.0, 0.0), stroke_width, active_color);
         }
 
@@ -91,7 +101,11 @@ pub(crate) fn draw_select_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stro
 }
 
 /// Icon: highlight marker.
-pub(crate) fn draw_highlight_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke_color: Color) {
+pub(crate) fn draw_highlight_icon(
+    painter: &mut cpui::Painter<'_>,
+    rect: Rect,
+    stroke_color: Color,
+) {
     let stroke_width = 2.0;
     painter.line(
         (rect.x, rect.y + rect.h),
@@ -105,11 +119,20 @@ pub(crate) fn draw_highlight_icon(painter: &mut cpui::Painter<'_>, rect: Rect, s
 }
 
 /// Icon: rectangle outline.
-pub(crate) fn draw_rectangle_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke_color: Color) {
+pub(crate) fn draw_rectangle_icon(
+    painter: &mut cpui::Painter<'_>,
+    rect: Rect,
+    stroke_color: Color,
+) {
     let stroke_width = 1.5;
     let radius = 2.0;
     // Draw rectangle outline using four lines
-    painter.line((rect.x, rect.y), (rect.x + rect.w, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y),
+        (rect.x + rect.w, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     painter.line(
         (rect.x + rect.w, rect.y),
         (rect.x + rect.w, rect.y + rect.h),
@@ -122,7 +145,12 @@ pub(crate) fn draw_rectangle_icon(painter: &mut cpui::Painter<'_>, rect: Rect, s
         stroke_width,
         stroke_color,
     );
-    painter.line((rect.x, rect.y + rect.h), (rect.x, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y + rect.h),
+        (rect.x, rect.y),
+        stroke_width,
+        stroke_color,
+    );
 }
 
 /// Icon: ellipse outline (approximated with rect).
@@ -177,7 +205,12 @@ pub(crate) fn draw_arrow_icon(painter: &mut cpui::Painter<'_>, rect: Rect, strok
 pub(crate) fn draw_text_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke_color: Color) {
     let stroke_width = 1.5;
     // Rectangle outline
-    painter.line((rect.x, rect.y), (rect.x + rect.w, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y),
+        (rect.x + rect.w, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     painter.line(
         (rect.x + rect.w, rect.y),
         (rect.x + rect.w, rect.y + rect.h),
@@ -190,7 +223,12 @@ pub(crate) fn draw_text_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke
         stroke_width,
         stroke_color,
     );
-    painter.line((rect.x, rect.y + rect.h), (rect.x, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y + rect.h),
+        (rect.x, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     // T character
     let font = Font::ui(16.0);
     let text = "T";
@@ -205,7 +243,12 @@ pub(crate) fn draw_length_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stro
     let stroke_width = 1.5;
     let bottom_y = rect.y + rect.h;
     // Ruler body.
-    painter.line((rect.x, bottom_y), (rect.x + rect.w, bottom_y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, bottom_y),
+        (rect.x + rect.w, bottom_y),
+        stroke_width,
+        stroke_color,
+    );
     // Tick marks.
     let ticks = 5;
     for i in 0..=ticks {
@@ -223,7 +266,11 @@ pub(crate) fn draw_length_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stro
 }
 
 /// Icon: strikeout (horizontal line through text center).
-pub(crate) fn draw_strikeout_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke_color: Color) {
+pub(crate) fn draw_strikeout_icon(
+    painter: &mut cpui::Painter<'_>,
+    rect: Rect,
+    stroke_color: Color,
+) {
     let stroke_width = 2.0;
     let mid_y = rect.y + rect.h / 2.0;
     painter.line(
@@ -237,10 +284,19 @@ pub(crate) fn draw_strikeout_icon(painter: &mut cpui::Painter<'_>, rect: Rect, s
 }
 
 /// Icon: underline (line at text baseline).
-pub(crate) fn draw_underline_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke_color: Color) {
+pub(crate) fn draw_underline_icon(
+    painter: &mut cpui::Painter<'_>,
+    rect: Rect,
+    stroke_color: Color,
+) {
     let stroke_width = 2.0;
     // Line at top (baseline in this coordinate system)
-    painter.line((rect.x, rect.y), (rect.x + rect.w, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y),
+        (rect.x + rect.w, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     // Small caps to read as a baseline.
     let cap_y = rect.y + rect.h - 2.0;
     painter.circle((rect.x, cap_y), 1.5, stroke_width, stroke_color);
@@ -268,12 +324,7 @@ pub(crate) fn draw_squiggly_icon(painter: &mut cpui::Painter<'_>, rect: Rect, st
 /// Icon: callout (text box with leader tail).
 pub(crate) fn draw_callout_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke_color: Color) {
     let stroke_width = 1.5;
-    let box_rect = Rect::new(
-        rect.x,
-        rect.y,
-        rect.w * 0.6,
-        rect.h * 0.6,
-    );
+    let box_rect = Rect::new(rect.x, rect.y, rect.w * 0.6, rect.h * 0.6);
     // Box outline
     painter.line(
         (box_rect.x, box_rect.y),
@@ -320,7 +371,12 @@ pub(crate) fn draw_callout_icon(painter: &mut cpui::Painter<'_>, rect: Rect, str
 pub(crate) fn draw_note_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke_color: Color) {
     let stroke_width = 1.5;
     // Rectangle outline
-    painter.line((rect.x, rect.y), (rect.x + rect.w, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y),
+        (rect.x + rect.w, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     painter.line(
         (rect.x + rect.w, rect.y),
         (rect.x + rect.w, rect.y + rect.h),
@@ -333,7 +389,12 @@ pub(crate) fn draw_note_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke
         stroke_width,
         stroke_color,
     );
-    painter.line((rect.x, rect.y + rect.h), (rect.x, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y + rect.h),
+        (rect.x, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     // Dog-eared top-right corner.
     let head_x = rect.x + rect.w;
     let head_y = rect.y;
@@ -361,7 +422,12 @@ pub(crate) fn draw_note_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke
 pub(crate) fn draw_stamp_icon(painter: &mut cpui::Painter<'_>, rect: Rect, stroke_color: Color) {
     let stroke_width = 1.5;
     // Square border
-    painter.line((rect.x, rect.y), (rect.x + rect.w, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y),
+        (rect.x + rect.w, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     painter.line(
         (rect.x + rect.w, rect.y),
         (rect.x + rect.w, rect.y + rect.h),
@@ -374,7 +440,12 @@ pub(crate) fn draw_stamp_icon(painter: &mut cpui::Painter<'_>, rect: Rect, strok
         stroke_width,
         stroke_color,
     );
-    painter.line((rect.x, rect.y + rect.h), (rect.x, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y + rect.h),
+        (rect.x, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     // Review check glyph.
     let center_x = rect.x + rect.w / 2.0;
     let center_y = rect.y + rect.h / 2.0;
@@ -403,10 +474,7 @@ pub(crate) fn draw_cloud_icon(painter: &mut cpui::Painter<'_>, rect: Rect, strok
     for i in 0..=8 {
         let angle = (i as f32) * std::f32::consts::PI / 4.0;
         let r = if i % 2 == 0 { 1.0 } else { 0.75 };
-        pts.push((
-            cx + angle.cos() * rx * r,
-            cy + angle.sin() * ry * r,
-        ));
+        pts.push((cx + angle.cos() * rx * r, cy + angle.sin() * ry * r));
     }
     for i in 0..pts.len() - 1 {
         painter.line(pts[i], pts[i + 1], stroke_width, stroke_color);
@@ -424,10 +492,7 @@ pub(crate) fn draw_polygon_icon(painter: &mut cpui::Painter<'_>, rect: Rect, str
     let mut pts: Vec<(f32, f32)> = Vec::new();
     for i in 0..=5 {
         let angle = (i as f32) * 2.0 * std::f32::consts::PI / 5.0 - std::f32::consts::PI / 2.0;
-        pts.push((
-            cx + angle.cos() * r,
-            cy + angle.sin() * r,
-        ));
+        pts.push((cx + angle.cos() * r, cy + angle.sin() * r));
     }
     for i in 0..pts.len() - 1 {
         painter.line(pts[i], pts[i + 1], stroke_width, stroke_color);
@@ -444,10 +509,7 @@ pub(crate) fn draw_polyline_icon(painter: &mut cpui::Painter<'_>, rect: Rect, st
     let mut pts: Vec<(f32, f32)> = Vec::new();
     for i in 0..=4 {
         let angle = (i as f32) * 2.0 * std::f32::consts::PI / 4.0 - std::f32::consts::PI / 2.0;
-        pts.push((
-            cx + angle.cos() * r,
-            cy + angle.sin() * r,
-        ));
+        pts.push((cx + angle.cos() * r, cy + angle.sin() * r));
     }
     for i in 0..pts.len() - 1 {
         painter.line(pts[i], pts[i + 1], stroke_width, stroke_color);
@@ -477,7 +539,12 @@ pub(crate) fn draw_measure_perimeter_icon(
 ) {
     let stroke_width = 1.5;
     // Rectangle outline
-    painter.line((rect.x, rect.y), (rect.x + rect.w, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y),
+        (rect.x + rect.w, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     painter.line(
         (rect.x + rect.w, rect.y),
         (rect.x + rect.w, rect.y + rect.h),
@@ -490,16 +557,16 @@ pub(crate) fn draw_measure_perimeter_icon(
         stroke_width,
         stroke_color,
     );
-    painter.line((rect.x, rect.y + rect.h), (rect.x, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y + rect.h),
+        (rect.x, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     // Dimension ticks along bottom.
     let y = rect.y + rect.h;
     for x in [rect.x, rect.x + rect.w / 2.0, rect.x + rect.w] {
-        painter.line(
-            (x, y),
-            (x, y - 6.0),
-            stroke_width,
-            stroke_color,
-        );
+        painter.line((x, y), (x, y - 6.0), stroke_width, stroke_color);
     }
 }
 
@@ -511,7 +578,12 @@ pub(crate) fn draw_measure_area_icon(
 ) {
     let stroke_width = 1.5;
     // Rectangle outline
-    painter.line((rect.x, rect.y), (rect.x + rect.w, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y),
+        (rect.x + rect.w, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     painter.line(
         (rect.x + rect.w, rect.y),
         (rect.x + rect.w, rect.y + rect.h),
@@ -524,7 +596,12 @@ pub(crate) fn draw_measure_area_icon(
         stroke_width,
         stroke_color,
     );
-    painter.line((rect.x, rect.y + rect.h), (rect.x, rect.y), stroke_width, stroke_color);
+    painter.line(
+        (rect.x, rect.y + rect.h),
+        (rect.x, rect.y),
+        stroke_width,
+        stroke_color,
+    );
     // Diagonal hatch lines.
     let steps = 4;
     for i in 0..=steps {
@@ -566,10 +643,7 @@ pub(crate) fn draw_measure_angle_icon(
     for i in 0..=6 {
         let angle = (i as f32) * std::f32::consts::PI / 4.0;
         let r = 14.0;
-        pts.push((
-            vertex_x + angle.cos() * r,
-            vertex_y + angle.sin() * r,
-        ));
+        pts.push((vertex_x + angle.cos() * r, vertex_y + angle.sin() * r));
     }
     for i in 0..pts.len() - 1 {
         painter.line(pts[i], pts[i + 1], stroke_width, stroke_color);
@@ -590,10 +664,7 @@ pub(crate) fn draw_measure_diameter_icon(
     let mut pts: Vec<(f32, f32)> = Vec::new();
     for i in 0..=12 {
         let angle = (i as f32) * 2.0 * std::f32::consts::PI / 12.0;
-        pts.push((
-            center_x + angle.cos() * r,
-            center_y + angle.sin() * r,
-        ));
+        pts.push((center_x + angle.cos() * r, center_y + angle.sin() * r));
     }
     for i in 0..pts.len() - 1 {
         painter.line(pts[i], pts[i + 1], stroke_width, stroke_color);
@@ -622,10 +693,7 @@ pub(crate) fn draw_measure_radius_icon(
     let mut pts: Vec<(f32, f32)> = Vec::new();
     for i in 0..=12 {
         let angle = (i as f32) * 2.0 * std::f32::consts::PI / 12.0;
-        pts.push((
-            center_x + angle.cos() * r,
-            center_y + angle.sin() * r,
-        ));
+        pts.push((center_x + angle.cos() * r, center_y + angle.sin() * r));
     }
     for i in 0..pts.len() - 1 {
         painter.line(pts[i], pts[i + 1], stroke_width, stroke_color);
@@ -654,10 +722,7 @@ pub(crate) fn draw_measure_count_icon(
     let mut pts: Vec<(f32, f32)> = Vec::new();
     for i in 0..=12 {
         let angle = (i as f32) * 2.0 * std::f32::consts::PI / 12.0;
-        pts.push((
-            center_x + angle.cos() * r,
-            center_y + angle.sin() * r,
-        ));
+        pts.push((center_x + angle.cos() * r, center_y + angle.sin() * r));
     }
     for i in 0..pts.len() - 1 {
         painter.line(pts[i], pts[i + 1], stroke_width, stroke_color);
@@ -688,16 +753,8 @@ pub(crate) fn draw_calibrate_icon(
         stroke_color,
     );
     // Two reference ticks.
-    for x in [
-        rect.x + rect.w * 0.25,
-        rect.x + rect.w * 0.75,
-    ] {
-        painter.line(
-            (x, y - 6.0),
-            (x, y + 6.0),
-            stroke_width,
-            stroke_color,
-        );
+    for x in [rect.x + rect.w * 0.25, rect.x + rect.w * 0.75] {
+        painter.line((x, y - 6.0), (x, y + 6.0), stroke_width, stroke_color);
     }
 }
 
@@ -717,58 +774,54 @@ pub(crate) enum TriangleDir {
 /// test harness enables. Returns `true` when clicked.
 pub(crate) fn triangle_button(ui: &mut Ui, dir: TriangleDir, enabled: bool, hover: &str) -> bool {
     let size = 20.0;
-    let response = ui
-        .canvas(size, size)
-        .focusable()
-        .keys(&[])
-        .paint(move |p| {
-            let rect = Rect::new(0.0, 0.0, size, size);
-            let theme = p.theme();
-            let color = if p.response().hovered() {
-                theme.accent
-            } else {
-                theme.foreground
-            };
-            // Dim if disabled
-            let color = if enabled { color } else { color.alpha(0.4) };
+    let response = ui.canvas(size, size).focusable().keys(&[]).paint(move |p| {
+        let rect = Rect::new(0.0, 0.0, size, size);
+        let theme = p.theme();
+        let color = if p.response().hovered() {
+            theme.accent
+        } else {
+            theme.foreground
+        };
+        // Dim if disabled
+        let color = if enabled { color } else { color.alpha(0.4) };
 
-            // Draw button background
-            p.rounded(rect, theme.radius, theme.muted);
+        // Draw button background
+        p.rounded(rect, theme.radius, theme.muted);
 
-            // Draw triangle
-            let cx = size / 2.0;
-            let cy = size / 2.0;
-            let tri_size = 5.0;
-            let perp = 4.5;
+        // Draw triangle
+        let cx = size / 2.0;
+        let cy = size / 2.0;
+        let tri_size = 5.0;
+        let perp = 4.5;
 
-            let (tip, a, b) = match dir {
-                TriangleDir::Up => (
-                    (cx, cy - tri_size),
-                    (cx - perp, cy + 3.5),
-                    (cx + perp, cy + 3.5),
-                ),
-                TriangleDir::Down => (
-                    (cx, cy + tri_size),
-                    (cx - perp, cy - 3.5),
-                    (cx + perp, cy - 3.5),
-                ),
-                TriangleDir::Left => (
-                    (cx - tri_size, cy),
-                    (cx + 3.5, cy - perp),
-                    (cx + 3.5, cy + perp),
-                ),
-                TriangleDir::Right => (
-                    (cx + tri_size, cy),
-                    (cx - 3.5, cy - perp),
-                    (cx - 3.5, cy + perp),
-                ),
-            };
+        let (tip, a, b) = match dir {
+            TriangleDir::Up => (
+                (cx, cy - tri_size),
+                (cx - perp, cy + 3.5),
+                (cx + perp, cy + 3.5),
+            ),
+            TriangleDir::Down => (
+                (cx, cy + tri_size),
+                (cx - perp, cy - 3.5),
+                (cx + perp, cy - 3.5),
+            ),
+            TriangleDir::Left => (
+                (cx - tri_size, cy),
+                (cx + 3.5, cy - perp),
+                (cx + 3.5, cy + perp),
+            ),
+            TriangleDir::Right => (
+                (cx + tri_size, cy),
+                (cx - 3.5, cy - perp),
+                (cx - 3.5, cy + perp),
+            ),
+        };
 
-            // Draw filled triangle using lines
-            p.line(tip, a, 1.0, color);
-            p.line(a, b, 1.0, color);
-            p.line(b, tip, 1.0, color);
-        });
+        // Draw filled triangle using lines
+        p.line(tip, a, 1.0, color);
+        p.line(a, b, 1.0, color);
+        p.line(b, tip, 1.0, color);
+    });
 
     response.clicked()
 }
@@ -777,33 +830,29 @@ pub(crate) fn triangle_button(ui: &mut Ui, dir: TriangleDir, enabled: bool, hove
 /// Returns `true` when clicked.
 pub(crate) fn eye_button(ui: &mut Ui, visible: bool, hover: &str) -> bool {
     let size = 20.0;
-    let response = ui
-        .canvas(size, size)
-        .focusable()
-        .keys(&[])
-        .paint(move |p| {
-            let rect = Rect::new(0.0, 0.0, size, size);
-            let theme = p.theme();
-            let color = if p.response().hovered() {
-                theme.accent
-            } else {
-                theme.foreground
-            };
-            let cx = size / 2.0;
-            let cy = size / 2.0;
+    let response = ui.canvas(size, size).focusable().keys(&[]).paint(move |p| {
+        let rect = Rect::new(0.0, 0.0, size, size);
+        let theme = p.theme();
+        let color = if p.response().hovered() {
+            theme.accent
+        } else {
+            theme.foreground
+        };
+        let cx = size / 2.0;
+        let cy = size / 2.0;
 
-            // Draw button background
-            p.rounded(rect, theme.radius, theme.muted);
+        // Draw button background
+        p.rounded(rect, theme.radius, theme.muted);
 
-            // Eye outline (ellipse approximated with circle)
-            p.circle((cx, cy), 7.0, 1.4, color);
-            // Pupil (filled circle - width 0 = fill)
-            p.circle((cx, cy), 2.0, 0.0, color);
-            if !visible {
-                // Slash
-                p.line((cx - 6.0, cy - 5.0), (cx + 6.0, cy + 5.0), 1.4, color);
-            }
-        });
+        // Eye outline (ellipse approximated with circle)
+        p.circle((cx, cy), 7.0, 1.4, color);
+        // Pupil (filled circle - width 0 = fill)
+        p.circle((cx, cy), 2.0, 0.0, color);
+        if !visible {
+            // Slash
+            p.line((cx - 6.0, cy - 5.0), (cx + 6.0, cy + 5.0), 1.4, color);
+        }
+    });
 
     response.clicked()
 }
@@ -812,52 +861,58 @@ pub(crate) fn eye_button(ui: &mut Ui, visible: bool, hover: &str) -> bool {
 /// open shackle marks an unlocked layer. Returns `true` when clicked.
 pub(crate) fn lock_button(ui: &mut Ui, locked: bool, hover: &str) -> bool {
     let size = 20.0;
-    let response = ui
-        .canvas(size, size)
-        .focusable()
-        .keys(&[])
-        .paint(move |p| {
-            let rect = Rect::new(0.0, 0.0, size, size);
-            let theme = p.theme();
-            let color = if p.response().hovered() {
-                theme.accent
-            } else {
-                theme.foreground
-            };
-            let cx = size / 2.0;
-            let cy = size / 2.0;
-            // Lock body
-            let body_x = cx - 5.0;
-            let body_y = cy;
-            let body_w = 10.0;
-            let body_h = 8.0;
-            if locked {
-                p.rounded(Rect::new(body_x, body_y, body_w, body_h), 2.0, color);
-            } else {
-                // Outline
-                p.line((body_x, body_y), (body_x + body_w, body_y), 1.4, color);
-                p.line((body_x + body_w, body_y), (body_x + body_w, body_y + body_h), 1.4, color);
-                p.line((body_x + body_w, body_y + body_h), (body_x, body_y + body_h), 1.4, color);
-                p.line((body_x, body_y + body_h), (body_x, body_y), 1.4, color);
+    let response = ui.canvas(size, size).focusable().keys(&[]).paint(move |p| {
+        let rect = Rect::new(0.0, 0.0, size, size);
+        let theme = p.theme();
+        let color = if p.response().hovered() {
+            theme.accent
+        } else {
+            theme.foreground
+        };
+        let cx = size / 2.0;
+        let cy = size / 2.0;
+        // Lock body
+        let body_x = cx - 5.0;
+        let body_y = cy;
+        let body_w = 10.0;
+        let body_h = 8.0;
+        if locked {
+            p.rounded(Rect::new(body_x, body_y, body_w, body_h), 2.0, color);
+        } else {
+            // Outline
+            p.line((body_x, body_y), (body_x + body_w, body_y), 1.4, color);
+            p.line(
+                (body_x + body_w, body_y),
+                (body_x + body_w, body_y + body_h),
+                1.4,
+                color,
+            );
+            p.line(
+                (body_x + body_w, body_y + body_h),
+                (body_x, body_y + body_h),
+                1.4,
+                color,
+            );
+            p.line((body_x, body_y + body_h), (body_x, body_y), 1.4, color);
+        }
+        // Shackle
+        let arcs = if locked { 8 } else { 5 };
+        let mut pts: Vec<(f32, f32)> = Vec::new();
+        for i in 0..=arcs {
+            let a = std::f32::consts::PI + i as f32 * std::f32::consts::PI / 8.0;
+            let x = cx + a.cos() * 3.2;
+            let y = body_y + a.sin() * 3.2;
+            pts.push((x, y));
+        }
+        if !locked {
+            if let Some(&end) = pts.last() {
+                pts.push((end.0, end.1 - 2.5));
             }
-            // Shackle
-            let arcs = if locked { 8 } else { 5 };
-            let mut pts: Vec<(f32, f32)> = Vec::new();
-            for i in 0..=arcs {
-                let a = std::f32::consts::PI + i as f32 * std::f32::consts::PI / 8.0;
-                let x = cx + a.cos() * 3.2;
-                let y = body_y + a.sin() * 3.2;
-                pts.push((x, y));
-            }
-            if !locked {
-                if let Some(&end) = pts.last() {
-                    pts.push((end.0, end.1 - 2.5));
-                }
-            }
-            for i in 0..pts.len() - 1 {
-                p.line(pts[i], pts[i + 1], 1.4, color);
-            }
-        });
+        }
+        for i in 0..pts.len() - 1 {
+            p.line(pts[i], pts[i + 1], 1.4, color);
+        }
+    });
 
     response.clicked()
 }

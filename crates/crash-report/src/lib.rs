@@ -285,7 +285,9 @@ pub fn submit(repo: &str, issue: &Issue, token: Option<&str>) -> Result<(), Stri
     let token = match token {
         Some(t) if !t.trim().is_empty() => t.trim(),
         _ => {
-            return Err("no user token supplied; open the pre-filled issue URL instead".to_string())
+            return Err(
+                "no user token supplied; open the pre-filled issue URL instead".to_string(),
+            );
         }
     };
     let url = format!(

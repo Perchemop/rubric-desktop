@@ -14,17 +14,17 @@ const ACCENT: Color = Color::from_rgb(0x16, 0xa3, 0x4a);
 
 /// Light theme surface colors
 const LIGHT_SURFACE: Color = Color::from_rgb(0xfa, 0xfa, 0xfc); // #FAFAFC
-const LIGHT_PANEL: Color = Color::from_rgb(0xfc, 0xfc, 0xfd);   // #FCFCFD
+const LIGHT_PANEL: Color = Color::from_rgb(0xfc, 0xfc, 0xfd); // #FCFCFD
 const LIGHT_EXTREME: Color = Color::from_rgb(0xeb, 0xee, 0xf4); // #EBEEF4
-const LIGHT_FAINT: Color = Color::from_rgb(0xf0, 0xf2, 0xf7);   // #F0F2F7
-const LIGHT_TEXT: Color = Color::from_rgb(0x20, 0x22, 0x30);    // #202230
+const LIGHT_FAINT: Color = Color::from_rgb(0xf0, 0xf2, 0xf7); // #F0F2F7
+const LIGHT_TEXT: Color = Color::from_rgb(0x20, 0x22, 0x30); // #202230
 
 /// Dark theme surface colors (indigo palette)
-const DARK_SURFACE: Color = Color::from_rgb(0x1f, 0x24, 0x40);  // #1F2440 (INK_700)
-const DARK_PANEL: Color = Color::from_rgb(0x1f, 0x24, 0x40);    // #1F2440
-const DARK_EXTREME: Color = Color::from_rgb(0x14, 0x17, 0x2b);  // #14172B (INK_900)
-const DARK_FAINT: Color = Color::from_rgb(0x26, 0x2b, 0x48);    // #262B48
-const DARK_TEXT: Color = Color::from_rgb(0xe8, 0xea, 0xf2);     // #E8EAF2
+const DARK_SURFACE: Color = Color::from_rgb(0x1f, 0x24, 0x40); // #1F2440 (INK_700)
+const DARK_PANEL: Color = Color::from_rgb(0x1f, 0x24, 0x40); // #1F2440
+const DARK_EXTREME: Color = Color::from_rgb(0x14, 0x17, 0x2b); // #14172B (INK_900)
+const DARK_FAINT: Color = Color::from_rgb(0x26, 0x2b, 0x48); // #262B48
+const DARK_TEXT: Color = Color::from_rgb(0xe8, 0xea, 0xf2); // #E8EAF2
 
 /// High-contrast light (pure black on white)
 const HC_LIGHT_TEXT: Color = Color::from_rgb(0x00, 0x00, 0x00);

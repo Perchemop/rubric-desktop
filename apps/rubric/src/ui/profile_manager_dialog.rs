@@ -42,7 +42,8 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
         search = saved;
     }
 
-    let dialog = ui.dialog("profile_manager")
+    let dialog = ui
+        .dialog("profile_manager")
         .title("Manage Profiles")
         .side(Side::Center)
         .size(720.0, 420.0);
@@ -66,9 +67,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
 
         let filtered: Vec<&ProfileSummary> = profiles
             .iter()
-            .filter(|p| {
-                search.is_empty() || p.name.to_lowercase().contains(&search.to_lowercase())
-            })
+            .filter(|p| search.is_empty() || p.name.to_lowercase().contains(&search.to_lowercase()))
             .collect();
 
         ui.columns(2, |cols| {
@@ -93,11 +92,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
                     let is_predefined = p.predefined;
                     row.cell(|ui| {
                         ui.row().gap(4).justify_end().children(|ui| {
-                            if ui
-                                .button("Rename")
-                                .enabled(!is_predefined)
-                                .clicked()
-                            {
+                            if ui.button("Rename").enabled(!is_predefined).clicked() {
                                 rename_pending = Some(p.name.clone());
                                 rename_input = p.name.clone();
                             }
@@ -123,7 +118,8 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
             cols[1].group(|ui| {
                 ui.heading("Preview");
                 ui.label("Profile name, description, and layout summary");
-                ui.label("(thumbnail rendering wired by domain layer)").muted();
+                ui.label("(thumbnail rendering wired by domain layer)")
+                    .muted();
             });
         });
 
@@ -144,10 +140,9 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
                                 format!("Imported profile '{}'", profile.name),
                             );
                         }
-                        Err(e) => app.set_status(
-                            StatusKind::Error,
-                            format!("Import failed: {}", e),
-                        ),
+                        Err(e) => {
+                            app.set_status(StatusKind::Error, format!("Import failed: {}", e))
+                        }
                     }
                 }
             }
@@ -176,7 +171,8 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
     if let Some(old_name) = rename_pending.clone() {
         let mut confirm = false;
         let mut cancel = false;
-        let rename_dialog = ui.dialog(&format!("rename_{}", old_name))
+        let rename_dialog = ui
+            .dialog(&format!("rename_{}", old_name))
             .title(&format!("Rename '{}'", old_name))
             .side(Side::Center);
         rename_dialog.children(|ui| {
@@ -216,9 +212,13 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
     }
 
     // Save search to local state
-    ui.local_mut("profile_manager_search", || String::new(), |s| {
-        *s = search;
-    });
+    ui.local_mut(
+        "profile_manager_search",
+        || String::new(),
+        |s| {
+            *s = search;
+        },
+    );
 
     if close {
         ui.close_dialog("profile_manager");
@@ -227,14 +227,8 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
     // Handle actions
     if let Some(name) = delete_target {
         match app.profile_store.delete_profile(&name) {
-            Ok(()) => app.set_status(
-                StatusKind::Success,
-                format!("Deleted profile '{}'", name),
-            ),
-            Err(e) => app.set_status(
-                StatusKind::Error,
-                format!("Delete failed: {}", e),
-            ),
+            Ok(()) => app.set_status(StatusKind::Success, format!("Deleted profile '{}'", name)),
+            Err(e) => app.set_status(StatusKind::Error, format!("Delete failed: {}", e)),
         }
     }
     if let Some((old_name, new_name)) = rename_target {
@@ -244,10 +238,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
                 StatusKind::Success,
                 format!("Renamed '{}' to '{}'", old_name, new_name),
             ),
-            Err(e) => app.set_status(
-                StatusKind::Error,
-                format!("Rename failed: {}", e),
-            ),
+            Err(e) => app.set_status(StatusKind::Error, format!("Rename failed: {}", e)),
         }
     }
     if let Some(name) = duplicate_target {
@@ -256,18 +247,12 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
                 StatusKind::Success,
                 format!("Duplicated '{}' as '{}'", name, new_name),
             ),
-            Err(e) => app.set_status(
-                StatusKind::Error,
-                format!("Duplicate failed: {}", e),
-            ),
+            Err(e) => app.set_status(StatusKind::Error, format!("Duplicate failed: {}", e)),
         }
     }
     if let Some(name) = export_target {
         if let Err(e) = export_profile_dialog(&app.profile_store, &name) {
-            app.set_status(
-                StatusKind::Error,
-                format!("Export failed: {}", e),
-            );
+            app.set_status(StatusKind::Error, format!("Export failed: {}", e));
         }
     }
 }

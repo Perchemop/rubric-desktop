@@ -13,11 +13,11 @@ use crate::domain::markup::{
     count_markers_on_page, count_total_label, next_count_number, text_line_height,
 };
 use crate::domain::{
+    angle_degrees, format_value,
     session::StatusKind,
-    angle_degrees, format_value, Corner, GlyphBox, GlyphLine, GlyphRange, Markup, MarkupGeometry,
-    MarkupKind, MeasureKind, Project, Pt, Rect as DRect, ReviewStatus, StampPreset, StylePreset,
-    Tool,
     session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
+    Corner, GlyphBox, GlyphLine, GlyphRange, Markup, MarkupGeometry, MarkupKind, MeasureKind,
+    Project, Pt, Rect as DRect, ReviewStatus, StampPreset, StylePreset, Tool,
 };
 
 use super::theme::{to_color, TEXT_SIZE_BODY_SMALL, TEXT_SIZE_LARGE};
@@ -26,7 +26,8 @@ use crate::ui::canvas_draw::{
     draw_bates_overlay, draw_grid, draw_measure_badge, draw_minimap, draw_rulers, draw_selection,
 };
 use crate::ui::canvas_geom::{
-    hit_tolerance_page, measure_anchor, screen_rect_page_rotated, to_page_rotated, to_screen_rotated,
+    hit_tolerance_page, measure_anchor, screen_rect_page_rotated, to_page_rotated,
+    to_screen_rotated,
 };
 use crate::ui::canvas_hit::{handle_at, pick_markup_id, point_handle_at};
 use cpui_render::VectorScratch;
@@ -329,10 +330,34 @@ fn draw_markup(
                     }
                     // Ellipse stroke: approximate with 4 arcs
                     let shapes = [
-                        Stroke::Arc(center.x, center.y - radius_y, radius_x, -std::f32::consts::FRAC_PI_2, 0.0),
-                        Stroke::Arc(center.x + radius_x, center.y, radius_y, 0.0, std::f32::consts::FRAC_PI_2),
-                        Stroke::Arc(center.x, center.y + radius_y, radius_x, std::f32::consts::FRAC_PI_2, std::f32::consts::PI),
-                        Stroke::Arc(center.x - radius_x, center.y, radius_y, -std::f32::consts::PI, -std::f32::consts::FRAC_PI_2),
+                        Stroke::Arc(
+                            center.x,
+                            center.y - radius_y,
+                            radius_x,
+                            -std::f32::consts::FRAC_PI_2,
+                            0.0,
+                        ),
+                        Stroke::Arc(
+                            center.x + radius_x,
+                            center.y,
+                            radius_y,
+                            0.0,
+                            std::f32::consts::FRAC_PI_2,
+                        ),
+                        Stroke::Arc(
+                            center.x,
+                            center.y + radius_y,
+                            radius_x,
+                            std::f32::consts::FRAC_PI_2,
+                            std::f32::consts::PI,
+                        ),
+                        Stroke::Arc(
+                            center.x - radius_x,
+                            center.y,
+                            radius_y,
+                            -std::f32::consts::PI,
+                            -std::f32::consts::FRAC_PI_2,
+                        ),
                     ];
                     frame.stroke(
                         &shapes,
@@ -361,10 +386,34 @@ fn draw_markup(
                         let radius_x = radius.x;
                         let radius_y = radius.y;
                         let shapes = [
-                            Stroke::Arc(center.x, center.y - radius_y, radius_x, -std::f32::consts::FRAC_PI_2, 0.0),
-                            Stroke::Arc(center.x + radius_x, center.y, radius_y, 0.0, std::f32::consts::FRAC_PI_2),
-                            Stroke::Arc(center.x, center.y + radius_y, radius_x, std::f32::consts::FRAC_PI_2, std::f32::consts::PI),
-                            Stroke::Arc(center.x - radius_x, center.y, radius_y, -std::f32::consts::PI, -std::f32::consts::FRAC_PI_2),
+                            Stroke::Arc(
+                                center.x,
+                                center.y - radius_y,
+                                radius_x,
+                                -std::f32::consts::FRAC_PI_2,
+                                0.0,
+                            ),
+                            Stroke::Arc(
+                                center.x + radius_x,
+                                center.y,
+                                radius_y,
+                                0.0,
+                                std::f32::consts::FRAC_PI_2,
+                            ),
+                            Stroke::Arc(
+                                center.x,
+                                center.y + radius_y,
+                                radius_x,
+                                std::f32::consts::FRAC_PI_2,
+                                std::f32::consts::PI,
+                            ),
+                            Stroke::Arc(
+                                center.x - radius_x,
+                                center.y,
+                                radius_y,
+                                -std::f32::consts::PI,
+                                -std::f32::consts::FRAC_PI_2,
+                            ),
                         ];
                         frame.stroke(
                             &shapes,
@@ -481,7 +530,12 @@ fn draw_markup(
                     if pts.len() >= 2 {
                         let mut stroke_shapes = Vec::new();
                         for window in pts.windows(2) {
-                            stroke_shapes.push(Stroke::Line(window[0].x, window[0].y, window[1].x, window[1].y));
+                            stroke_shapes.push(Stroke::Line(
+                                window[0].x,
+                                window[0].y,
+                                window[1].x,
+                                window[1].y,
+                            ));
                         }
                         frame.stroke(
                             &stroke_shapes,
@@ -569,10 +623,20 @@ fn draw_markup(
             if pts.len() >= 2 {
                 let mut stroke_shapes = Vec::new();
                 for window in pts.windows(2) {
-                    stroke_shapes.push(Stroke::Line(window[0].x, window[0].y, window[1].x, window[1].y));
+                    stroke_shapes.push(Stroke::Line(
+                        window[0].x,
+                        window[0].y,
+                        window[1].x,
+                        window[1].y,
+                    ));
                 }
                 if *closed && pts.len() >= 3 {
-                    stroke_shapes.push(Stroke::Line(pts.last().unwrap().x, pts.last().unwrap().y, pts[0].x, pts[0].y));
+                    stroke_shapes.push(Stroke::Line(
+                        pts.last().unwrap().x,
+                        pts.last().unwrap().y,
+                        pts[0].x,
+                        pts[0].y,
+                    ));
                 }
                 frame.stroke(
                     &stroke_shapes,
@@ -604,7 +668,12 @@ fn draw_markup(
                 if pts.len() >= 2 {
                     let mut stroke_shapes = Vec::new();
                     for window in pts.windows(2) {
-                        stroke_shapes.push(Stroke::Line(window[0].x, window[0].y, window[1].x, window[1].y));
+                        stroke_shapes.push(Stroke::Line(
+                            window[0].x,
+                            window[0].y,
+                            window[1].x,
+                            window[1].y,
+                        ));
                     }
                     frame.stroke(
                         &stroke_shapes,
@@ -823,8 +892,18 @@ fn draw_markup(
                         let stroke_w = stroke_w.max(1.5);
                         let stroke = Stroke::new(stroke_w, color);
                         let shapes = vec![
-                            Stroke::Line(c.x - s * 0.45, c.y + s * 0.05, c.x - s * 0.1, c.y + s * 0.35),
-                            Stroke::Line(c.x - s * 0.1, c.y + s * 0.35, c.x + s * 0.45, c.y - s * 0.35),
+                            Stroke::Line(
+                                c.x - s * 0.45,
+                                c.y + s * 0.05,
+                                c.x - s * 0.1,
+                                c.y + s * 0.35,
+                            ),
+                            Stroke::Line(
+                                c.x - s * 0.1,
+                                c.y + s * 0.35,
+                                c.x + s * 0.45,
+                                c.y - s * 0.35,
+                            ),
                         ];
                         frame.stroke(
                             &shapes,
@@ -844,8 +923,18 @@ fn draw_markup(
                         let stroke_w = stroke_w.max(1.5);
                         let stroke = Stroke::new(stroke_w, color);
                         let shapes = vec![
-                            Stroke::Line(c.x - s * 0.35, c.y - s * 0.35, c.x + s * 0.35, c.y + s * 0.35),
-                            Stroke::Line(c.x - s * 0.35, c.y + s * 0.35, c.x + s * 0.35, c.y - s * 0.35),
+                            Stroke::Line(
+                                c.x - s * 0.35,
+                                c.y - s * 0.35,
+                                c.x + s * 0.35,
+                                c.y + s * 0.35,
+                            ),
+                            Stroke::Line(
+                                c.x - s * 0.35,
+                                c.y + s * 0.35,
+                                c.x + s * 0.35,
+                                c.y - s * 0.35,
+                            ),
                         ];
                         frame.stroke(
                             &shapes,
@@ -1372,9 +1461,7 @@ pub(crate) fn handle_canvas_interactions(
     };
 
     // Click handling.
-    if ui_state.text_edit.is_none()
-        && response.clicked_by(cpui::PointerButton::Primary)
-        && !panning
+    if ui_state.text_edit.is_none() && response.clicked_by(cpui::PointerButton::Primary) && !panning
     {
         let modifiers = ui.ctx().input(|i| i.modifiers);
         let shift = modifiers.shift;
@@ -1563,10 +1650,8 @@ pub(crate) fn handle_canvas_interactions(
                                 crate::ui::tool_chest::record_recent(ui_state, &m);
                                 doc.add_markup(m);
                             }
-                            ui_state.set_status(
-                                StatusKind::Success,
-                                format!("Added {}", kind.label()),
-                            );
+                            ui_state
+                                .set_status(StatusKind::Success, format!("Added {}", kind.label()));
                             mutated = true;
                         }
                         *draw_state = DrawState::Idle;
@@ -1693,10 +1778,7 @@ pub(crate) fn handle_canvas_interactions(
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
                     }
-                    ui_state.set_status(
-                        StatusKind::Success,
-                        format!("Added {}", kind.label()),
-                    );
+                    ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                     mutated = true;
                     if is_text {
                         ui_state.text_edit = Some(TextEditState {
@@ -1710,10 +1792,7 @@ pub(crate) fn handle_canvas_interactions(
                     if kind == MarkupKind::Note {
                         ui_state.note_popover = Some(new_id);
                         ui_state.note_draft.clear();
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            "Note added — add a comment",
-                        );
+                        ui_state.set_status(StatusKind::Success, "Note added — add a comment");
                     }
                 }
             } else if ui_state.active_tool == Tool::Calibrate {
@@ -1859,10 +1938,7 @@ pub(crate) fn handle_canvas_interactions(
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
                     }
-                    ui_state.set_status(
-                        StatusKind::Success,
-                        format!("Added {}", kind.label()),
-                    );
+                    ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                     mutated = true;
                 }
                 *draw_state = DrawState::Idle;
@@ -1888,10 +1964,7 @@ pub(crate) fn handle_canvas_interactions(
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
                         }
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            format!("Added {}", kind.label()),
-                        );
+                        ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                         mutated = true;
                     }
                 }
@@ -1928,10 +2001,7 @@ pub(crate) fn handle_canvas_interactions(
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
                     }
-                    ui_state.set_status(
-                        StatusKind::Success,
-                        format!("Added {}", kind.label()),
-                    );
+                    ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                     mutated = true;
                 }
                 *draw_state = DrawState::Idle;
@@ -1957,10 +2027,7 @@ pub(crate) fn handle_canvas_interactions(
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
                         }
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            format!("Added {}", kind.label()),
-                        );
+                        ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                         mutated = true;
                     }
                 }
@@ -2023,8 +2090,7 @@ pub(crate) fn handle_canvas_interactions(
                             | MarkupKind::Strikeout
                             | MarkupKind::Underline
                             | MarkupKind::Squiggly => {
-                                *draw_state =
-                                    DrawState::TextRange { start: pp, end: pp };
+                                *draw_state = DrawState::TextRange { start: pp, end: pp };
                             }
                             _ => {
                                 *draw_state = DrawState::Bounds {
@@ -2124,10 +2190,8 @@ pub(crate) fn handle_canvas_interactions(
                                 crate::ui::tool_chest::record_recent(ui_state, &m);
                                 doc.add_markup(m);
                             }
-                            ui_state.set_status(
-                                StatusKind::Success,
-                                format!("Added {}", kind.label()),
-                            );
+                            ui_state
+                                .set_status(StatusKind::Success, format!("Added {}", kind.label()));
                             mutated = true;
                             if is_text {
                                 ui_state.text_edit = Some(TextEditState {
@@ -2141,10 +2205,8 @@ pub(crate) fn handle_canvas_interactions(
                             if kind == MarkupKind::Note {
                                 ui_state.note_popover = Some(new_id);
                                 ui_state.note_draft.clear();
-                                ui_state.set_status(
-                                    StatusKind::Success,
-                                    "Note added — add a comment",
-                                );
+                                ui_state
+                                    .set_status(StatusKind::Success, "Note added — add a comment");
                             }
                         }
                     }
@@ -2160,10 +2222,8 @@ pub(crate) fn handle_canvas_interactions(
                                 crate::ui::tool_chest::record_recent(ui_state, &m);
                                 doc.add_markup(m);
                             }
-                            ui_state.set_status(
-                                StatusKind::Success,
-                                format!("Added {}", kind.label()),
-                            );
+                            ui_state
+                                .set_status(StatusKind::Success, format!("Added {}", kind.label()));
                             mutated = true;
                         }
                     }
@@ -2191,10 +2251,7 @@ pub(crate) fn handle_canvas_interactions(
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
                         }
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            format!("Added {}", kind.label()),
-                        );
+                        ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                         mutated = true;
                     }
                     DrawState::Ink {
@@ -2639,7 +2696,14 @@ mod tests {
             "t",
         );
         assert_eq!(
-            point_handle_at(&m, Point::new(0.0, 0.0), Point::ZERO, Vec2::ZERO, 1.0, &page),
+            point_handle_at(
+                &m,
+                Point::new(0.0, 0.0),
+                Point::ZERO,
+                Vec2::ZERO,
+                1.0,
+                &page
+            ),
             Some(0)
         );
         assert_eq!(
@@ -2848,7 +2912,7 @@ pub(crate) fn paint_canvas_export(
 
     // Get bitmap dimensions
     let (width, height) = bitmap.size();
-    
+
     // Create a cpui_render Frame for drawing to the bitmap
     let mut frame = Frame::new(bitmap);
 
@@ -2924,7 +2988,10 @@ pub(crate) fn paint_canvas_export(
     // page. The card sits on the always-paper-white page, so its ink is a
     // fixed dark paper ink (matching the theme's light-text value) rather
     // than a theme-following colour that would vanish on the white sheet.
-    if !is_export && !project.source_pdf.as_ref().is_some_and(|p| !p.is_empty()) && project.active().is_some_and(|d| d.markups.is_empty()) {
+    if !is_export
+        && !project.source_pdf.as_ref().is_some_and(|p| !p.is_empty())
+        && project.active().is_some_and(|d| d.markups.is_empty())
+    {
         let card = Rect::from_center_size(page_rect.center(), Vec2::new(300.0, 132.0));
         frame.rounded_rect(card, 8.0, CARD_BG, clip, None, None);
         frame.rounded_rect_stroke(card, 8.0, Stroke::new(1.0, PAGE_BORDER), clip);
@@ -3043,7 +3110,8 @@ pub(crate) fn paint_canvas_export(
         if let Some(doc) = project.active() {
             if let Some(page) = doc.pages.get(ui_state.current_page) {
                 let page_bounds = page.bounds();
-                let viewport_rect = Rect::from_min_size(Point::ZERO, Vec2::new(width as f32, height as f32));
+                let viewport_rect =
+                    Rect::from_min_size(Point::ZERO, Vec2::new(width as f32, height as f32));
                 draw_minimap(
                     &mut frame,
                     page_bounds,

@@ -18,7 +18,7 @@
 //! project switches and is not written to `.rubric.json` yet); only changes
 //! that mutate the *project* (apply-to-selection) request an undo snapshot.
 
-use cpui::{Ui, Color, Key, Modifiers};
+use cpui::{Color, Key, Modifiers, Ui};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -141,7 +141,8 @@ pub(crate) fn draw_tool_chest(
             let mut max = ui_state.tool_chest_max_recents as i32;
             // TODO: use cpui slider/input API
             // let resp = ui.add(egui::DragValue::new(&mut max).range(1..=32));
-            if false { // resp.changed()
+            if false {
+                // resp.changed()
                 let clamped = max.clamp(1, 32) as usize;
                 ui_state.tool_chest_max_recents = clamped;
                 ui_state.recent_tools.truncate(clamped);
@@ -170,10 +171,7 @@ pub(crate) fn draw_tool_chest(
             if ui.button(format!("{} more", more)).clicked() {
                 set_recent_expanded(true);
             }
-        } else if expanded
-            && ui_state.recent_tools.len() > 4
-            && ui.button("Show less").clicked()
-        {
+        } else if expanded && ui_state.recent_tools.len() > 4 && ui.button("Show less").clicked() {
             set_recent_expanded(false);
         }
         ui.separator();
@@ -977,7 +975,9 @@ mod tests {
     use crate::domain::geom::Rect;
     use crate::domain::{
         session::StatusKind,
-        session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
+        session::{
+            DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState,
+        },
         Markup, MarkupGeometry, MarkupKind,
     };
 

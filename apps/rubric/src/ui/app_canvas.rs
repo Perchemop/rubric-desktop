@@ -12,10 +12,10 @@ use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
     session::StatusKind,
+    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState},
     view, AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey,
     MarkupKind, MarkupListSort, MarkupStyle, MeasureUnit, Project, Pt, Report, ReportGroupKey,
     ReviewStatus, StampPreset, StylePreset, StylePresetLibrary, Theme, Tool,
-    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState},
 };
 use crate::ui::{app_dialogs, canvas, pages, theme};
 use uuid::Uuid;
@@ -346,7 +346,11 @@ impl RubricApp {
         }
     }
 
-    pub(crate) fn route_render_result(&mut self, pixels: crate::domain::thumb_render::RenderResult, ui: &mut Ui) {
+    pub(crate) fn route_render_result(
+        &mut self,
+        pixels: crate::domain::thumb_render::RenderResult,
+        ui: &mut Ui,
+    ) {
         // Convert pixels to Bitmap and store in page_textures
         let key = pixels.key;
         let width = pixels.width;

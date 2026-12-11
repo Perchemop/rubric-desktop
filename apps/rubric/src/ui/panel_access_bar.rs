@@ -5,7 +5,7 @@
 //! (`split_wheel.rs`) turns into a drop. Auto-hide collapses the bar to its
 //! narrow form and expands it after a hover dwell.
 
-use cpui::{Button, Sense, Style, Ui, Align};
+use cpui::{Align, Button, Sense, Style, Ui};
 use std::time::{Duration, Instant};
 
 /// One entry rendered in the access bar.
@@ -124,11 +124,7 @@ impl PanelAccessBar {
         });
 
         // Right-click anywhere on the bar toggles auto-hide (AC-16).
-        let bg_resp = ui
-            .interact(Sense::click())
-            .w_fill()
-            .h_fill()
-            .response();
+        let bg_resp = ui.interact(Sense::click()).w_fill().h_fill().response();
         if bg_resp.secondary_clicked() {
             self.auto_hide = !self.auto_hide;
         }

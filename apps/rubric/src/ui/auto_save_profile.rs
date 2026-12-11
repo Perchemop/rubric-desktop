@@ -30,7 +30,8 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ui: &mut Ui) {
     let mut open = true;
     let mut choice: Option<Option<bool>> = None;
 
-    let dialog = ui.dialog("auto_save_prompt")
+    let dialog = ui
+        .dialog("auto_save_prompt")
         .title("Update active profile?")
         .side(Side::Center)
         .resizable(false);
