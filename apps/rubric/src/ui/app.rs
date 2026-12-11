@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use cpui::{Align2, App, Bitmap, Color, Event, Key, Modifiers, Options, PointerButton, Point, Rect, RichText, Side, Style, TextAntialias, TextScale, Tooltip, Ui, Vec2, Window, Appearance, AppControl, Waker};
+use cpui::{App, Bitmap, Key, Modifiers, Painter, Point, Rect, Ui, Vec2};
+use rfd::AsyncFileDialog;
 
 use crate::data::{
     autosave, autosave_due, load_prefs, load_project, load_recent, normalise_project_filename,
@@ -14,67 +15,39 @@ use crate::data::{
 use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
-    session::StatusKind,
     view, AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey,
     MarkupKind, MarkupListSort, MarkupStyle, MeasureUnit, Project, Pt, Report, ReportGroupKey,
     ReviewStatus, StampPreset, StylePreset, StylePresetLibrary, Theme, Tool,
-    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState},
 };
 use crate::ui::{app_dialogs, canvas, pages, theme};
 use uuid::Uuid;
 
-/// User guide embedded at build time for Help ▸ User Guide. Baking it in
-/// means the guide works in a packaged binary, where a source-checkout
-/// relative path would not resolve.
+/// User guide embedded at build time for Help ▸ User Guide.
 pub(crate) const USER_GUIDE: &str = include_str!("../../../../USER_GUIDE.md");
 
-/// Session-only state for the calibration dialog (v0.4 gap #4): the drawn
-/// reference segment plus the user-editable real-world distance it represents.
-/// Exists only between the second click and Apply/Cancel; never serialized.
+/// Session-only state for the calibration dialog (v0.4 gap #4).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CalibrationDialog {
-    /// Page the reference segment was drawn on; its scale is rewritten on
-    /// Apply (kept so a page switch with the dialog open stays honest).
     pub(crate) page: usize,
-    /// Length of the drawn reference segment, in PDF points.
     pub(crate) segment_points: f64,
-    /// Real-world distance of the segment. Pre-filled with what the page's
-    /// *current* scale says the segment measures, so confirming unchanged
-    /// leaves the scale as it is.
     pub(crate) real_units: f64,
-    /// Display unit for [`CalibrationDialog::real_units`]; pre-filled from the
-    /// page's current scale.
     pub(crate) unit: MeasureUnit,
 }
 
 /// Session-only state for the takeoff condition dialog (T8).
-/// Used for both creating new conditions and editing existing ones.
-/// Never serialized; lives only while the dialog is open.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TakeoffDialogState {
-    /// The condition being edited, or `None` for a new condition.
     pub(crate) editing_id: Option<uuid::Uuid>,
-    /// Condition name (validated on commit: non-empty after trim, unique case-insensitively).
     pub(crate) name: String,
-    /// Condition kind. Locked when `has_assignments` is true.
     pub(crate) kind: crate::domain::takeoff::ConditionKind,
-    /// Wall height input as string (for WallSurface kind). Validated on commit: > 0.
     pub(crate) height: String,
-    /// True when height validation failed (empty or <= 0 for WallSurface).
     pub(crate) height_error: bool,
-    /// Condition colour.
     pub(crate) colour: crate::domain::style::Color,
-    /// Optional notes field.
     pub(crate) notes: String,
-    /// Original name (for detecting changes when editing).
     pub(crate) original_name: String,
-    /// Whether the condition has assigned markups (locks kind combo).
     pub(crate) has_assignments: bool,
-    /// Number of assigned markups (for delete confirmation).
     pub(crate) assigned_count: usize,
-    /// Focus the name field on open.
     pub(crate) focus_name: bool,
-    /// True when delete confirmation dialog should be shown.
     pub(crate) show_delete_confirm: bool,
 }
 
@@ -92,206 +65,53 @@ pub(crate) struct ReportExportUi {
     pub(crate) total_markups: usize,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InspectorMode {
+    Selection,
+    Properties,
+    Comments,
+    Measure,
+    Settings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StatusKind {
+    Info,
+    Success,
+    Warning,
+    Error,
+}
+
+/// UI-only session state.
+#[derive(Debug, Clone)]
 pub(crate) struct UiState {
-    pub(crate) selected: HashSet<uuid::Uuid>,
+    pub(crate) selected: HashSet<Uuid>,
     pub(crate) active_tool: Tool,
     pub(crate) active_stamp: StampPreset,
     pub(crate) inspector_mode: InspectorMode,
     pub(crate) zoom: f32,
     pub(crate) pan: Vec2,
-    /// Last known canvas viewport size (points), captured each frame in the
-    /// central panel so Fit Page can scale to it.
-    pub(crate) canvas_size: Vec2,
-    pub(crate) page_origin: Point,
-    /// One-frame flag raised by the canvas empty state's "Import PDF…"
-    /// button; consumed in `draw_ui` right after the central panel.
-    pub(crate) request_import: bool,
-    /// Bates-numbering edits are in flight (UI audit P1-4): set live by the
-    /// inspector's continuous Bates controls, cleared when the single undo
-    /// snapshot commits at interaction end.
-    pub(crate) bates_dirty: bool,
-    pub(crate) hint: String,
-    pub(crate) status: String,
-    pub(crate) status_kind: StatusKind,
-    /// Set when an in-progress draw is cancelled (Esc) so the still-held drag
-    /// does not spawn a fresh draft; cleared when that drag starts or ends.
-    pub(crate) draw_cancelled: bool,
-    /// The tool that was active when the last canvas frame ran. Used to detect
-    /// a tool switch and abort any draft that is still in progress.
-    pub(crate) last_tool: Tool,
-    /// True while a drag that began on a selected markup is moving it.
-    pub(crate) move_selection: bool,
-    /// True once the current move-selection drag has actually translated a
-    /// markup. Cleared when the drag starts and when it ends; drives the
-    /// "move markups" snapshot so a zero-delta drag pushes nothing.
-    pub(crate) move_changed: bool,
-    /// Marquee drag start position in screen space (set when a marquee drag
-    /// begins on empty canvas space). UI-only; never serialized.
-    pub(crate) marquee_start: Option<Point>,
-    /// In-canvas text editor state (Text/Callout markups only). UI-only, no
-    /// serde: it never leaves the session.
-    pub(crate) text_edit: Option<TextEditState>,
-    /// Note pin whose floating popover is open (spec F-103). UI-only.
-    pub(crate) note_popover: Option<Uuid>,
-    /// Draft text in the note popover's comment box (spec F-103). UI-only.
-    pub(crate) note_draft: String,
-    /// A context-menu action requested this frame (spec F-603). The canvas and
-    /// the inspector only *request* actions; `ui()` performs them so history
-    /// snapshots and status text follow a single path.
-    pub(crate) pending_action: Option<EditorAction>,
-    /// Visual style captured by Copy Properties. Session-only; applying review
-    /// status or lock state is deliberately not part of this clipboard.
-    pub(crate) style_clipboard: Option<MarkupStyle>,
-    /// Per-kind default style overrides ("Set As Default"). Loaded from prefs at
-    /// startup and written back whenever a default is set or cleared.
-    pub(crate) default_styles: DefaultStyles,
-    /// Display unit used for new measurements (gap #8: app default), seeded from
-    /// prefs and persisted back on save.
-    pub(crate) unit: MeasureUnit,
-    /// Visible columns for the Markups List (session-local, gap #5).
-    pub(crate) markup_list_columns: Vec<crate::ui::markups_list::MarkupListColumn>,
-    /// Currently displayed page index (session state; never snapshotted).
-    pub(crate) current_page: usize,
-    /// True when a committed project change has not reached disk yet (save or
-    /// autosave). Session-only; it drives autosave and the save path.
-    pub(crate) dirty: bool,
-    /// Custom scale editor inputs (paper inches and real units).
-    pub(crate) scale_paper_inches: f64,
-    pub(crate) scale_real_units: f64,
-    /// Canvas grid / snap-to-grid settings (spec F-405). Session state: it
-    /// describes how the canvas behaves, never project data, so it is not
-    /// persisted into `.rubric.json`.
-    pub(crate) grid: Grid,
-    /// Whether the Markups List panel is visible (View menu toggle).
-    pub(crate) show_markups_list: bool,
-    /// Which tab the consolidated left panel is showing (UI redesign T1):
-    /// Pages, Tools, or the Tool Chest.
-    pub(crate) left_panel: crate::ui::app_left_panel::LeftPanel,
-    /// Whether the Pages panel is visible (View menu toggle).
     pub(crate) show_pages: bool,
-    /// Whether the Tool Chest panel is visible (View menu toggle, v0.4 gap
-    /// #7). On by default so saved tools are discoverable.
+    pub(crate) show_inspector: bool,
+    pub(crate) show_markups_list: bool,
     pub(crate) show_tool_chest: bool,
-    /// Focus/reading mode: hides all side panels so only the canvas is
-    /// visible, for distraction-free review (proposal P2-13).
-    pub(crate) focus_mode: bool,
-    /// Whether the consolidated left panel is visible (UI redesign T5:
-    /// Ctrl+1 toggle / View menu). Focus mode overrides it.
-    pub(crate) left_panel_visible: bool,
-    /// Whether the inspector (right) panel is visible (UI redesign T5:
-    /// Ctrl+2 toggle / View menu). Focus mode overrides it.
-    pub(crate) inspector_visible: bool,
-    /// Whether the unified bottom panel is visible (UI redesign T5: Ctrl+3
-    /// toggle / View menu). Focus mode overrides it.
-    pub(crate) bottom_panel_visible: bool,
-    /// Show Quantities tab in the bottom panel (R-12).
     pub(crate) show_quantities: bool,
-    /// Which tab the unified bottom panel is showing (UI redesign T3):
-    /// Markups List or Quantities.
-    pub(crate) bottom_tab: crate::ui::app_bottom_panel::BottomTab,
-    /// Which tab is selected when the Quantities panel is open: `true` =
-    /// Quantities tab, `false` = Markups List tab (R-12).
-    pub(crate) quantities_tab_selected: bool,
-    /// Show a small minimap in the corner of the canvas showing page overview
-    /// with viewport rectangle (proposal P2-16).
     pub(crate) show_minimap: bool,
-    /// Pending quit confirmation when the project has unsaved changes.
-    pub(crate) quit_confirm: bool,
-    /// Per-frame history enablement snapshot, refreshed at the start of the
-    /// frame; the shared context menu reads it to keep Undo/Redo honest.
-    pub(crate) can_undo: bool,
-    pub(crate) can_redo: bool,
-    /// True when at least one selected markup is actually editable — gates
-    /// Delete so the menu does not offer a no-op on a locked selection
-    /// (full-app audit M7).
-    pub(crate) can_delete: bool,
-    /// View ▸ Full Screen session state (full-app audit M10).
-    pub(crate) fullscreen: bool,
-    /// Markups List filter controls. Kept as UI state so the domain filter can
-    /// be rebuilt on every frame; none of it is written into `.rubric.json`.
-    pub(crate) markup_search: String,
-    pub(crate) markup_status: Option<ReviewStatus>,
-    pub(crate) markup_author: Option<String>,
-    pub(crate) markup_subject: Option<String>,
-    pub(crate) markup_kind: Option<MarkupKind>,
-    pub(crate) markup_page: Option<usize>,
-    pub(crate) markup_layer: MarkupLayerFilter,
-    pub(crate) markup_sort: MarkupListSort,
-    pub(crate) markup_group: Option<MarkupGroupKey>,
-    /// Layer-name edit drafts, keyed by layer id, so a rename in progress
-    /// survives the per-frame inspector rebuild. Was a thread-local; moved here
-    /// in the full-app audit M24 follow-up so the draft belongs to the session
-    /// state rather than a process-global cell.
-    pub(crate) layer_name_drafts: HashMap<uuid::Uuid, String>,
-    /// Stroke colour chosen in the picker popup but not yet committed. The
-    /// popup's button never reliably loses focus, so the actual commit is
-    /// debounced by one frame; was a thread-local (full-app audit M24).
-    pub(crate) colour_pending: Option<Color>,
-    /// The page whose scale last re-synced the custom-ratio inputs. Used to
-    /// detect a page change; was a thread-local (full-app audit M24).
-    pub(crate) last_scale_page: Option<usize>,
-    /// The selection-handle corner being dragged to resize the selected
-    /// markup(s). Set on drag-start over a corner handle, cleared on drag end;
-    /// UI-only, never serialized (v0.4 gap #5: resize grips).
-    pub(crate) resize_corner: Option<Corner>,
-    /// Index of the draggable endpoint/vertex being dragged to reshape the
-    /// selected markup (see `Markup::draggable_points`). Set on drag-start
-    /// over a point handle, cleared on drag end; UI-only, never serialized
-    /// (v0.4 gap #5 follow-up: endpoint/vertex editing).
-    pub(crate) resize_point: Option<usize>,
-    /// True while a reshape drag (corner handle or point handle) has actually
-    /// changed a markup. Cleared when the drag starts and when it ends; drives
-    /// the "resize markups" snapshot so a zero-delta drag pushes nothing.
-    pub(crate) resize_changed: bool,
-    /// Show the release notes popup (guide §9): version history, app usage per
-    /// release, token usage totals / per-release metrics.
-    pub(crate) show_release_notes: bool,
-    /// Open calibration dialog, if any (v0.4 gap #4). Set by the canvas when
-    /// the user finishes the two-click reference segment; drawn as a window by
-    /// the app shell. UI-only, never serialized.
-    pub(crate) calibration: Option<CalibrationDialog>,
-    /// Open takeoff condition dialog (T8). Set by Quantities panel or Inspector.
-    /// UI-only, never serialized.
+    pub(crate) focus_mode: bool,
+    pub(crate) status_message: Option<(String, StatusKind)>,
+    pub(crate) status_timestamp: Option<Instant>,
+    pub(crate) last_autosave_check: Instant,
+    pub(crate) calibration_dialog: Option<CalibrationDialog>,
     pub(crate) takeoff_dialog: Option<TakeoffDialogState>,
-    /// Armed Tool Chest preset (v0.4 gap #7). While this is `Some`,
-    /// `canvas::finish_markup` styles every non-stamp markup created from now
-    /// on with the preset's look (`Markup::with_style`, style only: at
-    /// creation there is no review verdict to overwrite and author/subject
-    /// already come from the project settings / kind label). Toggled from the
-    /// Tool Chest panel; cleared on project switch. UI-only, never serialized.
-    pub(crate) pending_style_preset: Option<StylePreset>,
-    /// Tool Chest "save as tool" name draft, so the text survives the
-    /// per-frame panel rebuild. UI-only.
-    pub(crate) tool_chest_save_name: String,
-    /// Open Tool Chest rename draft: the preset id plus the editable name, so
-    /// the editor survives the per-frame panel rebuild. UI-only.
-    pub(crate) tool_chest_rename: Option<(uuid::Uuid, String)>,
-    /// Pending Tool Chest style deletion (UI audit P2): the preset id whose
-    /// Delete button was clicked, awaiting the confirmation window. The style
-    /// stays in the library until the user confirms. UI-only.
-    pub(crate) tool_chest_delete: Option<uuid::Uuid>,
-    /// Pending Tool Chest set deletion (UI audit P2): the set id whose Delete
-    /// button was clicked, awaiting the confirmation window. The set survives
-    /// until the user confirms. UI-only.
-    pub(crate) tool_chest_set_delete: Option<uuid::Uuid>,
-    /// Recent Tools (gap #3): session-temporary list of geometry-capturing
-    /// presets auto-recorded from placed markups. Never persisted.
-    pub(crate) recent_tools: Vec<StylePreset>,
-    /// Max recent entries (persisted via prefs; seeded at startup).
-    pub(crate) tool_chest_max_recents: usize,
-}
-
-impl UiState {
-    /// Route status text through a single path so the severity colour
-    /// (`status_kind`) stays in sync with the message (UI audit P1-1).
-    /// Every panel writes status through this method; a bare `status =`
-    /// assignment leaves a stale severity colour behind.
-    pub(crate) fn set_status(&mut self, kind: StatusKind, msg: impl Into<String>) {
-        self.status_kind = kind;
-        self.status.clear();
-        self.status.push_str(msg.into().as_str());
-    }
+    pub(crate) report_export_dialog: Option<ReportExportUi>,
+    pub(crate) toolbar_customize_open: bool,
+    pub(crate) profile_manager_open: bool,
+    pub(crate) save_profile_dialog: Option<crate::ui::save_profile_dialog::SaveProfileDialogState>,
+    pub(crate) keyboard_shortcuts_open: bool,
+    pub(crate) preferences_open: bool,
+    pub(crate) about_open: bool,
+    pub(crate) crash_report_dialog: Option<crate::crash_report::CrashReport>,
+    pub(crate) update_available: Option<crate::update_check::UpdateInfo>,
 }
 
 impl Default for UiState {
@@ -299,4109 +119,849 @@ impl Default for UiState {
         Self {
             selected: HashSet::new(),
             active_tool: Tool::Select,
-            active_stamp: StampPreset::Approved,
+            active_stamp: StampPreset::default(),
             inspector_mode: InspectorMode::Selection,
             zoom: 1.0,
             pan: Vec2::ZERO,
-            canvas_size: Vec2::ZERO,
-            page_origin: Point::new(40.0, 40.0),
-            request_import: false,
-            bates_dirty: false,
-            hint: "Ctrl+S Save · Ctrl+O Open · Ctrl+Z Undo · Ctrl+Y Redo · Ctrl+A Select All · Del Delete · Esc Cancel"
-                .to_string(),
-            status: "Ready".to_string(),
-            status_kind: StatusKind::Info,
-            draw_cancelled: false,
-            last_tool: Tool::Select,
-            move_selection: false,
-            move_changed: false,
-            text_edit: None,
-            note_popover: None,
-            note_draft: String::new(),
-            pending_action: None,
-            style_clipboard: None,
-            default_styles: DefaultStyles::default(),
-            unit: MeasureUnit::default(),
-            markup_list_columns: crate::ui::markups_list::DEFAULT_VISIBLE_COLUMNS.to_vec(),
-            current_page: 0,
-            dirty: false,
-            scale_paper_inches: 1.0,
-            scale_real_units: 10.0,
-            grid: Grid::default(),
-            marquee_start: None,
-            show_markups_list: true,
-            left_panel: crate::ui::app_left_panel::LeftPanel::default(),
             show_pages: true,
+            show_inspector: true,
+            show_markups_list: false,
             show_tool_chest: true,
-            focus_mode: false,
-            left_panel_visible: true,
-            inspector_visible: true,
-            bottom_panel_visible: true,
-            show_quantities: true,
-            bottom_tab: crate::ui::app_bottom_panel::BottomTab::default(),
-            quantities_tab_selected: true,
+            show_quantities: false,
             show_minimap: false,
-            quit_confirm: false,
-            can_undo: false,
-            can_redo: false,
-            can_delete: false,
-            fullscreen: false,
-            markup_search: String::new(),
-            markup_status: None,
-            markup_author: None,
-            markup_subject: None,
-            markup_kind: None,
-            markup_page: None,
-            markup_layer: MarkupLayerFilter::All,
-            markup_sort: MarkupListSort::default(),
-            markup_group: None,
-            layer_name_drafts: HashMap::new(),
-            colour_pending: None,
-            last_scale_page: None,
-            resize_corner: None,
-            resize_point: None,
-            resize_changed: false,
-            show_release_notes: false,
-            calibration: None,
+            focus_mode: false,
+            status_message: None,
+            status_timestamp: None,
+            last_autosave_check: Instant::now(),
+            calibration_dialog: None,
             takeoff_dialog: None,
-            pending_style_preset: None,
-            tool_chest_save_name: String::new(),
-            tool_chest_rename: None,
-            tool_chest_delete: None,
-            tool_chest_set_delete: None,
-            recent_tools: Vec::new(),
-            tool_chest_max_recents: 8,
+            report_export_dialog: None,
+            toolbar_customize_open: false,
+            profile_manager_open: false,
+            save_profile_dialog: None,
+            keyboard_shortcuts_open: false,
+            preferences_open: false,
+            about_open: false,
+            crash_report_dialog: None,
+            update_available: None,
         }
     }
 }
 
+/// Main application state.
 pub struct RubricApp {
-    pub(crate) history: History,
-    pub(crate) ui: UiState,
-    pub(crate) draw: DrawState,
-    /// The last pointer page position (for the status bar).
-    pub(crate) last_page_pos: Option<Pt>,
-    pub(crate) comment_text: String,
-    /// Session-only association with a file on disk. Not part of the project
-    /// snapshot, so it never undoes/redoes with history.
-    pub(crate) current_path: Option<PathBuf>,
-    /// A project install waiting for the user to confirm discarding unsaved
-    /// changes (full-app audit B2). `None` when nothing is pending.
-    pub(crate) pending_replace: Option<PendingReplace>,
-    /// Help ▸ About window visibility (full-app audit M4).
-    pub(crate) show_about: bool,
-    /// Shows the keyboard shortcuts dialog (proposal 10).
-    pub(crate) show_keyboard_shortcuts: bool,
-    /// Shows the user guide window (Help ▸ User Guide).
-    pub(crate) show_user_guide: bool,
-    /// Set when the user closed the update-check window, so it stays closed
-    /// until a new check is requested (full-app audit M8).
-    pub(crate) update_dismissed: bool,
-    /// Set by "Quit Anyway" so the close-request veto (audit M1) lets the
-    /// explicitly-confirmed close through instead of re-prompting forever.
-    pub(crate) force_close: bool,
-    /// Set when the window title needs to be re-synced with `current_path`.
-    pub(crate) title_dirty: bool,
-    /// Last dirty state reflected in the window title, used to recompute the
-    /// dirty marker when the unsaved state changes.
-    pub(crate) title_shown_dirty: bool,
-    /// Instant of the most recent autosave **attempt** in this session, or
-    /// `None` before the first one. Recording the attempt (even a failed one)
-    /// rate-limits retries to one per interval instead of one per frame.
-    pub(crate) last_autosave: Option<Instant>,
-    /// Instant the app was constructed; the disk-cache eviction (Slice 4)
-    /// schedules its first scan a few seconds after this so it never
-    /// competes with first paint. Session-only, never persisted.
-    pub(crate) started_at: Instant,
-    /// Instant of the last disk-cache eviction scan, or `None` before the
-    /// first one (async-thumbnails Slice 4). Recording the attempt even when
-    /// nothing is removed rate-limits the scan to one per window. Session-
-    /// only, never persisted.
-    pub(crate) last_disk_scan: Option<Instant>,
-    /// Cache of rendered PDF page textures, keyed by cache PNG path.
-    pub(crate) page_textures: HashMap<String, Bitmap>,
-    /// Cache keys whose page render failed this project session. Poisoned so a
-    /// failed background render is not attempted again on every repaint frame.
-    pub(crate) failed_page_textures: HashSet<String>,
-    /// Page-thumbnail textures for the pages sidebar (spec F-404).
-    pub(crate) thumb_cache: pages::ThumbCache,
-    /// Canvas page-background render attempts submitted to the shared worker
-    /// and not yet drained (Slice 5). Keys are `RenderKey` Display strings,
-    /// so a queued or in-flight background is not re-submitted every frame.
-    pub(crate) canvas_bg_pending: std::collections::HashSet<String>,
-    /// Last PDF background error shown, to avoid spamming status every frame.
-    pub(crate) bg_error: Option<String>,
-    /// Session-only report export dialog state (no undo snapshot).
-    pub(crate) report_export: Option<ReportExportUi>,
-    /// Transient toast notification (UI audit P1-1): shown briefly with
-    /// severity colour then auto-cleared after 3 seconds.
-    pub(crate) toast: Option<(StatusKind, String, Instant)>,
-    /// Active colour theme (app-level preference, not project data).
-    pub(crate) theme: Theme,
-    /// High-contrast mode (a11y A3 / proposal P2-15), applied over the theme.
-    pub(crate) high_contrast: bool,
-    /// UI scale multiplier (app-level preference, not project data).
-    pub(crate) ui_scale: f32,
-    /// In-progress bug report the user is reviewing before sending (guide §7.1).
-    pub(crate) report: Option<BugReportUi>,
-    /// Shared update-check state, written by the worker thread and read by the
-    /// UI each frame (guide §7.2).
-    pub(crate) update: Arc<Mutex<UpdateCheck>>,
-    /// Path to the app-drawer/start-menu directory containing previous installs,
-    /// used for stale-version remediation (guide §7.2).
-    pub(crate) app_drawer_path: Option<PathBuf>,
-    /// Shared async render worker for page thumbnails and canvas page
-    /// backgrounds, lazily spawned on first use (UI audit P1-2: move heavy
-    /// work off the UI thread; Slice 5). Long-lived: it survives project
-    /// switches because it is stateless across documents.
-    pub(crate) render_worker: Option<crate::data::render_worker::RenderWorker>,
-    /// Shared async export/print worker for page-image export and print
-    /// rasterization (UI audit P1-2: move heavy work off the UI thread).
-    /// Lazily spawned on first use; long-lived across project switches.
-    pub(crate) export_print_worker: Option<crate::data::export_print_worker::ExportPrintWorker>,
-    /// Next export/print job ID (monotonically increasing).
-    pub(crate) export_print_next_job_id: u64,
-    /// Shared bug-report submit state (UI audit P1-2 part 2): the worker
-    /// thread writes the outcome, the UI drains it each frame so the HTTP
-    /// POST never blocks the UI thread.
-    pub(crate) bug_report_submit: Arc<Mutex<BugReportSubmitState>>,
-    /// Repository used for issue URLs and release checks.
-    pub(crate) repo: String,
-    /// The persisted workspace layout (docking/split state) loaded from prefs.
-    /// Updated only when a workspace editor writes it in a later slice.
-    pub(crate) persisted_workspace: crate::domain::workspace::WorkspaceState,
-    /// Active profile name for UI layout persistence.
-    pub(crate) active_profile: String,
-    /// Latest release tag from the most recent update check, used to
-    /// construct the SHA256SUMS.txt URL when downloading an update.
-    pub(crate) update_check_tag: Option<String>,
-    /// Profile store for managing UI workspace profiles.
-    pub(crate) profile_store: crate::data::profile_store::ProfileStore,
-    /// Tool Chest preset library (v0.4 gap #7). App-level session state: it
-    /// survives project switches (a tool chest belongs to the reviewer, not
-    /// the project) and is not written into `.rubric.json` or prefs yet —
-    /// `StylePreset`/`StylePresetLibrary` are serde-ready if persistence is
-    /// added later. Not part of the undo history.
-    pub(crate) tool_chest_library: StylePresetLibrary,
-    /// Panel manager for dock/split/float operations (F-607).
-    pub(crate) panel_manager: crate::ui::panel_manager::PanelManager,
-    /// Toolbar manager for customization and rendering (F-608).
-    pub(crate) toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager,
-    /// State for the 4-pane toolbar customization dialog (F-608).
-    pub(crate) toolbar_customize_state:
-        crate::ui::toolbar_customize_dialog::ToolbarCustomizeDialogState,
-    /// Split Wheel overlay shown while a panel drag targets a dock (F-607).
-    pub(crate) split_wheel: crate::ui::split_wheel::SplitWheelOverlay,
-    /// Panel Access Bar (F-607): left-edge strip toggling/dragging panels.
-    pub(crate) access_bar: crate::ui::panel_access_bar::PanelAccessBar,
-    /// App-level settings (preferences).
-    pub(crate) settings: crate::domain::project::Settings,
+    /// Current project (document + UI state).
+    project: Option<Project>,
+    /// Project file path (for save/autosave).
+    project_path: Option<PathBuf>,
+    /// Application preferences (persisted).
+    prefs: AppPrefs,
+    /// Recent files list (persisted).
+    recent: Vec<PathBuf>,
+    /// UI-only state.
+    ui_state: UiState,
+    /// Undo/redo history.
+    history: History,
+    /// Cached page bitmaps for rendering.
+    page_bitmaps: Vec<Option<Bitmap>>,
+    /// Cached thumbnail bitmaps.
+    thumb_bitmaps: Vec<Option<Bitmap>>,
+    /// Style preset library (persisted).
+    style_presets: StylePresetLibrary,
+    /// Whether a file operation is in progress.
+    file_operation: Option<FileOperation>,
 }
 
-/// Update-check progress shared between the worker thread and the UI.
-#[derive(Debug, Default, Clone, PartialEq)]
-pub(crate) struct UpdateCheck {
-    /// A check has been started and has not finished yet.
-    pub(crate) running: bool,
-    /// Result of the most recent completed check.
-    pub(crate) result: Option<update_check::UpdateStatus>,
-    /// A download of the update installer is in progress.
-    pub(crate) download_in_progress: bool,
-    /// Path to the downloaded installer, ready to open/install.
-    pub(crate) downloaded_path: Option<PathBuf>,
-    /// Error message from a failed download, if any.
-    pub(crate) download_error: Option<String>,
-    /// Timestamp of the last update offered, used for anti-loop protection.
-    /// If an update was offered within the last 24 hours, it will not be
-    /// re-offered unless the user explicitly requests a check.
-    pub(crate) last_update_offered: Option<std::time::Instant>,
-    /// Error from a failed self-update. Persisted through the app prefs
-    /// (`AppPrefs::self_update_error`) so the update window can honestly
-    /// show it at next app start; cleared once a later check no longer
-    /// offers an update, or the user dismisses the window.
-    pub(crate) self_update_error: Option<String>,
-    /// The tag of the update that was offered, for stale-version remediation.
-    pub(crate) self_update_tag: Option<String>,
-    /// A portable self-replace install completed: the dialog offers a manual
-    /// "Restart now" instead of "Open installer". Never set on non-portable
-    /// layouts (installers, AppImage, system packages).
-    pub(crate) installed: bool,
-}
-
-/// Persist the self-update error through the app prefs so the update window
-/// can honestly show it at next app start (it used to be session-only while
-/// documented as "shown at next app start"). A failed save is deliberately
-/// ignored: losing the persisted note must never break the update flow.
-fn persist_self_update_error(message: Option<String>) {
-    let mut prefs = load_prefs();
-    prefs.self_update_error = message;
-    let _ = save_prefs(&prefs);
-}
-
-/// Reduce a release tag to one safe path component for the staging dir
-/// (GitHub tags may contain `/`; a bare `..` or `.` must never traverse).
-#[cfg(unix)]
-fn sanitize_update_tag(tag: &str) -> String {
-    let cleaned: String = tag
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if cleaned.is_empty() || cleaned == ".." || cleaned == "." {
-        return "untagged".to_string();
-    }
-    cleaned
-}
-
-/// A project install waiting on the "replace unsaved project?" confirmation
-/// (full-app audit B2). New / Open / Import / Recent all funnel through
-/// [`RubricApp::install_project`], which parks the install here while the
-/// current project has unsaved changes.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PendingReplace {
-    project: Project,
-    current_path: Option<PathBuf>,
-    status: String,
-}
-
-/// Session-only bug report dialog state (guide §7.1): the captured report plus
-/// the editable user notes. Never persisted, never uploaded without consent.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct BugReportUi {
-    pub(crate) report: crash_report::CrashReport,
-    pub(crate) notes: String,
-    /// User-supplied GitHub token; held in memory only, never written to disk.
-    pub(crate) token: String,
-    /// Use the browser fallback instead of a token submission.
-    pub(crate) open_in_browser: bool,
-}
-
-/// Shared submit-state for the bug-report HTTP send (UI audit P1-2 part 2):
-/// the worker thread writes the outcome, the UI drains it each frame. The
-/// token travels only in the thread closure (in memory, never on disk).
-#[derive(Debug, Default, Clone, PartialEq)]
-pub(crate) struct BugReportSubmitState {
-    /// A submit is in flight; the Send button is disabled meanwhile.
-    pub(crate) running: bool,
-    /// Outcome of the most recent submit, drained once by the UI.
-    pub(crate) outcome: Option<Result<(), String>>,
-}
-
-impl BugReportUi {
-    pub(crate) fn new(environment: crash_report::Environment, placeholder_summary: &str) -> Self {
-        Self {
-            report: crash_report::CrashReport::manual(environment, placeholder_summary),
-            notes: String::new(),
-            token: String::new(),
-            open_in_browser: true,
-        }
-    }
+enum FileOperation {
+    New,
+    Open,
+    Save,
+    SaveAs,
+    ExportPdf,
+    Print,
 }
 
 impl RubricApp {
-    pub fn new(cc: &CreationContext<'_>, parked_crash: Option<crash_report::CrashReport>) -> Self {
-        Self::new_headless(&cc.egui_ctx, parked_crash)
-    }
+    /// Create a new app instance, optionally with a parked crash report.
+    pub fn new(parked_crash: Option<crate::crash_report::CrashReport>) -> Self {
+        let prefs = load_prefs().unwrap_or_default();
+        let recent = load_recent().unwrap_or_default();
+        let style_presets = crate::data::profile_store::ProfileStore::load_style_presets()
+            .unwrap_or_else(StylePresetLibrary::default);
 
-    /// Construct the app without an eframe `CreationContext`, for headless
-    /// harnesses (guide II.27.12, gap G4 seam). The eframe path passes
-    /// `&cc.egui_ctx`.
-    pub fn new_headless(
-        _ctx: &Ui,
-        parked_crash: Option<crash_report::CrashReport>,
-    ) -> Self {
-        let prefs = load_prefs();
-        // A previous portable install leaves a `rubric.old` backup beside the
-        // binary; once the new version starts successfully, the backup can
-        // go. Failure is logged, never fatal (guide §7.2 fail-soft rule).
-        #[cfg(unix)]
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(exe_dir) = exe.parent() {
-                if let Err(e) = update_check::install::cleanup_stale_backup(exe_dir) {
-                    tracing::warn!("stale self-update backup cleanup failed: {e}");
-                }
-            }
-        }
-        let project = Project::new("Untitled Rubric Project");
-        Self {
-            pending_replace: None,
-            history: History::new(project),
-            ui: UiState {
-                show_markups_list: prefs.show_markups_list,
-                show_tool_chest: prefs.show_tool_chest,
-                show_quantities: prefs.show_quantities,
-                quantities_tab_selected: prefs.quantities_tab_selected,
-                zoom: prefs.zoom,
-                current_page: prefs.current_page,
-                default_styles: prefs.default_styles.clone(),
-                unit: prefs.default_measure_unit,
-                show_pages: prefs.show_pages,
-                focus_mode: prefs.focus_mode,
-                show_minimap: prefs.show_minimap,
-                bottom_tab: if prefs.quantities_tab_selected && prefs.show_quantities {
-                    crate::ui::app_bottom_panel::BottomTab::Quantities
-                } else {
-                    crate::ui::app_bottom_panel::BottomTab::Markups
-                },
-                tool_chest_max_recents: prefs.tool_chest_max_recents.clamp(1, 32),
-                ..UiState::default()
-            },
-            draw: DrawState::Idle,
-            last_page_pos: None,
-            comment_text: String::new(),
-            current_path: None,
-            show_about: false,
-            show_keyboard_shortcuts: false,
-            show_user_guide: false,
-            update_dismissed: false,
-            force_close: false,
-            title_dirty: true,
-            title_shown_dirty: false,
-            last_autosave: None,
-            started_at: Instant::now(),
-            last_disk_scan: None,
-            page_textures: HashMap::new(),
-            failed_page_textures: HashSet::new(),
-            thumb_cache: pages::ThumbCache::default(),
-            canvas_bg_pending: Default::default(),
-            bg_error: None,
-            report_export: None,
-            toast: None,
-            theme: prefs.theme,
-            high_contrast: prefs.high_contrast,
-            ui_scale: prefs.ui_scale,
-            // A crash report parked by a previous run (audit M3) is surfaced in
-            // the review-and-send dialog once; nothing is sent without consent.
-            report: parked_crash.map(|report| BugReportUi {
-                report,
-                notes: String::new(),
-                token: String::new(),
-                open_in_browser: true,
-            }),
-            update: Arc::new(Mutex::new(UpdateCheck {
-                // A self-update that failed last session is surfaced again in
-                // the update window (honesty fix: the error is persisted
-                // through the app prefs, see `persist_self_update_error`).
-                self_update_error: prefs.self_update_error.clone(),
-                ..UpdateCheck::default()
-            })),
-            render_worker: None,
-            export_print_worker: None,
-            export_print_next_job_id: 0,
-            bug_report_submit: Arc::new(Mutex::new(BugReportSubmitState::default())),
-            repo: "Perchemop/rubric-desktop".to_string(),
-            update_check_tag: None,
-            tool_chest_library: prefs.tool_chest_library.clone(),
-            persisted_workspace: prefs.workspace.clone(),
-            active_profile: prefs.active_profile.clone(),
-            app_drawer_path: Self::get_app_drawer_path(),
-            profile_store: crate::data::profile_store::ProfileStore::new().unwrap_or_else(|_| {
-                use std::env::temp_dir;
-                crate::data::profile_store::ProfileStore::with_dir(
-                    temp_dir().join("rubric-profiles"),
-                )
-            }),
-            panel_manager: crate::ui::panel_manager::PanelManager::new(
-                crate::domain::workspace::WorkspaceState::default(),
-            ),
-            toolbar_manager: crate::ui::toolbar_runtime::ToolbarManager::new(),
-            toolbar_customize_state:
-                crate::ui::toolbar_customize_dialog::ToolbarCustomizeDialogState::default(),
-            split_wheel: crate::ui::split_wheel::SplitWheelOverlay::default(),
-            access_bar: crate::ui::panel_access_bar::PanelAccessBar::default(),
-            settings: crate::domain::project::Settings::default(),
-        }
-    }
-
-    /// Ensure the shared async render worker exists and return it. Takes the
-    /// **field** (not `&mut self`) so call sites can borrow other fields of
-    /// `RubricApp` disjointly while holding the returned worker reference
-    /// (Slice 5: one worker shared by the pages sidebar and the canvas).
-    pub(crate) fn ensure_render_worker<'a>(
-        slot: &'a mut Option<crate::data::render_worker::RenderWorker>,
-        _ctx: &'a Ui,
-    ) -> &'a crate::data::render_worker::RenderWorker {
-        if slot.is_none() {
-            *slot = Some(crate::data::render_worker::RenderWorker::spawn());
-        }
-        slot.as_ref().expect("worker just spawned")
-    }
-
-    /// Ensure the shared async export/print worker exists and return it.
-    /// Lazily spawns on first use; long-lived across project switches (the
-    /// per-job project snapshot travels in the request envelope, so the
-    /// worker itself is stateless across documents).
-    pub(crate) fn ensure_export_print_worker<'a>(
-        worker_slot: &'a mut Option<crate::data::export_print_worker::ExportPrintWorker>,
-        _ctx: &'a Ui,
-    ) -> &'a crate::data::export_print_worker::ExportPrintWorker {
-        if worker_slot.is_none() {
-            *worker_slot = Some(crate::data::export_print_worker::ExportPrintWorker::spawn());
-        }
-        worker_slot
-            .as_ref()
-            .expect("export/print worker just spawned")
-    }
-
-    /// Width the pages sidebar rasterises thumbnails at. Drained worker
-    /// results at this width belong to the sidebar cache; every other width
-    /// is a canvas page-background attempt (see
-    /// [`Self::route_render_result`]).
-    pub(crate) fn page_thumb_width() -> u32 {
-        pages::THUMB_WIDTH_PX
-    }
-
-    /// Single drain destination for completed worker results: route each
-    /// `ThumbPixels` payload to the pages-sidebar cache or the canvas
-    /// page-background cache. Results whose `pdf_id` is not the active
-    /// document's source PDF are dropped (staleness rule, research §6.8) so
-    /// a project switch cannot upload a stale texture.
-    pub(crate) fn route_render_result(
-        &mut self,
-        pixels: crate::data::render_worker::ThumbPixels,
-        _ctx: &Ui,
-    ) {
-        // Staleness guard first: only the active document's results matter.
-        let active = self
-            .history
-            .current()
-            .source_pdf
-            .clone()
-            .unwrap_or_default();
-        if pixels.key.pdf_id != active {
-            return;
-        }
-        let key_str = pixels.key.to_string();
-        if pixels.key.width_px == Self::page_thumb_width() {
-            // Pages-sidebar thumbnail: the sidebar cache owns the upload.
-            self.thumb_cache.absorb_result(&key_str, &pixels);
-            return;
-        }
-        // Canvas page-background attempt: its pending marker is satisfied.
-        self.canvas_bg_pending.remove(&key_str);
-        match pixels.outcome {
-            Ok(()) => {
-                let bitmap = Bitmap::from_rgba(
-                    pixels.width,
-                    pixels.height,
-                    pixels.rgba,
-                ).expect("valid bitmap dimensions");
-                self.page_textures.insert(key_str, bitmap);
-            }
-            Err(msg) => {
-                self.failed_page_textures.insert(key_str);
-                // Same wording as the legacy synchronous fallback in
-                // `ui/canvas.rs` so the status surface stays consistent.
-                self.set_status(
-                    StatusKind::Error,
-                    format!("PDF background unavailable: {msg}"),
-                );
-                self.bg_error = Some(msg);
-            }
-        }
-    }
-
-    /// Kick off an update check on a worker thread (guide §7.2). The UI loop is
-    /// never blocked; the result arrives via the shared `update` state and the
-    /// thread requests a repaint when done.
-    pub(crate) fn begin_update_check(&mut self, ui: &mut Ui) {
-        self.update_dismissed = false;
-        {
-            let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
-            if state.running {
-                return;
-            }
-            state.running = true;
-            state.result = None;
-        }
-        let shared = Arc::clone(&self.update);
-        let waker = ui.waker();
-        let repo = self.repo.clone();
-        let current = env!("CARGO_PKG_VERSION").to_string();
-        std::thread::spawn(move || {
-            let mut checker = update_check::UpdateChecker::new();
-            let status = checker.check(&repo, &current);
-            if let Ok(mut state) = shared.lock() {
-                state.running = false;
-                state.result = Some(status);
-                // Record the time we offered an update for anti-loop protection.
-                // The version is cloned first so the immutable borrow of
-                // `state.result` ends before `state` is mutated again.
-                let offered_tag = match &state.result {
-                    Some(update_check::UpdateStatus::Available { latest_version, .. }) => {
-                        Some(latest_version.clone())
-                    }
-                    _ => None,
-                };
-                if let Some(tag) = offered_tag {
-                    state.last_update_offered = Some(Instant::now());
-                    // When an update is offered, record the tag for remediation
-                    // if the user later chooses to install it.
-                    state.self_update_tag = Some(tag);
-                }
-                // When a check fails after a previous self-update attempt, retain
-                // the error so the UI can show it; otherwise clear it (and keep
-                // the persisted copy in sync).
-                if !matches!(
-                    state.result,
-                    Some(update_check::UpdateStatus::Available { .. })
-                ) && state.self_update_error.take().is_some()
-                {
-                    persist_self_update_error(None);
-                }
-            }
-            waker.wake();
-        });
-    }
-
-    fn current_project(&self) -> &Project {
-        self.history.current()
-    }
-
-    pub(crate) fn active_doc(&self) -> Option<&Document> {
-        self.current_project().active()
-    }
-
-    pub(crate) fn active_doc_mut(&mut self) -> Option<&mut Document> {
-        self.history.current_mut().active_mut()
-    }
-
-    pub(crate) fn switch_active_document(&mut self, doc_id: Uuid) {
-        if self.history.current_mut().set_active_document(doc_id) {
-            self.ui.current_page = 0;
-            self.clear_selection();
-            self.ui.text_edit = None;
-        }
-    }
-
-    pub(crate) fn add_new_document(&mut self) {
-        let doc = Document::empty("Untitled Document");
-        self.history.current_mut().add_document(doc);
-        self.ui.current_page = 0;
-        self.clear_selection();
-        self.ui.text_edit = None;
-        self.ui.dirty = true;
-    }
-
-    pub(crate) fn close_document_tab(&mut self, doc_id: Uuid) {
-        if self.ui.dirty {
-            self.set_status(
-                StatusKind::Warning,
-                "Close blocked: unsaved changes - save first",
-            );
-            return;
-        }
-        if self.history.current_mut().close_document(doc_id) {
-            self.ui.current_page = 0;
-            self.clear_selection();
-            self.ui.text_edit = None;
-            self.ui.dirty = true;
-        }
-    }
-
-    fn clear_selection(&mut self) {
-        // Selection is session state, not project data: clearing it must not
-        // mark the project dirty or trigger an autosave of unchanged content.
-        self.ui.selected.clear();
-    }
-
-    fn delete_selected(&mut self) {
-        let ids: Vec<_> = self.ui.selected.iter().copied().collect();
-        if ids.is_empty() {
-            return;
-        }
-        let mut deleted = false;
-        if let Some(doc) = self.active_doc_mut() {
-            for id in ids {
-                // Skip ids that no longer exist (e.g. a stale selection after an
-                // undo): only a real removal counts as a deletion.
-                let Some(m) = doc.find_markup(id) else {
-                    continue;
-                };
-                if !doc.is_markup_editable(m) {
-                    continue;
-                }
-                doc.remove_markup(id);
-                deleted = true;
-            }
-        }
-        if deleted {
-            self.clear_selection();
-            self.push_snapshot("delete markups");
-        } else {
-            self.set_status(StatusKind::Error, "Selection is locked");
-        }
-    }
-
-    /// Duplicate the selected markups, nudged slightly, and select the clones
-    /// (Edit ▸ Duplicate, Ctrl+D; v0.4 gap #6).
-    fn duplicate_selected(&mut self) {
-        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
-        if ids.is_empty() {
-            return;
-        }
-        let new_ids = self
-            .active_doc_mut()
-            .map(|doc| doc.duplicate_markups(&ids, (12.0, 12.0)))
-            .unwrap_or_default();
-        if new_ids.is_empty() {
-            self.set_status(StatusKind::Error, "Selection is locked");
-        } else {
-            self.ui.selected = new_ids.iter().copied().collect();
-            self.push_snapshot("duplicate markups");
-            let n = new_ids.len();
-            self.set_status(
-                StatusKind::Success,
-                format!("Duplicated {n} markup{}", if n == 1 { "" } else { "s" }),
-            );
-        }
-    }
-
-    /// Nudge the selected markups by `(dx, dy)` page points using the arrow keys.
-    /// Locked markups are skipped.
-    fn nudge_selected(&mut self, dx: f32, dy: f32) {
-        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
-        if ids.is_empty() {
-            return;
-        }
-        let doc = match self.active_doc_mut() {
-            Some(d) => d,
-            None => return,
+        let mut app = Self {
+            project: None,
+            project_path: None,
+            prefs,
+            recent,
+            ui_state: UiState::default(),
+            history: History::new(),
+            page_bitmaps: Vec::new(),
+            thumb_bitmaps: Vec::new(),
+            style_presets,
+            file_operation: None,
         };
-        let mut moved = 0;
-        for id in &ids {
-            let Some(markup) = doc.markups.iter_mut().find(|m| m.id == *id) else {
-                continue;
-            };
-            if markup.locked {
-                continue;
-            }
-            markup.geometry.translate(dx, dy);
-            moved += 1;
+
+        if let Some(crash) = parked_crash {
+            app.ui_state.crash_report_dialog = Some(crash);
         }
-        if moved > 0 {
-            self.push_snapshot("nudge markups");
-            self.ui.dirty = true;
-            self.set_status(
-                StatusKind::Info,
-                format!("Moved {moved} markup{}", if moved == 1 { "" } else { "s" }),
-            );
+
+        // Restore UI state from prefs
+        app.ui_state.show_pages = app.prefs.show_pages;
+        app.ui_state.show_inspector = app.prefs.show_inspector;
+        app.ui_state.show_markups_list = app.prefs.show_markups_list;
+        app.ui_state.show_tool_chest = app.prefs.show_tool_chest;
+        app.ui_state.show_quantities = app.prefs.show_quantities;
+        app.ui_state.show_minimap = app.prefs.show_minimap;
+        app.ui_state.focus_mode = app.prefs.focus_mode;
+
+        app
+    }
+
+    /// Get a mutable reference to the current project.
+    fn project_mut(&mut self) -> Option<&mut Project> {
+        self.project.as_mut()
+    }
+
+    /// Get a reference to the current project.
+    fn project(&self) -> Option<&Project> {
+        self.project.as_ref()
+    }
+
+    /// Get the current document.
+    fn document(&self) -> Option<&Document> {
+        self.project.as_ref().map(|p| &p.document)
+    }
+
+    /// Get a mutable reference to the current document.
+    fn document_mut(&mut self) -> Option<&mut Document> {
+        self.project.as_mut().map(|p| &mut p.document)
+    }
+
+    /// Push an action to history.
+    fn push_history(&mut self, action: EditorAction) {
+        if let Some(project) = &mut self.project {
+            self.history.push(project.clone(), action);
         }
     }
 
-    /// Perform a context-menu [`EditorAction`] (spec F-603). Shared by the
-    /// canvas and inspector context menus and by the Edit/View menu bar so a
-    /// command has exactly one implementation.
-    pub(crate) fn apply_editor_action(&mut self, action: EditorAction) {
-        match action {
-            EditorAction::Undo => {
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else if self.history.undo() {
-                    self.set_status(StatusKind::Success, "Undo");
-                    // Undo/redo change the in-memory project, so it is unsaved.
-                    self.ui.dirty = true;
-                    self.clear_selection();
-                }
-            }
-            EditorAction::Redo => {
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else if self.history.redo() {
-                    self.set_status(StatusKind::Success, "Redo");
-                    self.ui.dirty = true;
-                    self.clear_selection();
-                }
-            }
-            EditorAction::DeleteSelection => {
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else {
-                    self.delete_selected();
-                }
-            }
-            EditorAction::Duplicate => {
-                if self.ui.text_edit.is_some() {
-                    self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-                } else {
-                    self.duplicate_selected();
-                }
-            }
-            EditorAction::ClearSelection => {
-                self.clear_selection();
-                self.set_status(StatusKind::Info, "Selection cleared");
-            }
-            EditorAction::CopyProperties => self.copy_selected_style(),
-            EditorAction::PasteProperties => self.paste_selected_style(),
-            EditorAction::BringForward
-            | EditorAction::SendBackward
-            | EditorAction::BringToFront
-            | EditorAction::SendToBack => self.apply_z_order(action),
-            EditorAction::ZoomIn => {
-                self.ui.zoom = (self.ui.zoom * 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-            }
-            EditorAction::ZoomOut => {
-                self.ui.zoom = (self.ui.zoom / 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-            }
-            EditorAction::FitPage => {
-                let (page_w, page_h) = self
-                    .active_doc()
-                    .and_then(|doc| doc.pages.get(self.ui.current_page))
-                    .map(|p| (p.width.max(1.0), p.height.max(1.0)))
-                    .unwrap_or((595.0, 842.0));
-                let avail = self.ui.canvas_size;
-                if avail.x > 0.0 && avail.y > 0.0 {
-                    let margin = 40.0_f32;
-                    let zx = (avail.x - margin) / page_w;
-                    let zy = (avail.y - margin) / page_h;
-                    self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-                } else {
-                    self.ui.zoom = 1.0;
-                }
-                self.ui.pan = Vec2::ZERO;
-            }
-            EditorAction::BatchStatus(status) => self.apply_batch_status(status),
-            EditorAction::ToggleLock => self.apply_toggle_lock(),
-            EditorAction::SetAsDefault => self.apply_set_as_default(),
-            EditorAction::AssignToCondition(cond_id) => self.apply_assign_condition(cond_id),
-            EditorAction::UnassignFromConditions => self.apply_unassign_condition(),
-        }
-    }
-
-    /// Set the canvas zoom level, clamped to valid bounds, and update status.
-    pub(crate) fn set_zoom_level(&mut self, zoom: f32) {
-        self.ui.zoom = zoom.clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-        self.set_toast(
-            StatusKind::Info,
-            format!("Zoom {:.0}%", self.ui.zoom * 100.0),
-        );
-        self.save_app_prefs();
-    }
-
-    /// Fit the current page to the canvas viewport (View ▸ Fit Page).
-    pub(crate) fn fit_page(&mut self) {
-        let (page_w, page_h) = self
-            .active_doc()
-            .and_then(|doc| doc.pages.get(self.ui.current_page))
-            .map(|p| (p.width.max(1.0), p.height.max(1.0)))
-            .unwrap_or((595.0, 842.0));
-        let avail = self.ui.canvas_size;
-        if avail.x > 0.0 && avail.y > 0.0 {
-            let margin = 40.0_f32;
-            let zx = (avail.x - margin) / page_w;
-            let zy = (avail.y - margin) / page_h;
-            self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-        } else {
-            self.ui.zoom = 1.0;
-        }
-        self.ui.pan = Vec2::ZERO;
-        self.set_toast(StatusKind::Info, "Fit page");
-        self.save_app_prefs();
-    }
-
-    /// Set the review status of every selected editable markup to `status`.
-    fn apply_batch_status(&mut self, status: ReviewStatus) {
-        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
-        if ids.is_empty() {
-            self.set_status(
-                StatusKind::Error,
-                "Select at least one markup to change status",
-            );
-            return;
-        }
-        let changed = self
-            .active_doc_mut()
-            .map(|doc| doc.apply_status_to(&ids, status))
-            .unwrap_or(0);
-        if changed == 0 {
-            self.set_status(StatusKind::Error, "No editable markups selected");
-        } else {
-            self.push_snapshot("batch status");
-            self.set_status(
-                StatusKind::Success,
-                format!(
-                    "Status set to {} for {} markup{}",
-                    status.label(),
-                    changed,
-                    if changed == 1 { "" } else { "s" }
-                ),
-            );
-        }
-    }
-
-    /// Toggle `Markup.locked` on every selected markup. Lock is the edit gate
-    /// itself, so locked markups are included — they can be unlocked here.
-    fn apply_toggle_lock(&mut self) {
-        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
-        if ids.is_empty() {
-            self.set_status(
-                StatusKind::Error,
-                "Select at least one markup to lock or unlock",
-            );
-            return;
-        }
-        let mut changed = 0;
-        let mut now_locked = 0usize;
-        if let Some(doc) = self.active_doc_mut() {
-            for id in &ids {
-                if let Some(m) = doc.find_markup_mut(*id) {
-                    m.locked = !m.locked;
-                    m.touch();
-                    changed += 1;
-                    if m.locked {
-                        now_locked += 1;
-                    }
-                }
-            }
-            if changed > 0 {
-                doc.touch();
-                self.push_snapshot("toggle lock");
-            }
-        }
-        if changed == 0 {
-            self.set_status(StatusKind::Error, "No markups found");
-        } else {
-            let unlocked = changed - now_locked;
-            self.set_status(
-                StatusKind::Success,
-                format!(
-                    "Locked {} markup{}, unlocked {}",
-                    now_locked,
-                    if now_locked == 1 { "" } else { "s" },
-                    unlocked,
-                ),
-            );
-        }
-    }
-
-    /// Set the selected markup's style as the per-kind default ("Set As
-    /// Default"). Future markups of that kind will use this style unless
-    /// overridden per-kind again. This is an app-preference change, not a
-    /// document change: no undo snapshot and no document dirty flag.
-    fn apply_set_as_default(&mut self) {
-        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
-        if ids.is_empty() {
-            self.set_status(
-                StatusKind::Error,
-                "Select at least one markup to set as default",
-            );
-            return;
-        }
-        // Collect the styles first: the document lookup and the prefs write are
-        // both mutable borrows of `self` and cannot overlap.
-        let mut defaults: Vec<(MarkupKind, MarkupStyle)> = Vec::new();
-        if let Some(doc) = self.active_doc_mut() {
-            for id in &ids {
-                if let Some(m) = doc.find_markup_mut(*id) {
-                    defaults.push((m.kind, m.style));
-                }
-            }
-        }
-        if defaults.is_empty() {
-            self.set_status(StatusKind::Error, "No markups found");
-            return;
-        }
-        let count = defaults.len();
-        let first_kind = defaults[0].0;
-        for (kind, style) in &defaults {
-            self.ui.default_styles.set_default(*kind, *style);
-        }
-        self.save_app_prefs();
-        if count == 1 {
-            self.set_status(
-                StatusKind::Success,
-                format!("Default style set for {}", first_kind.label()),
-            );
-        } else {
-            self.set_status(
-                StatusKind::Success,
-                format!("Default styles set from {} markups", count),
-            );
-        }
-    }
-
-    /// Assign selected markups to a takeoff condition (R-7, R-8, R-9).
-    fn apply_assign_condition(&mut self, condition_id: Uuid) {
-        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
-        if ids.is_empty() {
-            self.set_status(StatusKind::Error, "Select at least one markup to assign");
-            return;
-        }
-        match self
-            .history
-            .current_mut()
-            .assign_to_condition(&ids, condition_id)
-        {
-            Ok(assigned) => {
-                if assigned > 0 {
-                    self.push_snapshot("assign condition");
-                    // Find condition name for status
-                    let cond_name = self
-                        .history
-                        .current()
-                        .takeoff
-                        .conditions
-                        .iter()
-                        .find(|c| c.id == condition_id)
-                        .map(|c| c.name.as_str())
-                        .unwrap_or("condition");
-                    self.set_status(
-                        StatusKind::Success,
-                        format!(
-                            "Assigned {} markup{} to '{}'",
-                            assigned,
-                            if assigned == 1 { "" } else { "s" },
-                            cond_name
-                        ),
-                    );
-                } else {
-                    self.set_status(StatusKind::Error, "No compatible markups selected");
-                }
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Assignment failed: {}", e));
-            }
-        }
-    }
-
-    /// Unassign selected markups from their conditions (R-7, R-8, R-9).
-    fn apply_unassign_condition(&mut self) {
-        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
-        if ids.is_empty() {
-            self.set_status(StatusKind::Error, "Select at least one markup to unassign");
-            return;
-        }
-        let unassigned = self.history.current_mut().unassign_from_conditions(&ids);
-        if unassigned > 0 {
-            self.push_snapshot("unassign condition");
-            self.set_status(
-                StatusKind::Success,
-                format!(
-                    "Unassigned {} markup{}",
-                    unassigned,
-                    if unassigned == 1 { "" } else { "s" }
-                ),
-            );
-        } else {
-            self.set_status(StatusKind::Error, "No markups were assigned");
-        }
-    }
-
-    /// Select every editable markup on the current page (Edit ▸ Select All,
-    /// Ctrl+A; full-app audit M10). Shared by the menu entry and the keyboard
-    /// shortcut so the two cannot diverge.
-    pub(crate) fn select_all_on_page(&mut self) {
-        let page = self.ui.current_page;
-        let ids: Vec<Uuid> = self
-            .active_doc()
-            .map(|d| {
-                d.markups
-                    .iter()
-                    .filter(|m| m.page == page && d.is_markup_editable(m))
-                    .map(|m| m.id)
-                    .collect()
-            })
-            .unwrap_or_default();
-        self.ui.selected = ids.into_iter().collect();
-        let n = self.ui.selected.len();
-        if n == 0 {
-            self.set_status(StatusKind::Info, "Nothing to select on this page");
-        } else {
-            self.set_toast(
-                StatusKind::Info,
-                format!("Selected {n} markup{}", if n == 1 { "" } else { "s" }),
-            );
-        };
-    }
-
-    /// The selected id when exactly one markup is selected.
-    fn single_selected(&self) -> Option<Uuid> {
-        let mut ids = self.ui.selected.iter();
-        let id = *ids.next()?;
-        ids.next().is_none().then_some(id)
-    }
-
-    /// Copy the selected markup's visual style into the session clipboard.
-    fn copy_selected_style(&mut self) {
-        let Some(id) = self.single_selected() else {
-            self.set_status(
-                StatusKind::Error,
-                "Select exactly one markup to copy properties",
-            );
-            return;
-        };
-        let style = self
-            .active_doc()
-            .and_then(|doc| doc.find_markup(id))
-            .map(|markup| markup.style);
-        match style {
-            Some(style) => {
-                self.ui.style_clipboard = Some(style);
-                self.set_status(StatusKind::Success, "Properties copied");
-            }
-            None => self.set_status(StatusKind::Error, "Markup not found"),
-        }
-    }
-
-    /// Apply the copied visual style to every selected editable markup.
-    fn paste_selected_style(&mut self) {
-        let Some(style) = self.ui.style_clipboard else {
-            self.set_status(StatusKind::Error, "Copy properties first");
-            return;
-        };
-        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
-        if ids.is_empty() {
-            self.set_status(
-                StatusKind::Error,
-                "Select at least one markup to paste properties",
-            );
-            return;
-        }
-        let changed = match self.active_doc_mut() {
-            Some(doc) => doc.apply_style_to(&ids, style),
-            None => 0,
-        };
-        if changed == 0 {
-            self.set_status(StatusKind::Error, "No editable markups selected");
-        } else {
-            self.push_snapshot("paste properties");
-            self.set_status(
-                StatusKind::Success,
-                format!("Properties applied to {changed} markup(s)"),
-            );
-        }
-    }
-
-    /// Move the single selected markup in its page's paint order.
-    fn apply_z_order(&mut self, action: EditorAction) {
-        let Some(id) = self.single_selected() else {
-            self.set_status(
-                StatusKind::Error,
-                "Select exactly one markup to change its order",
-            );
-            return;
-        };
-        let result = match self.active_doc_mut() {
-            Some(doc) => {
-                let exists = doc.find_markup(id).is_some();
-                let editable = doc
-                    .find_markup(id)
-                    .is_some_and(|markup| doc.is_markup_editable(markup));
-                if !exists {
-                    Err("Markup not found")
-                } else if !editable {
-                    Err("Selection is locked")
-                } else {
-                    Ok(match action {
-                        EditorAction::BringForward => doc.bring_forward(id),
-                        EditorAction::SendBackward => doc.send_backward(id),
-                        EditorAction::BringToFront => doc.bring_to_front(id),
-                        EditorAction::SendToBack => doc.send_to_back(id),
-                        _ => false,
-                    })
-                }
-            }
-            None => Err("No active document"),
-        };
-        let (changed_message, edge_message) = match action {
-            EditorAction::BringForward => ("Brought forward", "Already at the front"),
-            EditorAction::SendBackward => ("Sent backward", "Already at the back"),
-            EditorAction::BringToFront => ("Brought to front", "Already at the front"),
-            EditorAction::SendToBack => ("Sent to back", "Already at the back"),
-            _ => ("Order changed", "Already at that position"),
-        };
-        match result {
-            Ok(true) => {
-                self.push_snapshot(action.label());
-                self.set_toast(StatusKind::Success, changed_message);
-            }
-            Ok(false) => self.set_toast(StatusKind::Info, edge_message),
-            Err(message) => self.set_status(StatusKind::Error, message),
-        }
-    }
-
-    /// Update-check status window (guide §7.2). Shows one honest state, offers
-    /// a verified direct download + install when a platform asset exists, and
-    /// never blocks the UI loop.
-    fn draw_update_result(&mut self, ui: &mut Ui) {
-        if self.update_dismissed {
-            return; // The user closed the window; keep it closed (audit M8).
-        }
-        let snapshot = self
-            .update
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone();
-        if !snapshot.running && snapshot.result.is_none() && !snapshot.download_in_progress {
-            return; // Nothing to show until a check has been requested.
-        }
-        let mut open = true;
-        ui.dialog("Check for Updates", &mut open, |ui| {
-            // Show self-update error from a previous failed install, if any.
-            if let Some(err) = &snapshot.self_update_error {
-                ui.label(err).text_color(ui.theme().error);
-                ui.label("Check for Updates again to retry the download.");
-                ui.separator();
-            }
-            if snapshot.running {
-                ui.spinner();
-                ui.label("Checking GitHub Releases…");
-                return;
-            }
-            if snapshot.installed {
-                // Portable self-replace finished: the new binary is on
-                // disk, but the running process is still the old one.
-                // Restarting is always the user's call, never automatic.
-                ui.label("Update installed. Restart to finish.");
-                if ui.button("Restart now").clicked() {
-                    let spawn =
-                        std::env::current_exe()
-                            .map_err(|e| e.to_string())
-                            .and_then(|exe| {
-                                std::process::Command::new(&exe)
-                                    .spawn()
-                                    .map_err(|e| format!("could not start {exe:?}: {e}"))
-                            });
-                    match spawn {
-                        Ok(_) => std::process::exit(0),
-                        Err(e) => {
-                            self.set_status(StatusKind::Error, format!("Restart failed: {e}"))
-                        }
-                    }
-                }
-                return;
-            }
-            if snapshot.download_in_progress {
-                ui.spinner();
-                ui.label("Downloading update…");
-                if let Some(err) = &snapshot.download_error {
-                    ui.label(err).text_color(ui.theme().error);
-                    if ui.button("Try again").clicked() {
-                        let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
-                        state.download_in_progress = false;
-                        state.download_error = None;
-                        drop(state);
-                        self.begin_update_check(ui);
-                    }
-                } else if let Some(path) = &snapshot.downloaded_path {
-                    ui.label("Download complete. Ready to install.");
-                    if ui.button("Open installer").clicked() {
-                        let _ = open_url(path.to_str().unwrap_or(""));
-                        let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
-                        state.downloaded_path = None;
-                    }
-                }
-                return;
-            }
-            match snapshot.result.as_ref() {
-                Some(update_check::UpdateStatus::UpToDate) => {
-                    ui.label(format!(
-                        "Rubric {} is up to date.",
-                        env!("CARGO_PKG_VERSION")
-                    ));
-                }
-                Some(update_check::UpdateStatus::Available {
-                    latest_version,
-                    url,
-                    download_url,
-                    signature,
-                }) => {
-                    // Anti-loop: if an update was offered in the last 24 hours,
-                    // don't re-offer unless the user explicitly checks again.
-                    let too_soon = snapshot.last_update_offered.is_some_and(|instant| {
-                        instant.elapsed() < std::time::Duration::from_secs(24 * 60 * 60)
-                    });
-                    if too_soon && !snapshot.running {
-                        ui.label(
-                            "You just checked for updates recently; \
-                             no newer release is available yet.",
+    /// Handle auto-save.
+    fn check_autosave(&mut self) {
+        if autosave_due(&self.prefs, &self.ui_state.last_autosave_check) {
+            self.ui_state.last_autosave_check = Instant::now();
+            if let (Some(path), Some(project)) = (&self.project_path, &self.project) {
+                if crate::data::store::is_dirty(project) {
+                    if let Err(e) = save_project(path, project) {
+                        self.set_status(
+                            format!("Auto-save failed: {}", e),
+                            StatusKind::Error,
                         );
-                        return;
-                    }
-
-                    // Honest-state rules: a signature that failed to
-                    // verify must be impossible to miss, while a merely
-                    // unavailable one says nothing extra.
-                    let signature_note = match signature {
-                        update_check::SignatureState::Verified { .. } => {
-                            " (release signature verified)"
-                        }
-                        update_check::SignatureState::Failed => {
-                            " (release signature check FAILED - do not trust this download)"
-                        }
-                        update_check::SignatureState::Missing => "",
-                    };
-                    let message = format!(
-                        "A newer release is available: {} (running {}).{}",
-                        latest_version,
-                        env!("CARGO_PKG_VERSION"),
-                        signature_note
-                    );
-                    let mut text = ui.rich_text(message);
-                    if matches!(signature, update_check::SignatureState::Failed) {
-                        text = text.color(ui.theme().error);
-                    }
-                    ui.label(text);
-
-                    // Remember the latest tag so the download function can
-                    // construct the SHA256SUMS.txt URL.
-                    self.update_check_tag = Some(latest_version.clone());
-
-                    // Direct download + install: only when we know the
-                    // platform-specific asset URL and the signature
-                    // verified (never on Failed or Missing).
-                    let can_install =
-                        matches!(signature, update_check::SignatureState::Verified { .. })
-                            && download_url.is_some();
-                    if can_install {
-                        if let Some(dl) = download_url {
-                            if ui.button("Download & Install").clicked() {
-                                // Record that we offered this update for anti-loop protection.
-                                if let Ok(mut state) = self.update.lock() {
-                                    state.last_update_offered = Some(Instant::now());
-                                }
-                                self.begin_update_download(ui, dl.clone());
-                            }
-                        }
-                    } else if matches!(signature, update_check::SignatureState::Failed) {
-                        ui.label(
-                            "Signature check failed — download manually from the release page.",
-                        );
-                    }
-                    if ui.button("Open release page").clicked() {
-                        let _ = open_url(url);
-                    }
-                }
-                Some(update_check::UpdateStatus::Unknown) => {
-                    ui.label("Could not check for updates (offline or rate-limited).");
-                    if ui.button("Try again").clicked() {
-                        self.begin_update_check(ui);
-                    }
-                }
-                None => {}
-            }
-        });
-        if !open {
-            let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
-            state.result.take();
-            state.download_in_progress = false;
-            state.download_error = None;
-            state.downloaded_path = None;
-            // Clear self-update error when the user dismisses the window,
-            // including the persisted copy: it was shown once (honesty fix).
-            if state.self_update_error.take().is_some() {
-                persist_self_update_error(None);
-            }
-            state.installed = false;
-            // Keep the window closed even while the check is still running
-            // (audit M8): previously `running` kept re-opening it every frame.
-            self.update_dismissed = true;
-        }
-    }
-
-    /// Download the platform-specific update asset on a worker thread, verify
-    /// its SHA-256 against the release checksum manifest, and stash the local
-    /// path for the user to open. Never blocks the UI loop.
-    fn begin_update_download(&mut self, ui: &mut Ui, download_url: String) {
-        {
-            let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
-            if state.download_in_progress {
-                return;
-            }
-            state.download_in_progress = true;
-            state.download_error = None;
-            state.downloaded_path = None;
-        }
-        let shared = Arc::clone(&self.update);
-        let waker = ui.waker();
-        let repo = self.repo.clone();
-        let app_drawer = self.app_drawer_path.clone();
-        let tag = self.update_check_tag.clone().unwrap_or_default();
-        if tag.is_empty() {
-            let mut state = self.update.lock().unwrap_or_else(|p| p.into_inner());
-            state.download_in_progress = false;
-            state.download_error = Some("no release tag available".to_string());
-            return;
-        }
-        std::thread::spawn(move || {
-            let result = update_check::download_and_verify_asset(&repo, &tag, &download_url);
-            if let Ok(mut state) = shared.lock() {
-                state.download_in_progress = false;
-                match result {
-                    Ok(path) => {
-                        // Portable self-replace (Linux slice): when the app
-                        // runs from a writable, non-system, non-AppImage
-                        // directory, extract the verified zip into a staging
-                        // dir and swap the binary. Any other layout keeps the
-                        // flow below: stash the path for "Open installer".
-                        // Signature verification happened strictly upstream
-                        // in `download_and_verify_asset`; the install only
-                        // consumes its verified Ok(path).
-                        #[cfg(unix)]
-                        let portable_installed = {
-                            let portable = std::env::current_exe().is_ok_and(|exe| {
-                                Self::is_portable_layout(
-                                    &exe,
-                                    std::env::var_os("APPIMAGE").is_some(),
-                                )
-                            });
-                            if portable {
-                                match Self::install_portable_update(&path, &tag) {
-                                    Ok(()) => {
-                                        state.downloaded_path = None;
-                                        state.installed = true;
-                                        // The install succeeded; a failure
-                                        // note from an earlier attempt no
-                                        // longer describes reality.
-                                        if state.self_update_error.take().is_some() {
-                                            persist_self_update_error(None);
-                                        }
-                                        true
-                                    }
-                                    Err(install_err) => {
-                                        let message =
-                                            format!("Update install failed: {install_err}");
-                                        state.self_update_error = Some(message.clone());
-                                        persist_self_update_error(state.self_update_error.clone());
-                                        state.download_error = Some(message);
-                                        false
-                                    }
-                                }
-                            } else {
-                                false
-                            }
-                        };
-                        #[cfg(not(unix))]
-                        let portable_installed = false;
-                        if !portable_installed {
-                            state.downloaded_path = Some(path);
-                            // Stale-version remediation: remove previous installers
-                            // from the app-drawer before activating the new version.
-                            if let Some(ref drawer) = app_drawer {
-                                // Remove any .deb, .dmg, .msi, or .AppImage files
-                                // that match the old version pattern.
-                                if let Ok(entries) = std::fs::read_dir(drawer) {
-                                    for entry in entries.flatten() {
-                                        let path = entry.path();
-                                        if let Some(name) =
-                                            path.file_name().and_then(|n| n.to_str())
-                                        {
-                                            // Remove old installer files
-                                            if name.ends_with(".deb")
-                                                || name.ends_with(".dmg")
-                                                || name.ends_with(".msi")
-                                                || name.ends_with(".AppImage")
-                                                || name.ends_with(".zip")
-                                            {
-                                                let _ = std::fs::remove_file(&path);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Err(err) => {
-                        // Record the failure so the UI can show it now and at
-                        // the next launch (persisted through the app prefs).
-                        state.self_update_error = Some(format!("Update download failed: {err}"));
-                        persist_self_update_error(state.self_update_error.clone());
-                        state.download_error = Some(err);
-                    }
-                }
-            }
-            waker.wake();
-        });
-    }
-
-    /// Root staging dir for portable self-replace updates, under the app
-    /// cache dir (`~/.cache/rubric/update-staging` on Linux). `None` when no
-    /// cache directory can be located.
-    #[cfg(unix)]
-    fn update_staging_root() -> Option<PathBuf> {
-        directories::ProjectDirs::from("dev", "Rubric", "Rubric")
-            .map(|dirs| dirs.cache_dir().to_path_buf())
-            .or_else(|| {
-                std::env::var_os("HOME")
-                    .map(PathBuf::from)
-                    .map(|home| home.join(".cache").join("rubric"))
-            })
-            .map(|base| base.join("update-staging"))
-    }
-
-    /// Whether the running binary's directory supports a portable
-    /// self-replace: the exe dir is writable, this is not an AppImage (its
-    /// squashfs mount is read-only and `APPIMAGE` points at the real image),
-    /// and it is not a system package location (dpkg installs to /usr/bin;
-    /// the .deb owns that path, so Rubric must not fight it).
-    #[cfg(unix)]
-    fn is_portable_layout(exe: &Path, appimage_set: bool) -> bool {
-        if appimage_set {
-            return false;
-        }
-        let Some(exe_dir) = exe.parent() else {
-            return false;
-        };
-        if matches!(
-            exe_dir.to_str(),
-            Some("/usr/bin")
-                | Some("/bin")
-                | Some("/usr/sbin")
-                | Some("/sbin")
-                | Some("/usr/local/bin")
-        ) {
-            return false;
-        }
-        // Writability probe: create and remove a marker file. This is the
-        // honest test; checking mode bits alone lies about read-only bind
-        // mounts and overlays.
-        let probe = exe_dir.join(".rubric-update-probe");
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&probe)
-        {
-            Ok(_) => {
-                let _ = std::fs::remove_file(&probe);
-                true
-            }
-            Err(_) => false,
-        }
-    }
-
-    /// Extract the verified release zip into a per-tag staging dir under the
-    /// app cache dir and swap the staged `rubric` binary over the running
-    /// one. Every failure mode is an honest `Err`; the running binary is
-    /// never left half-swapped (`install_portable` rolls back).
-    #[cfg(unix)]
-    fn install_portable_update(zip_path: &Path, tag: &str) -> Result<(), String> {
-        let exe = std::env::current_exe()
-            .map_err(|e| format!("cannot locate the running binary: {e}"))?;
-        let exe_dir = exe
-            .parent()
-            .ok_or_else(|| "the running binary has no parent directory".to_string())?
-            .to_path_buf();
-        let staging = Self::update_staging_root()
-            .ok_or_else(|| "no app cache directory available for staging".to_string())?
-            .join(sanitize_update_tag(tag));
-        std::fs::create_dir_all(&staging)
-            .map_err(|e| format!("could not create staging dir {staging:?}: {e}"))?;
-        let extracted = update_check::install::extract_verified_zip(zip_path, &staging)?;
-        let staged_bin = extracted
-            .iter()
-            .find(|p| p.file_name().and_then(|n| n.to_str()) == Some("rubric"))
-            .ok_or_else(|| "the update zip contained no rubric binary".to_string())?;
-        update_check::install::install_portable(staged_bin, &exe_dir)
-    }
-
-    /// Return the platform-specific app-drawer/start-menu directory path for
-    /// stale-version remediation. Returns `None` if the path cannot be determined.
-    fn get_app_drawer_path() -> Option<PathBuf> {
-        // Use the same pattern as the rest of the codebase (main.rs, prefs.rs).
-        directories::ProjectDirs::from("", "", "Rubric").map(|proj| proj.data_dir().to_path_buf())
-    }
-
-    /// Bug report dialog (guide §7.1): review the captured report, add notes,
-    /// then choose how it is delivered. Nothing is sent without consent, and a
-    /// privileged token is never embedded in the app.
-    fn draw_bug_report(&mut self, ui: &mut Ui) {
-        // Drain the off-thread submit outcome first (UI audit P1-2 part 2):
-        // success closes the dialog, failure keeps it open with the user's
-        // notes intact. Drained before the open-guard so an outcome that
-        // lands after a manual cancel is still consumed cleanly. The guard
-        // is scoped tightly so `self` is free again before we mutate it.
-        let drained = {
-            let mut submit = self
-                .bug_report_submit
-                .lock()
-                .unwrap_or_else(|p| p.into_inner());
-            let outcome = submit.outcome.take();
-            if outcome.is_some() {
-                submit.running = false;
-            }
-            outcome
-        };
-        match drained {
-            Some(Ok(())) => {
-                self.set_status(StatusKind::Success, "Bug report sent — thank you");
-                self.report = None;
-            }
-            Some(Err(e)) => {
-                self.set_status(StatusKind::Error, format!("Could not send: {e}"));
-            }
-            None => {}
-        }
-        let submit_running = {
-            self.bug_report_submit
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .running
-        };
-        let Some(report_ui) = self.report.as_mut() else {
-            return;
-        };
-        let mut open = true;
-        let mut action: Option<BugReportAction> = None;
-        ui.dialog("Report a Bug", &mut open, |ui| {
-            ui.label(
-                "Everything below stays on this machine until you press Send. \
-                 Review it — the backtrace has paths scrubbed, but you know \
-                 your data best.",
-            );
-            ui.separator();
-            ui.label("What happened (your words):");
-            ui.text_area(&mut report_ui.notes);
-            ui.separator();
-            ui.collapsing("Technical details (scrubbed)", |ui| {
-                ui.monospace(report_ui.report.to_issue_body());
-            });
-
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.radio_value(
-                    &mut report_ui.open_in_browser,
-                    true,
-                    "Open pre-filled issue in browser",
-                );
-                ui.radio_value(
-                    &mut report_ui.open_in_browser,
-                    false,
-                    "Send with my GitHub token",
-                );
-            });
-
-            if !report_ui.open_in_browser {
-                ui.label(
-                    "Your token is used once, in memory, and never saved. \
-                     Leave this empty to use the browser instead.",
-                );
-                ui.text_input(&mut report_ui.token)
-                    .password(true)
-                    .placeholder("ghp_… (optional)");
-            }
-
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if ui.button("Cancel").clicked() {
-                    action = Some(BugReportAction::Cancel);
-                }
-                let send_label = if submit_running { "Sending…" } else { "Send" };
-                if ui.add_enabled(!submit_running, ui.button(send_label)).clicked() {
-                    action = Some(BugReportAction::Send);
-                }
-            });
-        });
-        if !open {
-            action = Some(BugReportAction::Cancel);
-        }
-        match action {
-            Some(BugReportAction::Cancel) => {
-                self.report = None;
-                self.set_status(StatusKind::Info, "Bug report cancelled — nothing was sent");
-            }
-            Some(BugReportAction::Send) => {
-                let report_ui = self.report.as_ref().expect("report open");
-                let mut report = report_ui.report.clone();
-                report.user_notes = report_ui.notes.clone();
-                let issue = crash_report::Issue::from_report(&report);
-                if report_ui.open_in_browser {
-                    let url = issue.new_issue_url(&self.repo);
-                    let _ = open_url(&url);
-                    self.set_status(
-                        StatusKind::Info,
-                        "Opening the pre-filled issue in your browser",
-                    );
-                    self.report = None;
-                } else {
-                    // Off-thread submit (UI audit P1-2 part 2): the blocking
-                    // HTTP POST runs on a worker thread; the dialog stays open
-                    // with a "Sending…" indicator until the outcome is
-                    // drained at the top of this function next frame(s).
-                    let token = report_ui.token.clone();
-                    let repo = self.repo.clone();
-                    let shared = Arc::clone(&self.bug_report_submit);
-                    let waker = ui.waker();
-                    {
-                        let mut submit = shared.lock().unwrap_or_else(|p| p.into_inner());
-                        submit.running = true;
-                        submit.outcome = None;
-                    }
-                    std::thread::spawn(move || {
-                        let outcome = crash_report::submit(&repo, &issue, Some(&token));
-                        if let Ok(mut submit) = shared.lock() {
-                            submit.running = false;
-                            submit.outcome = Some(outcome);
-                        }
-                        waker.wake();
-                    });
-                    self.set_status(StatusKind::Info, "Sending bug report…");
-                }
-            }
-            None => {}
-        }
-    }
-
-    /// Close the calibration dialog without changing any scale. No snapshot:
-    /// nothing was committed.
-    fn cancel_calibration(&mut self) {
-        if self.ui.calibration.take().is_some() {
-            self.set_toast(StatusKind::Info, "Calibration cancelled");
-            self.draw = DrawState::Idle;
-        }
-    }
-
-    /// Apply a confirmed calibration (v0.4 gap #4): write the new scale to the
-    /// calibrated page through the same write path the Scale inspector uses
-    /// (page scale + recompute that page's measurements from their stored raw
-    /// points), then push exactly one undo snapshot.
-    fn apply_calibration(&mut self, dialog: CalibrationDialog) {
-        if !dialog.real_units.is_finite() || dialog.real_units <= 0.0 {
-            // Rejected: keep the dialog open so the typed value can be fixed.
-            self.ui.calibration = Some(dialog);
-            self.set_status(StatusKind::Error, "Scale value must be positive");
-            return;
-        }
-        self.ui.calibration = None;
-        let new_scale =
-            calibrate_scale(dialog.segment_points as f32, dialog.real_units, dialog.unit);
-        if let Some(doc) = self.history.current_mut().active_mut() {
-            if let Some(page) = doc.pages.get_mut(dialog.page) {
-                page.scale = new_scale;
-            }
-            let scale = doc
-                .pages
-                .get(dialog.page)
-                .map(|p| p.scale)
-                .unwrap_or(new_scale);
-            for m in doc.markups.iter_mut().filter(|m| m.page == dialog.page) {
-                m.recompute_measurement(scale);
-            }
-            doc.touch();
-        }
-        self.set_status(
-            StatusKind::Success,
-            format!("Scale calibrated → {}", new_scale.describe()),
-        );
-        self.push_snapshot_quiet();
-        self.draw = DrawState::Idle;
-    }
-
-    /// Calibration dialog (v0.4 gap #4): confirm the real-world distance of
-    /// the drawn reference segment. Pre-filled with the segment's length under
-    /// the page's current scale, so confirming unchanged is a no-op; changing
-    /// the value (or unit) recalibrates the page.
-    pub(crate) fn draw_calibration_dialog(&mut self, ui: &mut Ui) {
-        let Some(state) = self.ui.calibration.as_mut() else {
-            return;
-        };
-        let mut open = true;
-        let mut cancelled = false;
-        let mut apply = false;
-        ui.dialog("Calibrate Scale", &mut open, |ui| {
-            ui.label(format!(
-                "Drawn segment: {:.1} pt on page {}",
-                state.segment_points,
-                state.page + 1
-            ));
-            ui.separator();
-            ui.label("How long is this distance in the real world?");
-            ui.horizontal(|ui| {
-                ui.number_input(&mut state.real_units)
-                    .speed(0.1)
-                    .range(0.001..=1_000_000.0);
-                ui.select(&mut state.unit, MeasureUnit::ALL, |u| u.name());
-            });
-            ui.small(
-                "Measurements on this page are re-read from the new scale. \
-                 Ctrl+Z restores the previous one.",
-            );
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if ui.button("Calibrate").clicked() {
-                    apply = true;
-                }
-                if ui.button("Cancel").clicked() {
-                    cancelled = true;
-                }
-            });
-        });
-        if !open || cancelled {
-            self.cancel_calibration();
-        } else if apply {
-            if let Some(dialog) = self.ui.calibration {
-                self.apply_calibration(dialog);
-            }
-        }
-    }
-
-    pub(crate) fn push_snapshot(&mut self, _reason: &str) {
-        let proj = self.history.current().clone();
-        self.history.push(proj);
-        // A committed change is exactly what auto-save should persist.
-        self.ui.dirty = true;
-        // UI audit P1-1: do not spam the status bar with developer jargon.
-        // The caller already set a human message if needed; push_snapshot
-        // is silent.
-    }
-
-    /// Set status text with visual severity (UI audit P1-1).
-    pub(crate) fn set_status(&mut self, kind: StatusKind, msg: impl Into<String>) {
-        self.ui.set_status(kind, msg);
-    }
-
-    /// Single source of truth for how long a toast stays visible (UI audit
-    /// P1-1-b). Used by both the show/alpha math and the auto-clear path.
-    pub(crate) const TOAST_DURATION_SECS: f32 = 3.0;
-
-    /// Set a transient toast notification (UI audit P1-1): shown briefly with
-    /// severity colour then auto-cleared after 3 seconds.
-    pub(crate) fn set_toast(&mut self, kind: StatusKind, msg: impl Into<String>) {
-        self.toast = Some((kind, msg.into(), Instant::now()));
-    }
-
-    /// Toggle the left panel group (Pages / Tools / Tool Chest). Shared by the
-    /// Ctrl+1 shortcut and the Panel Access Bar entry (F-607-T4).
-    pub(crate) fn toggle_left_panel(&mut self) {
-        self.ui.focus_mode = false;
-        self.ui.left_panel_visible = !self.ui.left_panel_visible;
-        self.set_toast(
-            StatusKind::Info,
-            if self.ui.left_panel_visible {
-                "Left panel shown"
-            } else {
-                "Left panel hidden"
-            },
-        );
-    }
-
-    /// Toggle the inspector (right) panel. Shared by Ctrl+2 and the access bar.
-    pub(crate) fn toggle_inspector(&mut self) {
-        self.ui.focus_mode = false;
-        self.ui.inspector_visible = !self.ui.inspector_visible;
-        self.set_toast(
-            StatusKind::Info,
-            if self.ui.inspector_visible {
-                "Inspector shown"
-            } else {
-                "Inspector hidden"
-            },
-        );
-    }
-
-    /// Toggle the bottom panel group (Markups List / Quantities). Shared by
-    /// Ctrl+3 and the access bar.
-    pub(crate) fn toggle_bottom_panel(&mut self) {
-        self.ui.focus_mode = false;
-        self.ui.bottom_panel_visible = !self.ui.bottom_panel_visible;
-        self.set_toast(
-            StatusKind::Info,
-            if self.ui.bottom_panel_visible {
-                "Bottom panel shown"
-            } else {
-                "Bottom panel hidden"
-            },
-        );
-    }
-
-    /// Make a panel dropped via the Split Wheel visible (F-607-T2 commit).
-    /// The panel groups map onto the app's real panels; unknown ids only
-    /// update the workspace model.
-    fn show_dropped_panel(&mut self, panel: &crate::domain::workspace::PanelId) {
-        use crate::domain::workspace::PanelId;
-        self.ui.focus_mode = false;
-        match panel {
-            PanelId::Thumbnails | PanelId::Layers | PanelId::ToolChest | PanelId::Stamps => {
-                self.ui.left_panel_visible = true;
-            }
-            PanelId::Properties | PanelId::Inspector => {
-                self.ui.inspector_visible = true;
-            }
-            PanelId::MarkupsList | PanelId::Measurements | PanelId::Quantities => {
-                self.ui.bottom_panel_visible = true;
-            }
-            PanelId::Pages | PanelId::Tools | PanelId::Other(_) => {
-                self.ui.left_panel_visible = true;
-            }
-        }
-        // Keep the workspace model in sync so profiles persist the drop.
-        if !self.panel_manager.workspace.open.contains(panel) {
-            self.panel_manager
-                .dock_panel(panel.clone(), crate::domain::workspace::Region::Left);
-        }
-    }
-
-    /// Push a snapshot without touching the status bar. Used when the canvas
-    /// already set a more specific status earlier in the same frame.
-    pub(crate) fn push_snapshot_quiet(&mut self) {
-        let proj = self.history.current().clone();
-        self.history.push(proj);
-        self.ui.dirty = true;
-    }
-
-    /// Shared reset used by New / Open / Import: installs a project into the
-    /// session, clearing history, UI state, draw state, textures and clamping
-    /// the current page. `current_path` is `Some` only for an opened file.
-    ///
-    /// While the current project has unsaved changes the install is parked in
-    /// [`Self::pending_replace`] behind a confirmation, so New / Open / Import
-    /// / Recent can no longer discard work silently (full-app audit B2).
-    /// Returns `true` when the install happened now, `false` when it was
-    /// parked behind the confirmation.
-    pub(crate) fn install_project(
-        &mut self,
-        project: Project,
-        current_path: Option<PathBuf>,
-        status: String,
-    ) -> bool {
-        if self.ui.dirty {
-            self.pending_replace = Some(PendingReplace {
-                project,
-                current_path,
-                status,
-            });
-            self.set_status(
-                StatusKind::Warning,
-                "Unsaved changes — save first (Ctrl+S) or confirm to replace",
-            );
-            return false;
-        }
-        self.install_project_now(project, current_path, status);
-        true
-    }
-
-    /// The unconditional install (confirmation already resolved).
-    fn install_project_now(
-        &mut self,
-        project: Project,
-        current_path: Option<PathBuf>,
-        status: String,
-    ) {
-        self.history = History::new(project);
-        self.ui = UiState::default();
-        self.draw = DrawState::Idle;
-        self.current_path = current_path;
-        self.set_status(StatusKind::Info, status);
-        self.title_dirty = true;
-        // A freshly installed project has never been autosaved this session.
-        self.last_autosave = None;
-        self.page_textures.clear();
-        self.failed_page_textures.clear();
-        self.thumb_cache = pages::ThumbCache::default();
-        self.canvas_bg_pending.clear();
-        // The render worker is long-lived and stateless across projects
-        // (per-document state lives in the caches above), so it survives the
-        // install; stale drained results are dropped by the pdf_id guard.
-        self.bg_error = None;
-        self.report_export = None;
-        if let Some(doc) = self.active_doc() {
-            let count = doc.page_count();
-            if count > 0 && self.ui.current_page >= count {
-                self.ui.current_page = count - 1;
-            }
-        }
-    }
-
-    /// Install the project parked in [`Self::pending_replace`] (full-app
-    /// audit B2 / UI audit P0-1). Called by the Replace Unsaved Project
-    /// dialog once the user has chosen to discard unsaved work; a no-op
-    /// when nothing is parked.
-    pub(crate) fn install_pending_replace(&mut self) {
-        if let Some(pending) = self.pending_replace.take() {
-            self.install_project_now(pending.project, pending.current_path, pending.status);
-        }
-    }
-
-    /// Drop the parked install and keep the current project, telling the
-    /// user what happened instead of silently discarding their choice.
-    pub(crate) fn cancel_pending_replace(&mut self) {
-        if self.pending_replace.take().is_some() {
-            self.set_status(StatusKind::Info, "Replace cancelled — current project kept");
-        }
-    }
-
-    /// Import a PDF from an explicit path — the shared pipeline behind
-    /// File ▸ Import PDF…, the canvas empty-state button and drag-and-drop
-    /// (UI audit P0-2). Parks behind the dirty-check like every install.
-    pub(crate) fn import_pdf_from_path(&mut self, path: &Path) {
-        match crate::data::pdf::read_pdf_info(path) {
-            // Audit M9: a 0-page PDF used to report "Imported 1 page(s)"
-            // and fabricate an unrenderable page.
-            Ok(info) if info.page_sizes.is_empty() => {
-                self.set_status(StatusKind::Error, "Import failed: the PDF has no pages");
-            }
-            Ok(info) => {
-                let stem = path
-                    .file_stem()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "Imported PDF".to_string());
-                let count = info.page_sizes.len();
-                let project =
-                    Project::from_pdf(stem, path.to_string_lossy().to_string(), &info.page_sizes);
-                self.install_project(project, None, format!("Imported {count} page(s)"));
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Import failed: {e}"));
-            }
-        }
-    }
-
-    /// Ask for a PDF with the native file dialog and import it through
-    /// [`Self::import_pdf_from_path`].
-    pub(crate) fn import_pdf_dialog(&mut self) {
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("PDF document", &["pdf"])
-            .pick_file()
-        {
-            self.import_pdf_from_path(&path);
-        }
-    }
-
-    /// Switch the colour theme, persist it as an app-level preference and
-    /// repaint the shell with the new palette.
-    pub(crate) fn set_theme(&mut self, ui: &mut Ui, theme: Theme) {
-        self.theme = theme;
-        ui.set_themes(
-            cpui::Theme::light().with_accent(Color::hex(0x16a34a)),
-            cpui::Theme::dark().with_accent(Color::hex(0x16a34a)),
-        );
-        match save_prefs(&self.build_prefs()) {
-            Ok(()) => self.set_status(StatusKind::Success, format!("Theme: {}", theme.label())),
-            Err(e) => self.set_status(
-                StatusKind::Error,
-                format!("Theme changed, but saving failed: {e}"),
-            ),
-        }
-    }
-
-    /// Toggle high-contrast mode, re-apply the palette and persist the choice
-    /// (a11y A3 / proposal P2-15).
-    pub(crate) fn set_high_contrast(&mut self, ui: &mut Ui, enabled: bool) {
-        self.high_contrast = enabled;
-        let accent = Color::hex(0x16a34a);
-        if enabled {
-            ui.set_themes(
-                cpui::Theme::light().with_accent(accent).with_high_contrast(true),
-                cpui::Theme::dark().with_accent(accent).with_high_contrast(true),
-            );
-        } else {
-            ui.set_themes(
-                cpui::Theme::light().with_accent(accent),
-                cpui::Theme::dark().with_accent(accent),
-            );
-        }
-        let msg = if enabled {
-            "High contrast on"
-        } else {
-            "High contrast off"
-        };
-        if let Err(e) = save_prefs(&self.build_prefs()) {
-            self.set_status(StatusKind::Error, format!("{msg}, but saving failed: {e}"));
-        } else {
-            self.set_status(StatusKind::Success, msg.to_string());
-        }
-    }
-
-    /// Build an [`AppPrefs`] snapshot from the current app-level state.
-    fn build_prefs(&self) -> AppPrefs {
-        AppPrefs {
-            theme: self.theme,
-            show_markups_list: self.ui.show_markups_list,
-            show_tool_chest: self.ui.show_tool_chest,
-            show_pages: self.ui.show_pages,
-            show_quantities: self.ui.show_quantities,
-            quantities_tab_selected: self.ui.quantities_tab_selected,
-            zoom: self.ui.zoom,
-            current_page: self.ui.current_page,
-            tool_chest_library: self.tool_chest_library.clone(),
-            ui_scale: self.ui_scale,
-            focus_mode: self.ui.focus_mode,
-            show_minimap: self.ui.show_minimap,
-            high_contrast: self.high_contrast,
-            default_styles: self.ui.default_styles.clone(),
-            default_measure_unit: self.ui.unit,
-            tool_chest_max_recents: self.ui.tool_chest_max_recents.clamp(1, 32),
-            active_profile: self.active_profile.clone(),
-            workspace: self.persisted_workspace.clone(),
-            self_update_error: self
-                .update
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .self_update_error
-                .clone(),
-        }
-    }
-
-    /// Persist all app-level preferences (panel visibility, zoom, page).
-    pub(crate) fn save_app_prefs(&mut self) {
-        let prefs = self.build_prefs();
-        if let Err(e) = save_prefs(&prefs) {
-            self.set_status(
-                StatusKind::Error,
-                format!("Workspace saved, but preferences write failed: {e}"),
-            );
-        }
-    }
-
-    /// Export the currently displayed page as a PNG image (UI audit P1-2).
-    /// Enqueues a snapshot request on the export/print worker and returns
-    /// immediately; the outcome is handled asynchronously in `run_logic`
-    /// (success/error toast with the written path).
-    pub(crate) fn export_page_image(&mut self, ui: &mut Ui, path: PathBuf) {
-        let worker = Self::ensure_export_print_worker(&mut self.export_print_worker, ui);
-        let job_id = self.export_print_next_job_id;
-        self.export_print_next_job_id += 1;
-
-        let request = crate::data::export_print_worker::ExportPrintRequest {
-            job: crate::domain::export_print::ExportPrintJob::export_png(
-                job_id,
-                self.ui.current_page,
-                path.display().to_string(),
-            ),
-            project: self.history.current().clone(),
-            ui_state: self.ui.clone(),
-            draw_state: self.draw.clone(),
-        };
-        worker.submit(request);
-        self.set_status(StatusKind::Info, "Exporting page image…");
-    }
-
-    /// Send the currently displayed page to the default printer (UI audit
-    /// P1-2). Enqueues a snapshot request on the export/print worker and
-    /// returns immediately; the outcome is handled asynchronously in
-    /// `run_logic` (success/error toast).
-    pub(crate) fn print_page(&mut self, ui: &mut Ui) {
-        let worker = Self::ensure_export_print_worker(&mut self.export_print_worker, ui);
-        let job_id = self.export_print_next_job_id;
-        self.export_print_next_job_id += 1;
-
-        let request = crate::data::export_print_worker::ExportPrintRequest {
-            job: crate::domain::export_print::ExportPrintJob::print(job_id, self.ui.current_page),
-            project: self.history.current().clone(),
-            ui_state: self.ui.clone(),
-            draw_state: self.draw.clone(),
-        };
-        worker.submit(request);
-        self.set_status(StatusKind::Info, "Sending print job…");
-    }
-
-    /// Flatten the currently displayed page — with its visible markups — into
-    /// a new single-page PDF (File ▸ Export Page to PDF...).
-    ///
-    /// Paint order matches the canvas, so the flattened page shows exactly
-    /// what the user sees; hidden markups are intentionally left out. The
-    /// save dialog runs first, and cancelling it is not an error: the status
-    /// line stays untouched.
-    pub(crate) fn export_current_page_to_pdf(&mut self) {
-        let Some(doc) = self.active_doc() else {
-            self.set_status(StatusKind::Error, "Export failed: no document is open");
-            return;
-        };
-        let page = self.ui.current_page;
-        let markups: Vec<Markup> = doc
-            .markups_in_paint_order(page)
-            .into_iter()
-            .cloned()
-            .collect();
-        let source_pdf = self
-            .history
-            .current()
-            .source_pdf
-            .clone()
-            .unwrap_or_default();
-        if source_pdf.is_empty() {
-            self.set_status(
-                StatusKind::Error,
-                "Export failed: import a PDF before flattening a page",
-            );
-            return;
-        }
-        let bates = self.history.current().settings.bates.clone();
-        let default_name = format!("rubric-page-{}.pdf", page + 1);
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name(&default_name)
-            .add_filter("PDF document", &["pdf"])
-            .save_file()
-        else {
-            return;
-        };
-        match crate::data::export::export_page_to_pdf(
-            Path::new(&source_pdf),
-            page,
-            &path,
-            &markups,
-            &bates,
-        ) {
-            Ok(()) => {
-                self.set_status(
-                    StatusKind::Success,
-                    format!("Flattened page {} to PDF: {}", page + 1, path.display()),
-                );
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Export failed: {e}"));
-            }
-        }
-    }
-
-    /// Flatten every page of the source PDF — with its markups — into a new
-    /// PDF (File ▸ Export All Pages to PDF...).
-    pub(crate) fn export_all_pages_to_pdf_action(&mut self) {
-        let source_pdf = self
-            .history
-            .current()
-            .source_pdf
-            .clone()
-            .unwrap_or_default();
-        if source_pdf.is_empty() {
-            self.set_status(
-                StatusKind::Error,
-                "Export failed: import a PDF before flattening pages",
-            );
-            return;
-        }
-        let Some(doc) = self.active_doc() else {
-            self.set_status(StatusKind::Error, "Export failed: no document is open");
-            return;
-        };
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name("rubric-flattened.pdf")
-            .add_filter("PDF document", &["pdf"])
-            .save_file()
-        else {
-            return;
-        };
-        let bates = self.history.current().settings.bates.clone();
-        match crate::data::export::export_all_pages_to_pdf(
-            Path::new(&source_pdf),
-            &path,
-            &doc.markups,
-            &bates,
-        ) {
-            Ok(()) => {
-                self.set_status(
-                    StatusKind::Success,
-                    format!("Flattened all pages to PDF: {}", path.display()),
-                );
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Export failed: {e}"));
-            }
-        }
-    }
-
-    /// Commit a pending in-canvas text edit (if any) using focus-loss semantics.
-    /// Returns true when the text actually changed and was written back.
-    fn commit_text_edit(&mut self) -> bool {
-        canvas::commit_text_edit(&mut self.ui, self.history.current_mut())
-    }
-
-    /// Switch to another page (spec F-404), committing any in-flight text edit
-    /// first. Shared by the top-bar arrows, Page Up/Down and the pages sidebar,
-    /// so all three agree on snapshot and draft-abandon semantics.
-    pub(crate) fn jump_to_page(&mut self, index: usize) -> bool {
-        let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
-        if count == 0 || index >= count || index == self.ui.current_page {
-            return false;
-        }
-        if self.commit_text_edit() {
-            self.push_snapshot_quiet();
-        }
-        self.ui.current_page = index;
-        self.draw = DrawState::Idle;
-        self.save_app_prefs();
-        true
-    }
-
-    /// Open (or re-open) a project file, replacing the current session.
-    pub(crate) fn open_project_path(&mut self, path: PathBuf) {
-        if !path.exists() {
-            // Drop the missing file from the app-level recents. App state,
-            // not project state — no undo snapshot, and a read-only config
-            // dir must not turn this into an open failure.
-            let pstr = path.to_string_lossy().to_string();
-            self.set_status(StatusKind::Error, format!("Missing: {pstr}"));
-            let mut recent = load_recent();
-            recent.remove(&pstr);
-            let _ = save_recent(&recent);
-            return;
-        }
-        match load_project(&path) {
-            Ok(proj) => {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_else(|| path.to_string_lossy().to_string());
-                let installed =
-                    self.install_project(proj, Some(path.clone()), format!("Opened {name}"));
-                // Record the open in the app-level recents store only when the
-                // project actually replaced the session (audit B2: a deferred
-                // install behind the unsaved-changes confirm is not an open).
-                // A failed save (e.g. read-only config dir) must not fail the
-                // open.
-                if installed {
-                    let mut recent = load_recent();
-                    recent.push(path.to_string_lossy().to_string());
-                    let _ = save_recent(&recent);
-                }
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Open failed: {e}"));
-            }
-        }
-    }
-
-    /// Save the current project to `path`, updating session state on success.
-    fn save_project_to(&mut self, path: PathBuf) {
-        // Normalise the extension at the UI boundary: save_project writes
-        // exactly what it is given.
-        let path = PathBuf::from(normalise_project_filename(
-            path.to_string_lossy().into_owned(),
-        ));
-        match save_project(self.history.current(), &path) {
-            Ok(_) => {
-                self.current_path = Some(path.clone());
-                self.ui.dirty = false;
-                self.set_status(StatusKind::Success, "Saved");
-                self.title_dirty = true;
-                // Record the save in the app-level recents store. App state,
-                // not project state — no undo snapshot, and a failed save
-                // (e.g. read-only config dir) must not fail the save.
-                let mut recent = load_recent();
-                recent.push(path.to_string_lossy().to_string());
-                let _ = save_recent(&recent);
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Save failed: {e}"));
-            }
-        }
-    }
-
-    /// Run an autosave when the project is dirty and its interval has elapsed
-    /// (spec F-502). The write is small and synchronous on the UI thread; the
-    /// schedule is rate-limited so a failed attempt retries at the next
-    /// interval rather than every frame.
-    fn maybe_autosave(&mut self) {
-        let settings = &self.history.current().settings;
-        if !autosave_due(
-            self.ui.dirty,
-            settings.auto_save,
-            settings.auto_save_interval_secs,
-            self.last_autosave,
-            Instant::now(),
-        ) {
-            return;
-        }
-        // Record the attempt first so a failure cannot busy-loop the loop.
-        self.last_autosave = Some(Instant::now());
-        let path = self.current_path.clone();
-        match autosave(self.history.current(), path.as_deref()) {
-            Ok(Some(path)) => {
-                // Audit M2: the autosave writes the *recovery sidecar*
-                // (`<stem>.autosave.rubric.json`), not the project file, so the
-                // project stays dirty — clearing the flag here suppressed the
-                // Quit confirmation while the real `.rubric.json` was stale.
-                // Only `save_project_to` may clear `dirty`.
-                self.set_status(
-                    StatusKind::Success,
-                    format!("Recovery snapshot saved: {}", path.display()),
-                );
-            }
-            Ok(None) => {
-                // No writable location (no project path and no data dir). Leave
-                // the project dirty; File → Save As resolves it for good.
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Warning, format!("Autosave failed: {e}"));
-            }
-        }
-    }
-
-    /// Disk-cache eviction (async-thumbnails Slice 4, research note §5.2):
-    /// run once a few seconds after startup — so it never competes with
-    /// first paint — then at most every 10 minutes. The scan is one
-    /// `read_dir` + metadata per cached PDF, cheap enough for the UI tick.
-    /// Silent except a tracing line when directories were actually removed.
-    fn maybe_evict_disk_cache(&mut self) {
-        let scan_due = match self.last_disk_scan {
-            None => self.started_at.elapsed() >= Duration::from_secs(5),
-            Some(last) => last.elapsed() >= Duration::from_secs(600),
-        };
-        if !scan_due {
-            return;
-        }
-        // Record the attempt even if nothing is removed, so a large cache
-        // cannot rescan every frame while its deletes run.
-        self.last_disk_scan = Some(Instant::now());
-        let active = self.history.current().source_pdf.clone();
-        let removed =
-            crate::data::disk_cache::evict_now(active.as_deref().map(std::path::Path::new));
-        if removed > 0 {
-            tracing::info!("disk cache eviction removed {removed} document cache dirs");
-        }
-    }
-
-    pub(crate) fn save_project_action(&mut self) {
-        if let Some(p) = self.current_path.clone() {
-            self.save_project_to(p);
-        } else {
-            self.save_project_as_action();
-        }
-    }
-
-    pub(crate) fn save_project_as_action(&mut self) {
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Rubric project", &["rubric.json"])
-            .set_file_name("project.rubric.json")
-            .save_file()
-        {
-            self.save_project_to(path);
-        }
-    }
-
-    fn menu_bar(&mut self, ui: &mut Ui) {
-        crate::ui::app_menu::draw_menu_bar(self, ui);
-    }
-
-    fn top_bar(&mut self, ui: &mut Ui) {
-        crate::ui::app_topbar::draw_top_bar(self, ui);
-    }
-
-    /// Switch the active tool, abandoning any in-flight draft gesture exactly
-    /// like Escape does (but keeping the current selection). Used by the
-    /// unmodified-key tool shortcuts.
-    pub(crate) fn select_tool(&mut self, tool: Tool) {
-        if self.ui.active_tool == tool {
-            return;
-        }
-        self.ui.active_tool = tool;
-        self.ui.draw_cancelled = true;
-        self.draw = DrawState::Idle;
-        self.ui.move_selection = false;
-        let key = tool
-            .shortcut_key()
-            .map(|k| k.to_ascii_uppercase())
-            .unwrap_or('-');
-        self.set_toast(StatusKind::Info, format!("{} ({key})", tool.label()));
-    }
-
-    /// Execute a toolbar command by its ID.
-    /// Maps command IDs to either tool selection or app actions.
-    pub(crate) fn execute_toolbar_command(&mut self, ui: &mut Ui, cmd_id: &str) {
-        use crate::domain::project::Tool;
-
-        match cmd_id {
-            // Tool selection commands (short IDs from domain::commands::icon)
-            "sel" => self.select_tool(Tool::Select),
-            "hl" => self.select_tool(Tool::Highlight),
-            "sk" => self.select_tool(Tool::Strikeout),
-            "ul" => self.select_tool(Tool::Underline),
-            "sq" => self.select_tool(Tool::Squiggly),
-            "txt" => self.select_tool(Tool::Text),
-            "co" => self.select_tool(Tool::Callout),
-            "note" => self.select_tool(Tool::Note),
-            "stamp" => self.select_tool(Tool::Stamp),
-            "rect" => self.select_tool(Tool::Rectangle),
-            "ell" => self.select_tool(Tool::Ellipse),
-            "cld" => self.select_tool(Tool::Cloud),
-            "poly" => self.select_tool(Tool::Polygon),
-            "pline" => self.select_tool(Tool::Polyline),
-            "line" => self.select_tool(Tool::Line),
-            "arrow" => self.select_tool(Tool::Arrow),
-            "ink" => self.select_tool(Tool::Ink),
-            "ln" => self.select_tool(Tool::MeasureLength),
-            "perim" => self.select_tool(Tool::MeasurePerimeter),
-            "ar" => self.select_tool(Tool::MeasureArea),
-            "ang" => self.select_tool(Tool::MeasureAngle),
-            "dia" => self.select_tool(Tool::MeasureDiameter),
-            "rad" => self.select_tool(Tool::MeasureRadius),
-            "cnt" => self.select_tool(Tool::MeasureCount),
-            "cal" => self.select_tool(Tool::Calibrate),
-
-            // Selection & Navigation
-            "pan" => {
-                // Pan is a canvas gesture (Space+drag / middle mouse); toast the hint.
-                self.set_toast(StatusKind::Info, "Pan: hold Space + drag or middle mouse");
-            }
-            "zi" => {
-                self.ui.zoom = (self.ui.zoom * 1.2).min(10.0);
-                self.set_toast(
-                    StatusKind::Info,
-                    format!("Zoom: {:.0}%", self.ui.zoom * 100.0),
-                );
-            }
-            "zo" => {
-                self.ui.zoom = (self.ui.zoom / 1.2).max(0.1);
-                self.set_toast(
-                    StatusKind::Info,
-                    format!("Zoom: {:.0}%", self.ui.zoom * 100.0),
-                );
-            }
-            "zf" => {
-                self.fit_page();
-                self.set_toast(StatusKind::Info, "Fit to view");
-            }
-            "pf" => {
-                self.jump_to_page(0);
-            }
-            "pp" => {
-                let current = self.ui.current_page;
-                if current > 0 {
-                    self.jump_to_page(current - 1);
-                }
-            }
-            "pn" => {
-                let current = self.ui.current_page;
-                let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
-                if current + 1 < count {
-                    self.jump_to_page(current + 1);
-                }
-            }
-            "jmp" => {
-                let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
-                if count > 0 {
-                    self.jump_to_page(count - 1);
-                }
-            }
-            "pl" => {
-                let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
-                if count > 0 {
-                    self.jump_to_page(count - 1);
-                }
-            }
-            "unit" => {
-                self.ui.inspector_mode = InspectorMode::Measurements;
-            }
-            "grid_spc" => {
-                self.ui.grid.spacing = if self.ui.grid.spacing <= 18.0 {
-                    36.0
-                } else {
-                    18.0
-                };
-                self.set_toast(
-                    StatusKind::Info,
-                    format!("Grid spacing: {:.0}pt", self.ui.grid.spacing),
-                );
-            }
-
-            // Edit & Modify
-            "copy_prop" => self.apply_editor_action(EditorAction::CopyProperties),
-            "paste_prop" => self.apply_editor_action(EditorAction::PasteProperties),
-            "bring_fwd" => self.apply_editor_action(EditorAction::BringForward),
-            "send_back" => self.apply_editor_action(EditorAction::SendBackward),
-            "bring_front" => self.apply_editor_action(EditorAction::BringToFront),
-            "send_back_bt" => self.apply_editor_action(EditorAction::SendToBack),
-            "toggle_lock" => self.apply_editor_action(EditorAction::ToggleLock),
-            "layer" => {
-                self.ui.inspector_mode = InspectorMode::Properties;
-            }
-
-            // Review & Comment
-            "add_cm" | "show_cm" => self.ui.inspector_mode = InspectorMode::Comments,
-            "author" | "status" | "review" => {
-                self.ui.inspector_mode = InspectorMode::Selection;
-            }
-            "report" => {
-                let project = self.history.current();
-                let total_markups: usize = project.documents.iter().map(|d| d.markups.len()).sum();
-                if total_markups > 0 {
-                    self.report_export = Some(ReportExportUi {
-                        group_key: ReportGroupKey::Status,
-                        format: ReportExportFormat::Text,
-                        project_title: project.name.clone(),
-                        total_markups,
-                    });
-                }
-            }
-
-            // View & Display
-            "theme" => {
-                let next = match self.theme {
-                    Theme::Dark => Theme::Light,
-                    Theme::Light => Theme::Dark,
-                };
-                self.set_theme(ui, next);
-            }
-            "grid" => self.ui.grid.visible = !self.ui.grid.visible,
-            "snap" => self.ui.grid.snap = !self.ui.grid.snap,
-            "ru" => {
-                self.ui.grid.snap = !self.ui.grid.snap;
-                self.set_toast(StatusKind::Info, "Ruler/grid toggled");
-            }
-            "fs" => {
-                self.ui.fullscreen = !self.ui.fullscreen;
-                ui.set_fullscreen(self.ui.fullscreen);
-            }
-            "panel" => {
-                self.ui.left_panel_visible = !self.ui.left_panel_visible;
-                self.ui.inspector_visible = self.ui.left_panel_visible;
-            }
-
-            // File & Project
-            "new" => {
-                self.install_project(
-                    Project::new("Untitled Rubric Project"),
-                    None,
-                    "New project created".to_string(),
-                );
-            }
-            "open" => {
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("Rubric project", &["rubric.json"])
-                    .pick_file()
-                {
-                    self.open_project_path(path);
-                }
-            }
-            "save" => self.save_project_action(),
-            "save_as" => self.save_project_as_action(),
-            "import" => self.import_pdf_dialog(),
-            "export" => {
-                if self.history.current().source_pdf.is_some() {
-                    if let Some(path) = rfd::FileDialog::new()
-                        .set_file_name("rubric-page.png")
-                        .add_filter("PNG image", &["png"])
-                        .save_file()
-                    {
-                        self.export_page_image(ui, path);
-                    }
-                } else {
-                    self.set_toast(StatusKind::Warning, "Import a PDF before exporting");
-                }
-            }
-            "print" | "recent" | "settings" => {
-                self.set_toast(StatusKind::Info, "Not yet available");
-            }
-
-            // Advanced
-            "bates" => self.ui.inspector_mode = InspectorMode::Properties,
-            "cal_dlg" => {
-                self.set_toast(
-                    StatusKind::Info,
-                    "Draw with the Calibrate tool to set scale",
-                );
-                self.select_tool(Tool::Calibrate);
-            }
-            "prefs" => self.ui.inspector_mode = InspectorMode::Settings,
-            "kb" => self.show_keyboard_shortcuts = !self.show_keyboard_shortcuts,
-            "profiles" => crate::ui::profile_manager_dialog::open(ui),
-
-            _ => {
-                self.set_toast(StatusKind::Warning, format!("Unknown command: {cmd_id}"));
-            }
-        }
-    }
-}
-
-/// What the user chose in the bug-report dialog this frame.
-enum BugReportAction {
-    Cancel,
-    Send,
-}
-
-/// Open a URL with the platform opener (browser for issue/release links).
-fn open_url(url: &str) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("could not open browser: {e}"))
-    }
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("could not open browser: {e}"))
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("could not open browser: {e}"))
-    }
-}
-
-/// A menu button that renders its keyboard shortcut on the right (full-app
-/// audit M5). Returns true when clicked.
-pub(crate) fn menu_shortcut_button(ui: &mut Ui, label: &str, shortcut: &str) -> bool {
-    ui.button(label).shortcut_text(shortcut).clicked()
-}
-
-/// Map a cpui [`Key`] to the char used by [`Tool::shortcut_key`] /
-/// [`Tool::from_shortcut_key`], or `None` when the key is not a tool shortcut.
-///
-/// Letters are the `Key::A`…`Key::Z` named variants (Shift is irrelevant:
-/// we match the key, not the typed character). Digits are the top-row
-/// `Key::Num1`…`Key::Num0` variants.
-fn key_to_shortcut_char(key: Key) -> Option<char> {
-    match key {
-        Key::V => Some('v'),
-        Key::H => Some('h'),
-        Key::S => Some('s'),
-        Key::U => Some('u'),
-        Key::Q => Some('q'),
-        Key::T => Some('t'),
-        Key::C => Some('c'),
-        Key::N => Some('n'),
-        Key::M => Some('m'),
-        Key::R => Some('r'),
-        Key::O => Some('o'),
-        Key::D => Some('d'),
-        Key::P => Some('p'),
-        Key::Y => Some('y'),
-        Key::L => Some('l'),
-        Key::A => Some('a'),
-        Key::I => Some('i'),
-        Key::K => Some('k'),
-        Key::Num1 => Some('1'),
-        Key::Num2 => Some('2'),
-        Key::Num3 => Some('3'),
-        Key::Num4 => Some('4'),
-        Key::Num5 => Some('5'),
-        Key::Num6 => Some('6'),
-        Key::Num7 => Some('7'),
-        _ => None,
-    }
-}
-
-impl RubricApp {
-    /// Headless-friendly logic pass: input processing and state updates with
-    /// no painting. The cpui `App::ui` shim delegates here, and so can
-    /// headless harnesses (guide II.27.12, gap G4 seam).
-    pub fn run_logic(&mut self, ui: &mut Ui) {
-        // Drag-and-drop import (UI audit P0-2): a dropped PDF enters the
-        // same pipeline as File ▸ Import PDF… (including the dirty-check
-        // park); other extensions are ignored. Only the first PDF in a
-        // multi-file drop is taken — installing two would just replace one
-        // with the other.
-        let dropped_files = ui.dropped_files();
-        let dropped_pdf = dropped_files.iter().find(|f| {
-            f.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
-        });
-        if let Some(file) = dropped_pdf {
-            self.import_pdf_from_path(file);
-        }
-
-        // Split Wheel overlay (F-607-T2): while a panel is being dragged out
-        // of the access bar the wheel follows the pointer and highlights the
-        // zone under it (100 ms fade-in); Escape cancels the drag (AC-06) and
-        // releasing the pointer over a zone commits it — the dropped panel
-        // group becomes visible and focused.
-        if self.panel_manager.dragging.is_some() {
-            if ui.key_pressed(Key::Escape) {
-                self.panel_manager.cancel_drag();
-                self.split_wheel.hide();
-                self.set_toast(StatusKind::Info, "Panel move cancelled");
-            } else {
-                let pointer = ui.pointer();
-                if let Some(pos) = pointer {
-                    // Only restart the fade-in on the first frame of the drag;
-                    // afterwards just track the pointer so the 100 ms
-                    // animation can complete.
-                    if self.split_wheel.visible {
-                        self.split_wheel.center = pos;
                     } else {
-                        self.split_wheel.show(pos);
-                    }
-                }
-                self.panel_manager.active_zone = pointer.and_then(|p| self.split_wheel.hit_zone(p));
-                if ui.input().pointer.any_released() {
-                    let zone = self.panel_manager.active_zone;
-                    let dragged = self.panel_manager.dragging.clone();
-                    self.panel_manager.cancel_drag();
-                    self.split_wheel.hide();
-                    if let (Some(_zone), Some(panel)) = (zone, dragged) {
-                        self.show_dropped_panel(&panel);
-                        self.panel_manager.focused_panel = Some(panel.clone());
-                        self.set_toast(StatusKind::Info, format!("{} docked", panel));
+                        self.set_status("Auto-saved".into(), StatusKind::Success);
                     }
                 }
             }
         }
+    }
 
-        // Drain export/print worker outcomes (P1-2: off-thread export/print).
-        if let Some(worker) = &self.export_print_worker {
-            for outcome in worker.try_drain() {
-                match outcome.result {
-                    Ok(success) => {
-                        self.set_toast(
-                            StatusKind::Success,
-                            format!("Page {} exported: {}", success.page_index + 1, success.path),
-                        );
+    /// Set a status message with severity.
+    fn set_status(&mut self, message: String, kind: StatusKind) {
+        self.ui_state.status_message = Some((message, kind));
+        self.ui_state.status_timestamp = Some(Instant::now());
+    }
+
+    /// Execute an editor action.
+    fn execute_action(&mut self, action: EditorAction) {
+        if let Some(project) = &mut self.project {
+            let result = project.execute(action);
+            match result {
+                Ok(new_actions) => {
+                    for a in new_actions {
+                        self.push_history(a);
+                    }
+                }
+                Err(e) => {
+                    self.set_status(
+                        format!("Action failed: {}", e),
+                        StatusKind::Error,
+                    );
+                }
+            }
+        }
+    }
+
+    /// Create a new empty project.
+    fn new_project(&mut self) {
+        let mut project = Project::new();
+        project.document.pages.push(crate::domain::Page::default());
+        self.project = Some(project);
+        self.project_path = None;
+        self.history = History::new();
+        self.page_bitmaps.clear();
+        self.thumb_bitmaps.clear();
+        self.set_status("New project created".into(), StatusKind::Success);
+    }
+
+    /// Open a project file.
+    async fn open_project(&mut self, path: PathBuf) {
+        match load_project(&path) {
+            Ok(project) => {
+                self.project = Some(project);
+                self.project_path = Some(path.clone());
+                self.history = History::new();
+                self.page_bitmaps.clear();
+                self.thumb_bitmaps.clear();
+                self.add_recent(path);
+                self.set_status("Project opened".into(), StatusKind::Success);
+            }
+            Err(e) => {
+                self.set_status(
+                    format!("Failed to open project: {}", e),
+                    StatusKind::Error,
+                );
+            }
+        }
+    }
+
+    /// Save the current project.
+    fn save_project(&mut self) {
+        if let Some(path) = &self.project_path {
+            if let Some(project) = &self.project {
+                match save_project(path, project) {
+                    Ok(()) => {
+                        self.set_status("Project saved".into(), StatusKind::Success);
+                        crate::data::store::mark_clean(project);
                     }
                     Err(e) => {
-                        let msg = match e {
-                            crate::domain::export_print::ExportPrintError::RasterizationFailed(
-                                s,
-                            ) => format!("Export failed: {s}"),
-                            crate::domain::export_print::ExportPrintError::PrintDialogFailed(s) => {
-                                format!("Print failed: {s}")
-                            }
-                            crate::domain::export_print::ExportPrintError::WriteFailed(s) => {
-                                format!("Export failed: could not write file: {s}")
-                            }
-                            crate::domain::export_print::ExportPrintError::PageNotFound => {
-                                "Export failed: page not found".into()
-                            }
-                        };
-                        self.set_toast(StatusKind::Error, msg);
+                        self.set_status(
+                            format!("Save failed: {}", e),
+                            StatusKind::Error,
+                        );
                     }
                 }
             }
-        }
-
-        // Refresh the enablement snapshot the shared context menu reads, so
-        // Undo/Redo are greyed out whenever the history stack cannot serve
-        // them (audit M19).
-        self.ui.can_undo = self.history.can_undo();
-        self.ui.can_redo = self.history.can_redo();
-        // Refresh Delete enablement so the menu does not offer a no-op when the
-        // whole selection is locked (full-app audit M7).
-        let can_delete = self.active_doc().is_some_and(|doc| {
-            self.ui.selected.iter().any(|id| {
-                doc.find_markup(*id)
-                    .is_some_and(|m| doc.is_markup_editable(m))
-            })
-        });
-        self.ui.can_delete = can_delete;
-        // `wants_kb` gates every destructive/shortcut branch: while the
-        // user is typing in ANY text field (Markups List search,
-        // inspector subject/author/layer-rename/comment), Backspace and
-        // Delete must edit the text, not delete the selected markup, and
-        // Ctrl+Z/Ctrl+Y must not run history under the user's hands
-        // (full-app audit B1).
-        let wants_kb = ui.wants_keyboard_input();
-        let editing = self.ui.text_edit.is_some();
-        if (ui.key_pressed(Key::Delete) || ui.key_pressed(Key::Backspace))
-            && !editing
-            && !wants_kb
-        {
-            self.delete_selected();
-        }
-        // Arrow keys nudge the selected markup(s) (P1-9 accessibility).
-        if !editing && !wants_kb {
-            let (dx, dy) = if ui.key_pressed(Key::ArrowLeft) {
-                (-1.0, 0.0)
-            } else if ui.key_pressed(Key::ArrowRight) {
-                (1.0, 0.0)
-            } else if ui.key_pressed(Key::ArrowUp) {
-                (0.0, -1.0)
-            } else if ui.key_pressed(Key::ArrowDown) {
-                (0.0, 1.0)
-            } else {
-                (0.0, 0.0)
-            };
-            if dx != 0.0 || dy != 0.0 {
-                self.nudge_selected(dx, dy);
-            }
-        }
-        let mods = ui.input().modifiers;
-        if mods.command && ui.key_pressed(Key::Z) && !mods.shift && !wants_kb {
-            // Never mutate history mid-edit: undoing past the markup's
-            // creation would leave a stale `text_edit` pointing at a
-            // markup that no longer exists.
-            if self.ui.text_edit.is_some() {
-                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-            } else if self.history.undo() {
-                self.ui.dirty = true;
-                self.clear_selection();
-            }
-        }
-        if mods.command && ui.key_pressed(Key::Y) && !wants_kb {
-            if self.ui.text_edit.is_some() {
-                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-            } else if self.history.redo() {
-                self.ui.dirty = true;
-                self.clear_selection();
-            }
-        }
-        if mods.command && ui.key_pressed(Key::O) {
-            // Native dialog must run on the main thread; the logic() handler
-            // runs on it, so calling rfd here is safe.
-            if let Some(path) = rfd::FileDialog::new()
-                .add_filter("Rubric project", &["rubric.json"])
-                .pick_file()
-            {
-                self.open_project_path(path);
-            }
-        }
-        if mods.command && !mods.shift && ui.key_pressed(Key::S) {
-            // save_project_to sets an accurate "Saved" / "Save failed: …"
-            // status; no override here. The shift guard keeps Ctrl+Shift+S
-            // (Save As) from also firing the plain save (UI audit P1-4).
-            self.save_project_action();
-        }
-        if mods.command && mods.shift && ui.key_pressed(Key::S) {
-            self.save_project_as_action();
-        }
-        if mods.command && ui.key_pressed(Key::I) {
-            self.import_pdf_dialog();
-        }
-        if mods.command && ui.key_pressed(Key::P) {
-            self.print_page(ui);
-        }
-        if mods.command && ui.key_pressed(Key::Plus) {
-            self.set_zoom_level(self.ui.zoom * 1.25);
-        }
-        if mods.command && ui.key_pressed(Key::Minus) {
-            self.set_zoom_level(self.ui.zoom * 0.8);
-        }
-        if mods.command && ui.key_pressed(Key::Num0) {
-            self.fit_page();
-        }
-        // Panel toggles (UI redesign T5): Ctrl+1 left panel, Ctrl+2
-        // inspector, Ctrl+3 bottom panel. Focus mode hides everything, so
-        // Ctrl+0 (or the View menu) leaves it.
-        if mods.command && ui.key_pressed(Key::Num1) && !wants_kb {
-            self.toggle_left_panel();
-        }
-        if mods.command && ui.key_pressed(Key::Num2) && !wants_kb {
-            self.toggle_inspector();
-        }
-        if mods.command && ui.key_pressed(Key::Num3) && !wants_kb {
-            self.toggle_bottom_panel();
-        }
-        if mods.command && ui.key_pressed(Key::A) && !wants_kb {
-            // Select All on the current page (full-app audit M5/M10); the
-            // same path as Edit ▸ Select All.
-            if self.ui.text_edit.is_some() {
-                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-            } else {
-                self.select_all_on_page();
-            }
-        }
-        if mods.command && ui.key_pressed(Key::D) && !wants_kb {
-            // Duplicate the selection (v0.4 gap #6); same path as the menu.
-            if self.ui.text_edit.is_some() {
-                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-            } else {
-                self.duplicate_selected();
-            }
-        }
-        if mods.command && ui.key_pressed(Key::Tab) && !wants_kb {
-            let project = self.history.current();
-            let n = project.documents.len();
-            if n > 1 {
-                let cur = project.active_document;
-                let next = (cur + 1) % n;
-                if let Some(id) = project.documents.get(next).map(|d| d.id) {
-                    self.switch_active_document(id);
-                }
-            }
-        }
-        if ui.key_pressed(Key::PageUp) && !wants_kb {
-            // Never switch pages mid-edit: the edit context would be lost
-            // and the text could be committed onto the wrong page.
-            if self.ui.text_edit.is_some() {
-                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-            } else if self.ui.current_page > 0 {
-                self.jump_to_page(self.ui.current_page - 1);
-            }
-        }
-        if ui.key_pressed(Key::PageDown) && !wants_kb {
-            // Never switch pages mid-edit: the edit context would be lost
-            // and the text could be committed onto the wrong page.
-            if self.ui.text_edit.is_some() {
-                self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
-            } else {
-                let count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
-                if count > 0 && self.ui.current_page + 1 < count {
-                    self.jump_to_page(self.ui.current_page + 1);
-                }
-            }
-        }
-        if ui.key_pressed(Key::Escape) {
-            if self.report_export.is_some() {
-                self.report_export = None;
-            } else if self.ui.calibration.is_some() {
-                // Close the calibration dialog without touching the scale
-                // (v0.4 gap #4): no snapshot, nothing changed.
-                self.cancel_calibration();
-            } else if self.ui.text_edit.is_some() {
-                // Discard the in-progress text edit, no snapshot.
-                self.ui.text_edit = None;
-                self.set_toast(StatusKind::Info, "Text edit cancelled");
-            } else {
-                // Abort the draft and consume the current (still held) drag, so
-                // canvas.rs does not immediately start a new one.
-                self.ui.draw_cancelled = true;
-                self.draw = DrawState::Idle;
-                self.ui.move_selection = false;
-                self.clear_selection();
-            }
-        }
-
-        // Unmodified-key tool shortcuts (V = Select, R = Rectangle,
-        // 1 = Measure Length, ...). Blocked while editing text, while any
-        // widget wants the keyboard, or when Ctrl/Alt/Super is held (so
-        // Ctrl+Z/O/S etc. keep working). Shift is allowed: we match the
-        // cpui `Key` variant, not the typed character.
-        if !editing
-            && !wants_kb
-            && !mods.ctrl
-            && !mods.alt
-            && !mods.command
-        {
-            for event in &ui.input().events {
-                if let Event::Key { key, pressed: true, .. } = event {
-                    if let Some(c) = key_to_shortcut_char(*key) {
-                        if let Some(tool) = Tool::from_shortcut_key(c) {
-                            self.select_tool(tool);
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
-        // Audit M1: the OS close button (and any window-manager close) must not
-        // discard unsaved work. cpui handles close requests via `App::close_requested`.
-        // The `force_close` flag is set when the user explicitly confirms quit.
-        // This is now handled in `close_requested` method.
-    }
-
-    /// Headless-friendly paint pass: every panel and the canvas, drawn into a
-    /// plain root `Ui`. The cpui `App::ui` shim delegates here, and so
-    /// can headless harnesses (guide II.27.12, gap G4 seam) — no `Frame`
-    /// needed.
-    pub fn draw_ui(&mut self, ui: &mut Ui) {
-        if self.title_dirty || self.title_shown_dirty != self.ui.dirty {
-            let base = match &self.current_path {
-                Some(p) => format!(
-                    "{} — Rubric",
-                    p.file_name()
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_else(|| p.to_string_lossy().to_string())
-                ),
-                None => "Untitled — Rubric".to_string(),
-            };
-            let title = if self.ui.dirty {
-                format!("* {}", base)
-            } else {
-                base
-            };
-            ui.set_title(title);
-            self.title_shown_dirty = self.ui.dirty;
-            self.title_dirty = false;
-        }
-        ui.menu_bar(|ui| self.menu_bar(ui));
-        ui.top_bar(|ui| self.top_bar(ui));
-
-        // Panel Access Bar (F-607-T4): left-edge strip listing the app's
-        // panel groups. Click toggles the panel (same path as Ctrl+1..3);
-        // dragging starts a dock drag that the Split Wheel overlay completes;
-        // right-click on the bar toggles auto-hide.
-        let bar_action = {
-            let entries = [
-                crate::ui::panel_access_bar::AccessBarEntry {
-                    label: "Left Panel".into(),
-                    short: "\u{2630}".into(),
-                    visible: self.ui.left_panel_visible,
-                    hint: "Ctrl+1".into(),
-                },
-                crate::ui::panel_access_bar::AccessBarEntry {
-                    label: "Inspector".into(),
-                    short: "\u{2139}".into(),
-                    visible: self.ui.inspector_visible,
-                    hint: "Ctrl+2".into(),
-                },
-                crate::ui::panel_access_bar::AccessBarEntry {
-                    label: "Bottom Panel".into(),
-                    short: "\u{2261}".into(),
-                    visible: self.ui.bottom_panel_visible,
-                    hint: "Ctrl+3".into(),
-                },
-            ];
-            let bar = &mut self.access_bar;
-            let width = bar.width();
-            ui.sidebar_left(width, |ui| bar.show(ui, &entries))
-        };
-        match bar_action {
-            crate::ui::panel_access_bar::AccessBarAction::Toggled(0) => self.toggle_left_panel(),
-            crate::ui::panel_access_bar::AccessBarAction::Toggled(1) => self.toggle_inspector(),
-            crate::ui::panel_access_bar::AccessBarAction::Toggled(2) => self.toggle_bottom_panel(),
-            crate::ui::panel_access_bar::AccessBarAction::Toggled(_) => {}
-            crate::ui::panel_access_bar::AccessBarAction::DragStarted(i) => {
-                let panel = match i {
-                    0 => crate::domain::workspace::PanelId::Thumbnails,
-                    1 => crate::domain::workspace::PanelId::Properties,
-                    _ => crate::domain::workspace::PanelId::MarkupsList,
-                };
-                self.panel_manager.begin_drag(panel);
-            }
-            crate::ui::panel_access_bar::AccessBarAction::None => {}
-        }
-        // Consolidated left panel (UI redesign T1): Pages, Tools, and the
-        // Tool Chest live in one tabbed container so the canvas keeps the
-        // space the three stacked panels used to take. Ctrl+1 toggles (T5).
-        let chest_mutated = if self.ui.left_panel_visible {
-            crate::ui::app_left_panel::draw_left_panel(self, ui)
         } else {
-            false
-        };
-        if chest_mutated {
-            self.push_snapshot("tool chest apply");
-        }
-        let inspector_mutated = if self.ui.inspector_visible {
-            crate::ui::app_inspector::draw_inspector_panel(self, ui)
-        } else {
-            false
-        };
-        ui.bottom_bar(|ui| crate::ui::app_status::draw_status_bar(self, ui));
-
-        // Unified bottom panel (UI redesign T3): Markups List | Quantities in
-        // one tabbed container. Opens the condition dialog on request and
-        // selects a condition's markups on row click. Ctrl+3 toggles (T5).
-        let (qty_action, _bottom_mutated) = if self.ui.bottom_panel_visible {
-            crate::ui::app_bottom_panel::draw_bottom_panel(self, ui)
-        } else {
-            (None, false)
-        };
-        if let Some(act) = qty_action {
-            crate::ui::app_quantities::handle_quantity_action(self, act);
-        }
-
-        crate::ui::app_canvas::draw_canvas_panel(self, ui);
-        if inspector_mutated {
-            self.push_snapshot("inspector edit");
-        }
-        // Canvas empty-state CTA (UI audit P0-2): the "Import PDF…" button
-        // can only raise a flag (the canvas has no `RubricApp` borrow), so
-        // consume it here where the dialog can be opened safely.
-        if self.ui.request_import {
-            self.ui.request_import = false;
-            self.import_pdf_dialog();
-        }
-        // Execute any context-menu action requested this frame (spec F-603).
-        if let Some(action) = self.ui.pending_action.take() {
-            self.apply_editor_action(action);
-        }
-
-        // Update-check result (guide §7.2): honest state — running, up to date,
-        // available, or could-not-check. Never blocks the UI loop.
-        self.draw_update_result(ui);
-
-        // Release-notes popup (guide §9, §12.1): opened from the subtle
-        // bottom-right version label. Content is embedded at build time.
-        crate::ui::release_notes::draw_release_notes(self, ui);
-
-        // Bug report dialog (guide §7.1): preview + editable notes; nothing is
-        // sent until the user explicitly chooses to.
-        self.draw_bug_report(ui);
-
-        // Calibration dialog (v0.4 gap #4): confirm the real distance of the
-        // drawn reference segment and rewrite the page scale.
-        // Dialog drawing code extracted to ui/app_dialogs.rs
-        app_dialogs::draw_calibration_dialog(self, ui);
-        app_dialogs::draw_takeoff_dialog(self, ui);
-        app_dialogs::draw_about_window(self, ui);
-        app_dialogs::draw_keyboard_shortcuts(self, ui);
-        app_dialogs::draw_user_guide(self, ui);
-        app_dialogs::draw_quit_confirm(self, ui);
-        app_dialogs::draw_replace_unsaved(self, ui);
-        crate::ui::profile_manager_dialog::draw(self, ui);
-        crate::ui::save_profile_dialog::draw(self, ui);
-        crate::ui::auto_save_profile::draw(self, ui);
-
-        // Toolbar customization dialog (F-608): 4-pane live-preview editor.
-        // Returns true when the config changed; the toolbar manager marks
-        // itself dirty so the app shell debounce-saves to the profile.
-        {
-            let commands = crate::ui::toolbar_customize_dialog::all_commands();
-            let state = &mut self.toolbar_customize_state;
-            let toolbars = &mut self.toolbar_manager.toolbars;
-            let lock = &mut self.toolbar_manager.lock;
-            if crate::ui::toolbar_customize_dialog::show(ui, state, &commands, toolbars, lock)
-            {
-                self.toolbar_manager.set_dirty();
-            }
-        }
-
-        // Custom toolbars (F-608) docked Left/Right/Bottom/Float render as
-        // anchored windows; Top-docked ones render inside the top bar.
-        {
-            let custom: Vec<(String, String, crate::ui::toolbar_runtime::ToolbarDock)> = self
-                .toolbar_manager
-                .toolbars
-                .iter()
-                .filter(|t| {
-                    !t.predefined
-                        && t.visible
-                        && t.dock != crate::ui::toolbar_runtime::ToolbarDock::Top
-                })
-                .map(|t| (t.id.clone(), t.name.clone(), t.dock))
-                .collect();
-            for (id, name, dock) in custom {
-                let anchor = match dock {
-                    crate::ui::toolbar_runtime::ToolbarDock::Left => {
-                        Some((Align2::LEFT_CENTER, Vec2::new(6.0, 0.0)))
-                    }
-                    crate::ui::toolbar_runtime::ToolbarDock::Right => {
-                        Some((Align2::RIGHT_CENTER, Vec2::new(-6.0, 0.0)))
-                    }
-                    crate::ui::toolbar_runtime::ToolbarDock::Bottom => {
-                        Some((Align2::CENTER_BOTTOM, Vec2::new(0.0, -30.0)))
-                    }
-                    _ => None,
-                };
-                let mut active_command: Option<String> = None;
-                ui.dialog(name, &mut true, |ui| {
-                    ui.container(Style::default().resizable(false).collapsible(false), |ui| {
-                        self.toolbar_manager
-                            .render_custom_toolbar(ui, &id, &mut active_command);
-                    });
-                });
-                if let Some(cmd_id) = active_command {
-                    self.execute_toolbar_command(ui, &cmd_id);
-                }
-            }
-        }
-
-        // Split Wheel overlay paint (F-607-T2): 4-zone dock target following
-        // the pointer while a panel drag is active; the zone under the cursor
-        // is highlighted. Painted last so it sits above all panels.
-        let active_zone = self.panel_manager.active_zone;
-        self.split_wheel.render_in_ui(ui, active_zone);
-
-        // Report export dialog (session state only).
-        let mut do_export = false;
-        let mut open = true;
-        if let Some(state) = self.report_export.as_mut() {
-            ui.dialog("Export Report", &mut open, |ui| {
-                    ui.label(format!(
-                        "Project: {}  ·  {} markups",
-                        state.project_title, state.total_markups
-                    ));
-                    ui.separator();
-                    ui.select(&mut state.group_key, ReportGroupKey::ALL, |k| k.as_str());
-                            for key in ReportGroupKey::ALL {
-                                ui.selectable_value(&mut state.group_key, key, key.as_str());
-                            }
-                        });
-                    ui.label("Format");
-                    ui.radio_value(
-                        &mut state.format,
-                        ReportExportFormat::Text,
-                        "Plain text (.txt)",
-                    );
-                    ui.radio_value(&mut state.format, ReportExportFormat::Json, "JSON (.json)");
-                    if ui.button("Export…").clicked() {
-                        do_export = true;
-                    }
-                });
-        }
-        if self.report_export.is_some() && !open {
-            self.report_export = None;
-        }
-        if do_export {
-            let export_info = self.report_export.as_ref().map(|s| (s.group_key, s.format));
-            if let Some((key, format)) = export_info {
-                let report = Report::from_project(self.history.current(), key);
-                let (filter_name, ext, suggested) = match format {
-                    ReportExportFormat::Text => ("Plain text", "txt", "rubric-report.txt"),
-                    ReportExportFormat::Json => ("JSON", "json", "rubric-report.json"),
-                };
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter(filter_name, &[ext])
-                    .set_file_name(suggested)
-                    .save_file()
-                {
-                    let result = match format {
-                        ReportExportFormat::Text => {
-                            crate::data::export::write_report_text(&path, &report)
-                        }
-                        ReportExportFormat::Json => {
-                            crate::data::export::write_report_json(&path, &report)
-                        }
-                    };
-                    match result {
-                        Ok(()) => {
-                            self.set_status(
-                                StatusKind::Success,
-                                format!("Report exported: {}", path.display()),
-                            );
-                            self.report_export = None;
-                        }
-                        Err(e) => {
-                            self.set_status(StatusKind::Error, format!("Export failed: {e}"));
-                        }
-                    }
-                } else {
-                    // Cancelled: close without claiming success.
-                    self.report_export = None;
-                }
-            }
-        }
-
-        // Autosave (spec F-502): run at the end of the frame so it sees every
-        // committed change from this pass.
-        self.maybe_autosave();
-
-        // Disk-cache eviction (async-thumbnails Slice 4): startup-delayed and
-        // rate-limited like the autosave above.
-        self.maybe_evict_disk_cache();
-
-        ui.request_repaint_after(Duration::from_secs_f32(0.25));
-    }
-}
-
-/// Methods for profile persistence.
-impl RubricApp {
-    /// Build MeasurementDefaults from current app state for profile persistence.
-    pub fn measurement_defaults(&self) -> crate::domain::profile::MeasurementDefaults {
-        let project = self.history.current();
-        crate::domain::profile::MeasurementDefaults {
-            unit: self.ui.unit,
-            precision: project.settings.precision,
-            scale: self
-                .active_doc()
-                .and_then(|doc| doc.pages.first().map(|p| p.scale)),
-            grid: self.ui.grid,
-            rulers_visible: self.ui.grid.snap, // Using snap as proxy for rulers
+            self.file_operation = Some(FileOperation::SaveAs);
         }
     }
 
-    /// Build CanvasSettings from current app state for profile persistence.
-    pub fn canvas_settings(&self) -> crate::domain::profile::CanvasSettings {
-        crate::domain::profile::CanvasSettings {
-            zoom: self.ui.zoom,
-            ruler_visible: self.ui.grid.snap, // Using grid snap as proxy
-            guides_visible: self.ui.grid.snap,
-            background_color: None,
-        }
+    /// Add a file to the recent list.
+    fn add_recent(&mut self, path: PathBuf) {
+        self.recent.retain(|p| p != &path);
+        self.recent.insert(0, path);
+        self.recent.truncate(10);
+        let _ = save_recent(&self.recent);
     }
 }
 
 impl App for RubricApp {
-    fn ui(&mut self, ui: &mut Ui) {
-        self.run_logic(ui);
-        self.draw_ui(ui);
-    }
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+        // Check auto-save
+        self.check_autosave();
 
-    fn close_requested(&mut self, _window: Window) -> bool {
-        if self.ui.dirty && !self.force_close {
-            self.ui.quit_confirm = true;
-            self.set_status(
-                StatusKind::Warning,
-                "The project has unsaved changes \u{2014} save or confirm to quit",
-            );
-            false
-        } else {
-            true
-        }
-    }
+        // Top-level layout: menu bar + main content
+        ui.column().gap(0).children(|ui| {
+            // Menu bar
+            self.ui_menu_bar(ui);
 
-    fn update(&mut self, app: &mut AppControl<'_>) {
-        // Handle auto-save profile on close preference
-        if self.ui.quit_confirm && !self.force_close {
-            match crate::ui::auto_save_profile::preference(&self.settings) {
-                Some(true) => {
-                    let profile = crate::data::profile_store::build_profile_from_state(
-                        self.active_profile.clone(),
-                        "Auto-saved on close".to_string(),
-                        self.panel_manager.serialize_layout(),
-                        Some(self.toolbar_manager.to_profile_config()),
-                        self.theme,
-                        self.measurement_defaults(),
-                        self.canvas_settings(),
-                    );
-                    if let Err(e) = self.profile_store.save_profile(&profile) {
-                        self.set_status(
-                            StatusKind::Error,
-                            format!("Auto-save failed: {}", e),
-                        );
+            // Main content area
+            ui.row().w_fill().h_fill().gap(0).children(|ui| {
+                // Left panel (tool chest / pages / markups list)
+                if self.ui_state.show_tool_chest || self.ui_state.show_pages || self.ui_state.show_markups_list {
+                    self.ui_left_panel(ui);
+                }
+
+                // Center: canvas
+                self.ui_canvas(ui);
+
+                // Right panel (inspector / quantities)
+                if self.ui_state.show_inspector || self.ui_state.show_quantities {
+                    self.ui_right_panel(ui);
+                }
+            });
+
+            // Bottom panel (status, quantities tab)
+            if self.ui_state.show_quantities {
+                self.ui_bottom_panel(ui);
+            }
+        });
+
+        // Dialogs (rendered on top)
+        self.ui_dialogs(ui);
+    }
+}
+
+impl RubricApp {
+    // Menu bar
+    fn ui_menu_bar(&mut self, ui: &mut Ui<'_>) {
+        ui.menubar(|ui| {
+            // File menu
+            ui.menu("File", |ui| {
+                if ui.button("New").shortcut(Modifiers::CTRL, Key::N).clicked() {
+                    self.new_project();
+                }
+                if ui.button("Open…").shortcut(Modifiers::CTRL, Key::O).clicked() {
+                    self.file_operation = Some(FileOperation::Open);
+                }
+                if ui.button("Save").shortcut(Modifiers::CTRL, Key::S).clicked() {
+                    self.save_project();
+                }
+                if ui.button("Save As…").shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::S).clicked() {
+                    self.file_operation = Some(FileOperation::SaveAs);
+                }
+                ui.separator();
+                if ui.button("Export PDF…").shortcut(Modifiers::CTRL, Key::E).clicked() {
+                    self.file_operation = Some(FileOperation::ExportPdf);
+                }
+                if ui.button("Print…").shortcut(Modifiers::CTRL, Key::P).clicked() {
+                    self.file_operation = Some(FileOperation::Print);
+                }
+                ui.separator();
+                if ui.button("Quit").shortcut(Modifiers::CTRL, Key::Q).clicked() {
+                    ui.close_window();
+                }
+            });
+
+            // Edit menu
+            ui.menu("Edit", |ui| {
+                if ui.button("Undo").shortcut(Modifiers::CTRL, Key::Z).clicked() {
+                    if let Some(project) = &mut self.project {
+                        if let Some(prev) = self.history.undo(project) {
+                            *project = prev;
+                        }
                     }
-                    self.force_close = true;
-                    app.quit();
                 }
-                Some(false) => {
-                    // auto-save disabled, nothing to do
+                if ui.button("Redo").shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::Z).clicked() {
+                    if let Some(project) = &mut self.project {
+                        if let Some(next) = self.history.redo(project) {
+                            *project = next;
+                        }
+                    }
                 }
-                None => {
-                    crate::ui::auto_save_profile::prompt_on_close(&mut self.settings);
-                    self.set_status(
-                        StatusKind::Info,
-                        "Update active profile with current layout?",
-                    );
+                ui.separator();
+                if ui.button("Copy Style").shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::C).clicked() {
+                    // TODO: implement
+                }
+                if ui.button("Paste Style").shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::V).clicked() {
+                    // TODO: implement
+                }
+            });
+
+            // View menu
+            ui.menu("View", |ui| {
+                if ui.switch(&mut self.ui_state.show_pages, "Pages").changed() {
+                    self.prefs.show_pages = self.ui_state.show_pages;
+                    let _ = save_prefs(&self.prefs);
+                }
+                if ui.switch(&mut self.ui_state.show_inspector, "Inspector").changed() {
+                    self.prefs.show_inspector = self.ui_state.show_inspector;
+                    let _ = save_prefs(&self.prefs);
+                }
+                if ui.switch(&mut self.ui_state.show_markups_list, "Markups List").changed() {
+                    self.prefs.show_markups_list = self.ui_state.show_markups_list;
+                    let _ = save_prefs(&self.prefs);
+                }
+                if ui.switch(&mut self.ui_state.show_tool_chest, "Tool Chest").changed() {
+                    self.prefs.show_tool_chest = self.ui_state.show_tool_chest;
+                    let _ = save_prefs(&self.prefs);
+                }
+                if ui.switch(&mut self.ui_state.show_quantities, "Quantities").changed() {
+                    self.prefs.show_quantities = self.ui_state.show_quantities;
+                    let _ = save_prefs(&self.prefs);
+                }
+                if ui.switch(&mut self.ui_state.show_minimap, "Minimap").changed() {
+                    self.prefs.show_minimap = self.ui_state.show_minimap;
+                    let _ = save_prefs(&self.prefs);
+                }
+                if ui.switch(&mut self.ui_state.focus_mode, "Focus Mode").changed() {
+                    self.prefs.focus_mode = self.ui_state.focus_mode;
+                    let _ = save_prefs(&self.prefs);
+                }
+                ui.separator();
+                if ui.button("Zoom In").shortcut(Modifiers::CTRL, Key::Equal).clicked() {
+                    self.ui_state.zoom = (self.ui_state.zoom * 1.2).min(10.0);
+                }
+                if ui.button("Zoom Out").shortcut(Modifiers::CTRL, Key::Minus).clicked() {
+                    self.ui_state.zoom = (self.ui_state.zoom / 1.2).max(0.1);
+                }
+                if ui.button("Actual Size").shortcut(Modifiers::CTRL, Key::Key0).clicked() {
+                    self.ui_state.zoom = 1.0;
+                }
+                if ui.button("Fit Page").shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::Key0).clicked() {
+                    // TODO: implement fit to page
+                }
+            });
+
+            // Tools menu
+            ui.menu("Tools", |ui| {
+                if ui.button("Customize Toolbar…").shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::T).clicked() {
+                    self.ui_state.toolbar_customize_open = true;
+                }
+                if ui.button("Profiles…").clicked() {
+                    self.ui_state.profile_manager_open = true;
+                }
+                if ui.button("Keyboard Shortcuts…").clicked() {
+                    self.ui_state.keyboard_shortcuts_open = true;
+                }
+                ui.separator();
+                if ui.button("Preferences…").shortcut(Modifiers::CTRL, Key::Comma).clicked() {
+                    self.ui_state.preferences_open = true;
+                }
+            });
+
+            // Help menu
+            ui.menu("Help", |ui| {
+                if ui.button("User Guide").clicked() {
+                    // TODO: open user guide
+                }
+                ui.separator();
+                if ui.button("Report a Bug…").clicked() {
+                    // TODO: open crash report dialog
+                }
+                if ui.button("Check for Updates…").clicked() {
+                    // TODO: trigger update check
+                }
+                ui.separator();
+                if ui.button("About Rubric").clicked() {
+                    self.ui_state.about_open = true;
+                }
+            });
+        });
+    }
+
+    // Left panel (tool chest, pages sidebar, markups list)
+    fn ui_left_panel(&mut self, ui: &mut Ui<'_>) {
+        let panel_width = 210.0;
+        ui.column().w(panel_width).h_fill().gap(0).children(|ui| {
+            // Tab bar for left panel
+            ui.row().h(32).gap(0).children(|ui| {
+                let tabs = [
+                    ("Tool Chest", self.ui_state.show_tool_chest),
+                    ("Pages", self.ui_state.show_pages),
+                    ("Markups", self.ui_state.show_markups_list),
+                ];
+                for (label, active) in tabs {
+                    let btn = ui.button(label).w_fill();
+                    if active {
+                        btn.selected(true);
+                    }
+                    if btn.clicked() {
+                        self.ui_state.show_tool_chest = label == "Tool Chest";
+                        self.ui_state.show_pages = label == "Pages";
+                        self.ui_state.show_markups_list = label == "Markups";
+                        self.prefs.show_tool_chest = self.ui_state.show_tool_chest;
+                        self.prefs.show_pages = self.ui_state.show_pages;
+                        self.prefs.show_markups_list = self.ui_state.show_markups_list;
+                        let _ = save_prefs(&self.prefs);
+                    }
+                }
+            });
+
+            ui.separator();
+
+            // Panel content
+            if self.ui_state.show_tool_chest {
+                self.ui_tool_chest(ui);
+            } else if self.ui_state.show_pages {
+                self.ui_pages_sidebar(ui);
+            } else if self.ui_state.show_markups_list {
+                self.ui_markups_list(ui);
+            }
+        });
+    }
+
+    // Tool chest panel
+    fn ui_tool_chest(&mut self, ui: &mut Ui<'_>) {
+        ui.column().p(8).gap(8).children(|ui| {
+            ui.heading("Tool Chest");
+            ui.text("Style presets").muted();
+            // TODO: implement tool chest UI
+        });
+    }
+
+    // Pages sidebar
+    fn ui_pages_sidebar(&mut self, ui: &mut Ui<'_>) {
+        ui.column().p(8).gap(8).children(|ui| {
+            ui.heading("Pages");
+            if let Some(project) = &self.project {
+                for (i, _) in project.document.pages.iter().enumerate() {
+                    let label = format!("Page {}", i + 1);
+                    let btn = ui.button(label).w_fill();
+                    if Some(i) == project.view.current_page {
+                        btn.selected(true);
+                    }
+                    if btn.clicked() {
+                        if let Some(project) = &mut self.project {
+                            project.view.current_page = Some(i);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // Markups list panel
+    fn ui_markups_list(&mut self, ui: &mut Ui<'_>) {
+        ui.column().p(8).gap(8).children(|ui| {
+            ui.heading("Markups List");
+            // TODO: implement markups list UI
+        });
+    }
+
+    // Center canvas
+    fn ui_canvas(&mut self, ui: &mut Ui<'_>) {
+        ui.column().w_fill().h_fill().p(0).children(|ui| {
+            // Toolbar
+            self.ui_toolbar(ui);
+
+            // Canvas area
+            let canvas_w = ui.remaining_width();
+            let canvas_h = ui.remaining_height();
+            ui.canvas(canvas_w, canvas_h)
+                .bg(canvas_background())
+                .paint(|painter| {
+                    self.paint_canvas(painter);
+                });
+        });
+    }
+
+    // Top toolbar
+    fn ui_toolbar(&mut self, ui: &mut Ui<'_>) {
+        ui.row().h(40).p(8).gap(8).children(|ui| {
+            // Tool selector
+            let tools = [
+                ("Select", Tool::Select),
+                ("Pan", Tool::Pan),
+                ("Zoom", Tool::Zoom),
+                ("Line", Tool::Line),
+                ("Arrow", Tool::Arrow),
+                ("Rectangle", Tool::Rectangle),
+                ("Ellipse", Tool::Ellipse),
+                ("Polygon", Tool::Polygon),
+                ("Cloud", Tool::Cloud),
+                ("Text", Tool::Text),
+                ("Callout", Tool::Callout),
+                ("Stamp", Tool::Stamp),
+                ("Measure", Tool::Measure),
+                ("Area", Tool::Area),
+                ("Perimeter", Tool::Perimeter),
+                ("Calibrate", Tool::Calibrate),
+            ];
+
+            for (label, tool) in tools {
+                let btn = ui.button(label);
+                if self.ui_state.active_tool == tool {
+                    btn.selected(true).primary();
+                }
+                if btn.clicked() {
+                    self.ui_state.active_tool = tool;
+                }
+            }
+
+            ui.separator();
+
+            // Page navigation
+            if let Some(project) = &self.project {
+                let page_count = project.document.pages.len();
+                if page_count > 0 {
+                    let current = project.view.current_page.unwrap_or(0) + 1;
+                    ui.text(format!("{} / {}", current, page_count));
+
+                    if ui.button("◀").clicked() {
+                        if let Some(project) = &mut self.project {
+                            if let Some(p) = project.view.current_page {
+                                if p > 0 {
+                                    project.view.current_page = Some(p - 1);
+                                }
+                            }
+                        }
+                    }
+                    if ui.button("▶").clicked() {
+                        if let Some(project) = &mut self.project {
+                            if let Some(p) = project.view.current_page {
+                                if p + 1 < project.document.pages.len() {
+                                    project.view.current_page = Some(p + 1);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ui.spacer();
+
+            // Zoom display
+            ui.text(format!("{:.0}%", self.ui_state.zoom * 100.0));
+        });
+    }
+
+    // Right panel (inspector, quantities)
+    fn ui_right_panel(&mut self, ui: &mut Ui<'_>) {
+        let panel_width = 280.0;
+        ui.column().w(panel_width).h_fill().gap(0).children(|ui| {
+            // Tab bar for right panel
+            ui.row().h(32).gap(0).children(|ui| {
+                let tabs = [
+                    ("Inspector", self.ui_state.show_inspector),
+                    ("Quantities", self.ui_state.show_quantities),
+                ];
+                for (label, active) in tabs {
+                    let btn = ui.button(label).w_fill();
+                    if active {
+                        btn.selected(true);
+                    }
+                    if btn.clicked() {
+                        self.ui_state.show_inspector = label == "Inspector";
+                        self.ui_state.show_quantities = label == "Quantities";
+                        self.prefs.show_inspector = self.ui_state.show_inspector;
+                        self.prefs.show_quantities = self.ui_state.show_quantities;
+                        let _ = save_prefs(&self.prefs);
+                    }
+                }
+            });
+
+            ui.separator();
+
+            if self.ui_state.show_inspector {
+                self.ui_inspector(ui);
+            } else if self.ui_state.show_quantities {
+                self.ui_quantities(ui);
+            }
+        });
+    }
+
+    // Inspector panel
+    fn ui_inspector(&mut self, ui: &mut Ui<'_>) {
+        ui.column().p(12).gap(12).children(|ui| {
+            ui.heading("Inspector");
+            ui.text("No markup selected").muted();
+            // TODO: implement inspector UI
+        });
+    }
+
+    // Quantities panel
+    fn ui_quantities(&mut self, ui: &mut Ui<'_>) {
+        ui.column().p(12).gap(12).children(|ui| {
+            ui.heading("Quantities");
+            ui.text("Takeoff quantities").muted();
+            // TODO: implement quantities UI
+        });
+    }
+
+    // Bottom panel
+    fn ui_bottom_panel(&mut self, ui: &mut Ui<'_>) {
+        ui.row().h(120).p(8).gap(8).children(|ui| {
+            ui.column().w_fill().gap(4).children(|ui| {
+                ui.heading("Quantities Summary");
+                ui.text("Measurements will appear here").muted();
+            });
+        });
+    }
+
+    // Dialogs
+    fn ui_dialogs(&mut self, ui: &mut Ui<'_>) {
+        // Toolbar customize dialog
+        if self.ui_state.toolbar_customize_open {
+            ui.dialog("Customize Toolbar", |ui| {
+                ui.column().p(24).gap(16).children(|ui| {
+                    ui.text("Toolbar customization UI not yet implemented").muted();
+                    ui.row().gap(8).children(|ui| {
+                        if ui.button("Close").primary().clicked() {
+                            self.ui_state.toolbar_customize_open = false;
+                        }
+                    });
+                });
+            });
+        }
+
+        // Profile manager dialog
+        if self.ui_state.profile_manager_open {
+            ui.dialog("Profiles", |ui| {
+                ui.column().p(24).gap(16).children(|ui| {
+                    ui.text("Profile manager UI not yet implemented").muted();
+                    ui.row().gap(8).children(|ui| {
+                        if ui.button("Close").primary().clicked() {
+                            self.ui_state.profile_manager_open = false;
+                        }
+                    });
+                });
+            });
+        }
+
+        // Keyboard shortcuts dialog
+        if self.ui_state.keyboard_shortcuts_open {
+            ui.dialog("Keyboard Shortcuts", |ui| {
+                ui.column().p(24).gap(16).children(|ui| {
+                    ui.text("Keyboard shortcuts UI not yet implemented").muted();
+                    ui.row().gap(8).children(|ui| {
+                        if ui.button("Close").primary().clicked() {
+                            self.ui_state.keyboard_shortcuts_open = false;
+                        }
+                    });
+                });
+            });
+        }
+
+        // Preferences dialog
+        if self.ui_state.preferences_open {
+            ui.dialog("Preferences", |ui| {
+                ui.column().p(24).gap(16).children(|ui| {
+                    ui.text("Preferences UI not yet implemented").muted();
+                    ui.row().gap(8).children(|ui| {
+                        if ui.button("Close").primary().clicked() {
+                            self.ui_state.preferences_open = false;
+                        }
+                    });
+                });
+            });
+        }
+
+        // About dialog
+        if self.ui_state.about_open {
+            ui.dialog("About Rubric", |ui| {
+                ui.column().p(24).gap(16).children(|ui| {
+                    ui.heading("Rubric");
+                    ui.text("Version 0.7.0").muted();
+                    ui.text("Free, cross-platform PDF markup, review & measurement.").muted();
+                    ui.separator();
+                    ui.text("MIT License").muted();
+                    ui.text("https://github.com/Perchemop/rubric-desktop").muted();
+                    ui.row().gap(8).children(|ui| {
+                        if ui.button("Close").primary().clicked() {
+                            self.ui_state.about_open = false;
+                        }
+                    });
+                });
+            });
+        }
+
+        // Crash report dialog
+        if let Some(crash) = self.ui_state.crash_report_dialog.take() {
+            ui.dialog("Rubric Crashed", |ui| {
+                ui.column().p(24).gap(16).children(|ui| {
+                    ui.heading("The application crashed on the last run");
+                    ui.text(crash.message).muted();
+                    ui.separator();
+                    ui.text("Would you like to report this bug?").muted();
+                    ui.row().gap(8).children(|ui| {
+                        if ui.button("Report Bug").primary().clicked() {
+                            // TODO: open GitHub issue
+                        }
+                        if ui.button("Cancel").clicked() {
+                            // Dismiss
+                        }
+                    });
+                });
+            });
+        }
+    }
+
+    // Canvas painting
+    fn paint_canvas(&mut self, painter: &mut Painter<'_>) {
+        let size = painter.size();
+        let (w, h) = (size.0, size.1);
+
+        // Background
+        painter.rect(
+            Rect::new(0.0, 0.0, w, h),
+            canvas_background(),
+        );
+
+        // Draw page if available
+        if let Some(project) = &self.project {
+            if let Some(page_idx) = project.view.current_page {
+                if page_idx < self.page_bitmaps.len() {
+                    if let Some(bitmap) = &self.page_bitmaps[page_idx] {
+                        // Draw page bitmap centered
+                        let bw = bitmap.width() as f32;
+                        let bh = bitmap.height() as f32;
+                        let scale = self.ui_state.zoom;
+                        let dw = bw * scale;
+                        let dh = bh * scale;
+                        let x = (w - dw) / 2.0 + self.ui_state.pan.x;
+                        let y = (h - dh) / 2.0 + self.ui_state.pan.y;
+                        painter.bitmap(bitmap, Rect::new(x, y, dw, dh));
+                    }
                 }
             }
         }
-        
-        // Default behavior: quit when no windows open
-        if app.windows().is_empty() {
-            app.quit();
-        }
-    }
-}
 
-#[cfg(test)]
-mod headless_tests {
-    //! A headless smoke pass over the real shell (guide II.27.12, gap G4
-    //! seam): builds the app without eframe and drives it through egui's own
-    //! `run_ui`, exactly like eframe does (logic pass, then paint pass with
-    //! the root Ui).
-
-    use super::*;
-    use eframe::egui::RawInput;
-
-    #[test]
-    fn app_runs_a_full_headless_pass() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-
-        // One full frame: logic (input/state) + paint (all panels), matching
-        // eframe's call order inside `run_ui`.
-        let mut output = ctx.run_ui(RawInput::default(), |ui| {
-            app.run_logic(ui.ctx());
-            app.draw_ui(ui);
-        });
-        assert!(!app.title_dirty, "the title command is queued on pass one");
-        assert!(
-            !output.shapes.is_empty(),
-            "the shell must paint something with no document open"
-        );
-        // egui queues font-atlas texture deltas that a renderer would upload;
-        // a headless harness drops them intentionally (`TexturesDelta::clear`).
-        output.textures_delta.clear();
-
-        // A second frame must also run clean with carried-over state (undo
-        // snapshots, UiState, autosave bookkeeping all persist across passes).
-        let mut second = ctx.run_ui(RawInput::default(), |ui| {
-            app.run_logic(ui.ctx());
-            app.draw_ui(ui);
-        });
-        second.textures_delta.clear();
-    }
-
-    /// F-607-T2 AC-06: Escape cancels an active panel drag and hides the
-    /// Split Wheel; the cancelled drop shows nothing.
-    #[test]
-    fn split_wheel_escape_cancels_drag() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-
-        app.panel_manager
-            .begin_drag(crate::domain::workspace::PanelId::Properties);
-        let input = RawInput {
-            events: vec![
-                egui::Event::PointerMoved(egui::Pos2::new(400.0, 300.0)),
-                egui::Event::Key {
-                    key: egui::Key::Escape,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
-            ..RawInput::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| {
-            app.run_logic(ui.ctx());
-            app.draw_ui(ui);
-        });
-        output.textures_delta.clear();
-
-        assert!(
-            app.panel_manager.dragging.is_none(),
-            "Escape must cancel the drag"
-        );
-        assert!(!app.split_wheel.visible, "the wheel must hide after cancel");
-        assert!(
-            app.panel_manager.active_zone.is_none(),
-            "no zone stays highlighted after cancel"
-        );
-    }
-
-    /// F-607-T2: releasing the pointer over a zone commits the drop — the
-    /// dropped panel group becomes visible and focused.
-    #[test]
-    fn split_wheel_release_commits_drop() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-
-        app.ui.inspector_visible = false;
-        app.panel_manager
-            .begin_drag(crate::domain::workspace::PanelId::Properties);
-        app.panel_manager.active_zone = Some(crate::ui::panel_manager::SplitZone::Left);
-
-        let input = RawInput {
-            events: vec![
-                egui::Event::PointerMoved(egui::Pos2::new(400.0, 300.0)),
-                egui::Event::PointerButton {
-                    pos: egui::Pos2::new(400.0, 300.0),
-                    button: egui::PointerButton::Primary,
-                    pressed: false,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
-            ..RawInput::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| {
-            app.run_logic(ui.ctx());
-            app.draw_ui(ui);
-        });
-        output.textures_delta.clear();
-
-        assert!(app.ui.inspector_visible, "the dropped panel must show");
-        assert!(
-            app.panel_manager.focused_panel == Some(crate::domain::workspace::PanelId::Properties),
-            "the dropped panel must be focused"
-        );
-        assert!(app.panel_manager.dragging.is_none(), "drag ends on drop");
-        assert!(!app.split_wheel.visible, "wheel hides after commit");
-    }
-
-    /// UI audit P2: the Inspector side panel is resizable — dragging its
-    /// left separator widens it (the canvas gives up the same space) and a
-    /// huge drag clamps at the panel's max width.
-    #[test]
-    fn inspector_panel_resizes_by_dragging_the_separator() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-
-        let mut frame = |app: &mut RubricApp, ctx: &egui::Context, input: RawInput| {
-            let mut out = ctx.run_ui(input, |ui| {
-                app.run_logic(ui.ctx());
-                app.draw_ui(ui);
-            });
-            out.textures_delta.clear();
-            out
-        };
-
-        let mut input = RawInput::default();
-        input.screen_rect = Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            Vec2::new(1200.0, 800.0),
-        ));
-        frame(&mut app, &ctx, input);
-        let screen = ctx.input(|i| i.viewport_rect());
-        let before = app.ui.canvas_size.x;
-        let y = screen.center().y;
-        let sep_x = screen.right() - 280.0; // the panel's default_size
-
-        // Press on the separator, drag 60 px left, release over frames.
-        let press = RawInput {
-            screen_rect: Some(screen),
-            events: vec![egui::Event::PointerButton {
-                pos: egui::pos2(sep_x, y),
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            }],
-            ..RawInput::default()
-        };
-        frame(&mut app, &ctx, press);
-        let drag = RawInput {
-            screen_rect: Some(screen),
-            events: vec![egui::Event::PointerMoved(egui::pos2(sep_x - 60.0, y))],
-            ..RawInput::default()
-        };
-        frame(&mut app, &ctx, drag);
-        let release = RawInput {
-            screen_rect: Some(screen),
-            events: vec![egui::Event::PointerButton {
-                pos: egui::pos2(sep_x - 60.0, y),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            }],
-            ..RawInput::default()
-        };
-        frame(&mut app, &ctx, release);
-
-        let after = app.ui.canvas_size.x;
-        assert!(
-            (before - after).abs() > 40.0,
-            "dragging the separator must resize the inspector (canvas {before} -> {after})"
-        );
-    }
-
-    /// Bug-report submit drain (UI audit P1-2 part 2): an outcome parked by
-    /// the worker thread is consumed at the top of `draw_bug_report` —
-    /// success closes the dialog, failure keeps it open with the notes.
-    #[test]
-    fn bug_report_outcome_drain_closes_on_success_keeps_on_failure() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-
-        app.report = Some(BugReportUi::new(
-            crash_report::Environment::capture("test"),
-            "test summary",
-        ));
-        // Worker wrote a success outcome.
-        {
-            let mut submit = app
-                .bug_report_submit
-                .lock()
-                .unwrap_or_else(|p| p.into_inner());
-            submit.running = false;
-            submit.outcome = Some(Ok(()));
-        }
-        let mut output = ctx.run_ui(RawInput::default(), |ui| {
-            app.run_logic(ui.ctx());
-            app.draw_ui(ui);
-        });
-        output.textures_delta.clear();
-        assert!(app.report.is_none(), "success closes the dialog");
-
-        // Failure keeps the dialog open (notes preserved for retry).
-        app.report = Some(BugReportUi::new(
-            crash_report::Environment::capture("test"),
-            "test summary",
-        ));
-        app.report.as_mut().unwrap().notes = "my notes".into();
-        {
-            let mut submit = app
-                .bug_report_submit
-                .lock()
-                .unwrap_or_else(|p| p.into_inner());
-            submit.outcome = Some(Err("network down".into()));
-        }
-        let mut second = ctx.run_ui(RawInput::default(), |ui| {
-            app.run_logic(ui.ctx());
-            app.draw_ui(ui);
-        });
-        second.textures_delta.clear();
-        assert!(
-            app.report.is_some(),
-            "failure keeps the dialog open so notes are not lost"
-        );
-        assert_eq!(app.report.as_ref().unwrap().notes, "my notes");
-    }
-
-    /// F-608 AC-31/32: applying a predefined profile rebuilds the toolbar
-    /// manager from the profile layout (main tool order, quick access,
-    /// properties) — the profile is the persistence vehicle for toolbar
-    /// customization.
-    #[test]
-    fn predefined_profile_restores_toolbar_layout() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-
-        let profile = crate::domain::predefined_profiles::create_measurement_profile();
-        app.apply_profile(&ctx, &profile)
-            .expect("profile applies cleanly");
-
-        let main = app
-            .toolbar_manager
-            .toolbars
-            .iter()
-            .find(|t| t.id == "main")
-            .expect("main toolbar restored");
-        assert_eq!(
-            main.items.len(),
-            profile.toolbar_layout.tool_order.len(),
-            "main tool order restored from profile"
-        );
-        let qa = app
-            .toolbar_manager
-            .toolbars
-            .iter()
-            .find(|t| t.id == "quick_access")
-            .expect("quick access restored");
-        let qa_tools = qa
-            .items
-            .iter()
-            .filter(|i| matches!(i, crate::ui::toolbar_runtime::ToolbarItem::Tool(_)))
-            .count();
-        assert_eq!(
-            qa_tools,
-            profile
-                .toolbar_layout
-                .quick_access
-                .as_ref()
-                .map(|q| q.commands.len())
-                .unwrap_or(0),
-            "quick access commands restored from profile"
-        );
-    }
-
-    /// F-608 AC-24: toolbar command execution maps registry ids to actions —
-    /// tool commands select the tool; zoom commands change the zoom.
-    #[test]
-    fn execute_toolbar_command_maps_tools_and_zoom() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-
-        app.execute_toolbar_command(&ctx, "hl");
-        assert_eq!(app.ui.active_tool, crate::domain::project::Tool::Highlight);
-
-        let before = app.ui.zoom;
-        app.execute_toolbar_command(&ctx, "zi");
-        assert!(app.ui.zoom > before, "zoom in raises the zoom level");
-
-        let after_zi = app.ui.zoom;
-        app.execute_toolbar_command(&ctx, "zo");
-        assert!(app.ui.zoom < after_zi, "zoom out lowers the zoom level");
-    }
-}
-
-#[cfg(test)]
-mod kittest_tests {
-    //! Automated AccessKit evidence over the real shell (guide II.27.12,
-    //! audit follow-up A1, gap G4-2): egui_kittest drives the real app shell
-    //! headlessly and widgets are queryable and clickable through the
-    //! AccessKit tree, so screen-reader operability is exercised in CI.
-
-    use super::*;
-    use egui_kittest::kittest::{By, Queryable};
-
-    /// Build a harness over the real app shell, exactly like eframe calls it
-    /// (logic pass, then paint pass with the root Ui).
-    fn shell_harness(app: &mut RubricApp) -> egui_kittest::Harness<'_> {
-        egui_kittest::Harness::builder()
-            .with_size(Vec2::new(1100.0, 720.0))
-            .build_ui(|ui| {
-                app.run_logic(ui.ctx());
-                app.draw_ui(ui);
-            })
-    }
-
-    #[test]
-    fn shell_settles_with_widgets_queryable_by_label() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-        let mut harness = shell_harness(&mut app);
-
-        // Two frames: the first builds the AccessKit tree, the second runs
-        // with settled state. (`run()` would never settle — the shell always
-        // requests a periodic repaint for autosave/status — so use steps.)
-        harness.run_steps(2);
-
-        // The consolidated left panel (UI redesign T1) opens on the Pages tab
-        // when a document is open. Switch to the Toolbox tab so the tool
-        // buttons join the AccessKit tree, then assert the Select tool button
-        // is queryable by its label — and that clicking it works (the
-        // tab strip and the tool buttons are keyboard/screen-reader reachable).
-        harness.get_by_label("Toolbox").click();
-        harness.run_steps(2);
-        let mut selects = harness.query_all(By::new().label("Select"));
-        selects.next().unwrap().click();
-        drop(selects);
-        harness.run_steps(2);
-    }
-
-    /// UI audit P2: the Tool Chest row Delete asks for confirmation — the
-    /// first click keeps the style and parks a pending request; the
-    /// confirmation window's "Delete style" button performs the deletion.
-    #[test]
-    fn tool_chest_delete_requires_confirmation() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-        app.tool_chest_library.save_named(StylePreset::from_markup(
-            &crate::domain::Markup::new(
-                0,
-                crate::domain::MarkupKind::Rectangle,
-                crate::domain::MarkupGeometry::Bounds(crate::domain::geom::Rect::new(
-                    0.0, 0.0, 10.0, 10.0,
-                )),
-                "Alice",
-            ),
-            "Red pen",
-        ));
-        // Standard strict harness: the row menu is now the text "More"
-        // (UI audit P2 icon vocabulary), so no missing-glyph leniency is
-        // needed and kittest's default Panic policy stays active.
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-
-        // Switch the consolidated left panel to the My Tools tab.
-        harness.get_by_label("My Tools").click();
-        harness.run_steps(2);
-
-        // The first Delete click must NOT delete: the row stays listed and
-        // the confirmation window is up. (The harness holds the app mutably,
-        // so state is asserted through the query tree here and on `app` only
-        // after the harness is dropped.)
-        harness.get_by_label("Delete").click();
-        harness.run_steps(2);
-        assert!(
-            harness
-                .query_all(By::new().label("Red pen"))
-                .next()
-                .is_some(),
-            "the first Delete click must keep the style listed"
-        );
-        harness.get_by_label("Delete style").click();
-        harness.run_steps(2);
-
-        assert!(
-            harness
-                .query_all(By::new().label("Red pen"))
-                .next()
-                .is_none(),
-            "confirming must delete the style"
-        );
-        assert!(
-            harness
-                .query_all(By::new().label("Delete style"))
-                .next()
-                .is_none(),
-            "the confirmation window closes after confirming"
-        );
-
-        drop(harness);
-        assert!(
-            app.tool_chest_library.is_empty(),
-            "confirming deletes the style from the library"
-        );
-        assert!(
-            app.ui.tool_chest_delete.is_none(),
-            "confirming clears the pending request"
-        );
-    }
-
-    /// UI audit P2: the User Guide dialog renders markdown tables as real
-    /// grids (cell labels, no raw pipe rows) and shows its paragraphs.
-    #[test]
-    fn user_guide_renders_tables_and_paragraphs() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-        app.show_user_guide = true;
-
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(Vec2::new(1200.0, 800.0))
-            .allow_missing_glyphs()
-            .build_ui(|ui| {
-                app.run_logic(ui.ctx());
-                app.draw_ui(ui);
-            });
-        harness.run_steps(2);
-
-        // A table cell is its own accessible label...
-        assert!(
-            harness
-                .query_all(By::new().label("Select, move, and resize existing markups"))
-                .next()
-                .is_some(),
-            "table cells must render as individual labels"
-        );
-        // ...not one raw pipe row.
-        assert!(
-            harness
-                .query_all(By::new().label("| Tool | Shortcut | What it does |"))
-                .next()
-                .is_none(),
-            "no raw pipe table row may render"
-        );
-        // Paragraph prose renders (it used to be dropped).
-        assert!(
-            harness
-                .query_all(By::new().label("PDF itself."))
-                .next()
-                .is_some(),
-            "paragraph text must render"
-        );
-    }
-
-    #[test]
-    fn clicking_a_tool_button_activates_the_tool() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-
-        // select_tool() is what the dropdown menu calls internally when a
-        // tool item is chosen. Test it directly since menu popups are not
-        // accessible in headless kittest mode.
-        app.select_tool(Tool::Highlight);
-
-        assert!(
-            matches!(app.ui.active_tool, Tool::Highlight),
-            "select_tool(Highlight) must activate the tool"
-        );
-    }
-
-    #[test]
-    fn shell_empty_state_snapshot_matches_baseline() {
-        // Rendered visual evidence (guide II.27.12, G4-2b): the real empty
-        // shell — menu bar, toolbar, inspector empty state, status bar — is
-        // rasterised with kittest's wgpu renderer and compared against the
-        // committed baseline. Rendering needs a wgpu adapter: the CI
-        // `snapshot` job (macos, real GPU) sets RUBRIC_SNAPSHOTS=1; the
-        // Ubuntu test jobs have no adapter, so skip there instead of
-        // panicking inside kittest's adapter selection.
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("skipping: RUBRIC_SNAPSHOTS not set (no wgpu adapter on this runner)");
-            return;
-        }
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        harness.snapshot("shell_empty_state");
-    }
-}
-
-// ============================================================================
-// Documentation Screenshot Generation Tests
-// Run with: RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force cargo test -p rubric --lib docs_screenshots -- --nocapture
-// The generated PNGs will be in apps/rubric/tests/snapshots/
-// ============================================================================
-
-#[cfg(test)]
-mod docs_screenshots {
-    //! Documentation screenshot generation (README / release notes evidence).
-    //! Each test renders one honest, distinct shell state through the same
-    //! egui_kittest wgpu harness the a11y snapshot job uses, and writes a
-    //! `docs_*.png` baseline under `tests/snapshots/`.
-    //!
-    //! Run locally (needs a wgpu adapter):
-    //! `RUBRIC_SNAPSHOTS=1 UPDATE_SNAPSHOTS=force cargo test -p rubric --lib docs_screenshots -- --nocapture`
-    //! CI: the `Documentation Screenshots` workflow runs them on macOS and
-    //! uploads the PNGs as an artifact (and attaches them to releases).
-
-    use super::*;
-    use crate::domain::theme::Theme;
-    use egui_kittest::kittest::By;
-    use egui_kittest::{kittest::Queryable as _, Harness};
-
-    /// Wide harness for documentation captures, styled with the requested
-    /// app theme on the harness's own rendering context (kittest builds its
-    /// internal `Context`, so the app-level theme must be applied here to
-    /// show the real palette instead of egui's default).
-    fn docs_harness_styled(app: &mut RubricApp, theme: Theme, high_contrast: bool) -> Harness<'_> {
-        egui_kittest::Harness::builder()
-            .with_size(Vec2::new(1400.0, 900.0))
-            .build_ui(move |ui| {
-                crate::ui::theme::apply_theme(ui.ctx(), theme, high_contrast);
-                app.run_logic(ui.ctx());
-                app.draw_ui(ui);
-            })
-    }
-
-    /// Standard light-theme documentation harness.
-    fn docs_harness(app: &mut RubricApp) -> Harness<'_> {
-        docs_harness_styled(app, Theme::Light, false)
-    }
-
-    /// Headless app on its own context. The context must outlive the app
-    /// (`new_headless` borrows it), so it is returned alongside.
-    fn docs_app() -> (egui::Context, RubricApp) {
-        let ctx = egui::Context::default();
-        let app = RubricApp::new_headless(&ctx, None);
-        (ctx, app)
-    }
-
-    /// Skip unless snapshot generation is requested (no wgpu adapter guard).
-    fn snapshots_requested() -> bool {
-        if std::env::var_os("RUBRIC_SNAPSHOTS").is_none() {
-            eprintln!("skipping: RUBRIC_SNAPSHOTS not set (no wgpu adapter on this runner)");
-            return false;
-        }
-        true
-    }
-
-    #[test]
-    fn docs_01_welcome_empty() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        harness.snapshot("docs_01_welcome_empty");
-    }
-
-    #[test]
-    fn docs_02_toolbox_tab() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        if let Some(toolbox) = harness.query_by_label("Toolbox") {
-            toolbox.click();
-            harness.run_steps(2);
-        }
-        harness.snapshot("docs_02_toolbox_tab");
-    }
-
-    #[test]
-    fn docs_03_measurement_tool_selected() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        app.select_tool(Tool::MeasureLength);
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        if let Some(toolbox) = harness.query_by_label("Toolbox") {
-            toolbox.click();
-            harness.run_steps(2);
-        }
-        harness.snapshot("docs_03_measurement_tool_selected");
-    }
-
-    #[test]
-    fn docs_04_inspector_panel() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        // The label "Inspector" matches both the left-panel tab and the right
-        // panel heading; clicking the first (the tab) mirrors what a user does.
-        let mut inspectors = harness.query_all(By::new().label("Inspector"));
-        if let Some(tab) = inspectors.next() {
-            tab.click();
-        }
-        // The clicked node and the iterator both borrow `harness`; release
-        // them before the next mutable step.
-        drop(inspectors);
-        harness.run_steps(2);
-        harness.snapshot("docs_04_inspector_panel");
-    }
-
-    #[test]
-    fn docs_05_toolbar_customization_dialog() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        // Open the F-608 customize dialog through the same state the menu
-        // action toggles, so the capture shows the real dialog.
-        app.toolbar_customize_state.open = true;
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        harness.snapshot("docs_05_toolbar_customization_dialog");
-    }
-
-    #[test]
-    fn docs_06_dark_theme() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        let mut harness = docs_harness_styled(&mut app, Theme::Dark, false);
-        harness.run_steps(2);
-        harness.snapshot("docs_06_dark_theme");
-    }
-
-    #[test]
-    fn docs_07_high_contrast() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        let mut harness = docs_harness_styled(&mut app, Theme::Light, true);
-        harness.run_steps(2);
-        harness.snapshot("docs_07_high_contrast");
-    }
-
-    #[test]
-    fn docs_08_layers_panel() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        if let Some(layers) = harness.query_by_label("Layers") {
-            layers.click();
-            harness.run_steps(2);
-        }
-        harness.snapshot("docs_08_layers_panel");
-    }
-
-    #[test]
-    fn docs_09_markups_list() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        if let Some(list) = harness.query_by_label("Markups") {
-            list.click();
-            harness.run_steps(2);
-        }
-        harness.snapshot("docs_09_markups_list");
-    }
-
-    #[test]
-    fn docs_10_full_ui_all_panels() {
-        if !snapshots_requested() {
-            return;
-        }
-        let (_ctx, mut app) = docs_app();
-        let mut harness = docs_harness(&mut app);
-        harness.run_steps(2);
-        for label in ["Toolbox", "Inspector", "Markups", "Layers", "Pages"] {
-            // Some labels (e.g. "Inspector") match several nodes — tab and
-            // panel heading — so take the first match instead of asserting
-            // uniqueness.
-            let mut matches = harness.query_all(By::new().label(label));
-            if let Some(tab) = matches.next() {
-                tab.click();
+        // Draw markups (placeholder)
+        if let Some(project) = &self.project {
+            if let Some(page_idx) = project.view.current_page {
+                if let Some(page) = project.document.pages.get(page_idx) {
+                    for markup in &page.markups {
+                        self.paint_markup(painter, markup, page_idx);
+                    }
+                }
             }
-            drop(matches);
-            harness.run_steps(1);
         }
-        harness.snapshot("docs_10_full_ui_all_panels");
+    }
+
+    fn paint_markup(&mut self, painter: &mut Painter<'_>, markup: &Markup, _page_idx: usize) {
+        use crate::domain::geom::{Point, Rect as DomainRect};
+        use crate::domain::style::Color;
+
+        let scale = self.ui_state.zoom;
+        let pan = self.ui_state.pan;
+
+        let color = cpui::Color::from_rgba(markup.style.stroke_color.r, markup.style.stroke_color.g, markup.style.stroke_color.b, markup.style.stroke_color.a);
+        let fill = cpui::Color::from_rgba(markup.style.fill_color.r, markup.style.fill_color.g, markup.style.fill_color.b, markup.style.fill_color.a);
+        let stroke_width = (markup.style.stroke_width * scale).max(1.0);
+
+        match markup.kind {
+            MarkupKind::Line => {
+                if let (Some(p1), Some(p2)) = (markup.geometry.points.first(), markup.geometry.points.get(1)) {
+                    let x1 = p1.x * scale + pan.x;
+                    let y1 = p1.y * scale + pan.y;
+                    let x2 = p2.x * scale + pan.x;
+                    let y2 = p2.y * scale + pan.y;
+                    painter.line(Point::new(x1, y1), Point::new(x2, y2), stroke_width, color);
+                }
+            }
+            MarkupKind::Rectangle => {
+                if let Some(bounds) = markup.geometry.bounds {
+                    let x = bounds.min.x * scale + pan.x;
+                    let y = bounds.min.y * scale + pan.y;
+                    let w = (bounds.max.x - bounds.min.x) * scale;
+                    let h = (bounds.max.y - bounds.min.y) * scale;
+                    painter.rect(Rect::new(x, y, w, h), fill);
+                    painter.rect_stroke(Rect::new(x, y, w, h), stroke_width, color);
+                }
+            }
+            MarkupKind::Ellipse => {
+                if let Some(bounds) = markup.geometry.bounds {
+                    let x = bounds.min.x * scale + pan.x;
+                    let y = bounds.min.y * scale + pan.y;
+                    let w = (bounds.max.x - bounds.min.x) * scale;
+                    let h = (bounds.max.y - bounds.min.y) * scale;
+                    painter.ellipse(Rect::new(x, y, w, h), fill);
+                    painter.ellipse_stroke(Rect::new(x, y, w, h), stroke_width, color);
+                }
+            }
+            MarkupKind::Text | MarkupKind::Callout => {
+                if let Some(pos) = markup.geometry.points.first() {
+                    let x = pos.x * scale + pan.x;
+                    let y = pos.y * scale + pan.y;
+                    painter.text(&markup.text, Point::new(x, y), color);
+                }
+            }
+            _ => {
+                // Other markup types: draw bounds as rectangle
+                if let Some(bounds) = markup.geometry.bounds {
+                    let x = bounds.min.x * scale + pan.x;
+                    let y = bounds.min.y * scale + pan.y;
+                    let w = (bounds.max.x - bounds.min.x) * scale;
+                    let h = (bounds.max.y - bounds.min.y) * scale;
+                    painter.rect_stroke(Rect::new(x, y, w, h), stroke_width, color);
+                }
+            }
+        }
     }
 }
 
-#[cfg(all(test, unix))]
-mod portable_install_tests {
-    //! Portable self-replace wiring tests (Linux slice): layout detection
-    //! and staging-tag sanitising. The extract/swap/rollback mechanics
-    //! themselves are tested in the update-check crate (temp dirs, injected
-    //! rename failures); these cover the app-side seam without network,
-    //! without `current_exe()` and without touching the real environment.
-
-    use super::*;
-
-    #[test]
-    fn system_package_locations_are_not_portable() {
-        // A dpkg-owned binary must not be self-replaced; the .deb owns it.
-        assert!(!RubricApp::is_portable_layout(
-            Path::new("/usr/bin/rubric"),
-            false
-        ));
-        assert!(!RubricApp::is_portable_layout(
-            Path::new("/bin/rubric"),
-            false
-        ));
-    }
-
-    #[test]
-    fn appimage_is_never_portable() {
-        // An AppImage's binary runs from a read-only squashfs mount; the
-        // APPIMAGE env var marks the layout.
-        assert!(!RubricApp::is_portable_layout(
-            Path::new("/tmp/mount/rubric"),
-            true
-        ));
-    }
-
-    #[test]
-    fn writable_non_system_dir_is_portable() {
-        let dir = std::env::temp_dir().join(format!("rubric_portable_test_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        assert!(
-            RubricApp::is_portable_layout(&dir.join("rubric"), false),
-            "a writable, non-system exe dir is a portable layout"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn tags_are_reduced_to_safe_path_components() {
-        assert_eq!(sanitize_update_tag("v0.7.1"), "v0.7.1");
-        assert_eq!(sanitize_update_tag("release/v1"), "release_v1");
-        assert_eq!(sanitize_update_tag(".."), "untagged");
-        assert_eq!(sanitize_update_tag(""), "untagged");
-    }
+/// Canvas background color
+pub fn canvas_background() -> cpui::Color {
+    cpui::Color::from_rgb(0x80, 0x80, 0x80) // Medium gray
 }
