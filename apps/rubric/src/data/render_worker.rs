@@ -3,6 +3,8 @@
 
 use std::sync::mpsc;
 
+use cpui::Waker;
+
 use crate::data::pdf::render_page_to_cache;
 use crate::domain::thumb_render::{RenderJob, RenderKey};
 
@@ -17,7 +19,7 @@ pub struct RenderWorker {
 }
 
 /// Decoded thumbnail pixels crossing the purity boundary.
-/// The worker sends raw RGBA bytes; the UI uploads them as egui textures.
+/// The worker sends raw RGBA bytes; the UI uploads them as cpui bitmaps.
 #[derive(Debug, Clone)]
 pub struct ThumbPixels {
     pub key: RenderKey,
@@ -32,8 +34,7 @@ impl RenderWorker {
     /// Spawn a single long-lived worker thread.
     /// The caller (UI setup) only keeps these channel ends; the worker owns
     /// the matching receiver and sender, so there is no second receiver.
-    pub fn spawn(ctx: &egui::Context) -> Self {
-        let ctx = ctx.clone();
+    pub fn spawn(waker: Waker) -> Self {
         let (jobs, job_rx) = mpsc::channel::<RenderJob>();
         let (result_tx, results) = mpsc::channel::<ThumbPixels>();
 
@@ -48,7 +49,7 @@ impl RenderWorker {
                 let _ = result_tx.send(pixels);
                 // Wake the UI so it picks up the result (or the failure) on
                 // the next frame.
-                ctx.request_repaint();
+                waker.wake();
             }
         });
 
