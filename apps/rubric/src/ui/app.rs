@@ -576,7 +576,9 @@ impl RubricApp {
         ui.column().p(8).gap(8).children(|ui| {
             ui.heading("Tool Chest");
             ui.text("Style presets").muted();
-            // TODO: implement tool chest UI
+            if let Some(project) = self.project.as_mut() {
+                crate::ui::tool_chest::draw_tool_chest(ui, &mut self.style_presets, project, &mut self.ui_state);
+            }
         });
     }
 
@@ -605,7 +607,9 @@ impl RubricApp {
     fn ui_markups_list(&mut self, ui: &mut Ui<'_>) {
         ui.column().p(8).gap(8).children(|ui| {
             ui.heading("Markups List");
-            // TODO: implement markups list UI
+            if let Some(project) = self.project.as_mut() {
+                let _ = crate::ui::markups_list::draw_markups_list(ui, project, &mut self.ui_state);
+            }
         });
     }
 
@@ -735,8 +739,9 @@ impl RubricApp {
     fn ui_inspector(&mut self, ui: &mut Ui<'_>) {
         ui.column().p(12).gap(12).children(|ui| {
             ui.heading("Inspector");
-            ui.text("No markup selected").muted();
-            // TODO: implement inspector UI
+            if let Some(project) = self.project.as_mut() {
+                let _ = crate::ui::inspector::draw_inspector(ui, project, &mut self.ui_state, &mut self.comment_text);
+            }
         });
     }
 
@@ -744,8 +749,9 @@ impl RubricApp {
     fn ui_quantities(&mut self, ui: &mut Ui<'_>) {
         ui.column().p(12).gap(12).children(|ui| {
             ui.heading("Quantities");
-            ui.text("Takeoff quantities").muted();
-            // TODO: implement quantities UI
+            if let Some(project) = self.project.as_ref() {
+                let _ = crate::ui::quantities_panel::draw_quantities_content(ui, project, &mut self.ui_state);
+            }
         });
     }
 
