@@ -2820,10 +2820,6 @@ pub(crate) fn paint_canvas_export(
     is_export: bool,
     show_minimap: bool,
 ) {
-    // Reuse the paint_canvas logic but render to bitmap
-    // For now, create a simple implementation that renders the page
-    // TODO: Implement full headless rendering to bitmap
-    
     let Some(doc) = project.active() else {
         return;
     };
@@ -2850,7 +2846,215 @@ pub(crate) fn paint_canvas_export(
         page.rotation,
     );
 
-    // Simple rendering: clear to white and draw page border
-    // Full implementation would re-use draw_markup logic with cpui_render directly
-    // For now, this is a placeholder to allow compilation
+    // Get bitmap dimensions
+    let (width, height) = bitmap.size();
+    
+    // Create a cpui_render Frame for drawing to the bitmap
+    let mut frame = Frame::new(bitmap);
+
+    let clip = Rect::from_min_size(Point::ZERO, Vec2::new(width as f32, height as f32));
+
+    // Paint the PDF page as a background texture when available.
+    let mut painted_texture = false;
+    if let Some(pdf_path) = project.source_pdf.as_ref() {
+        let max_width = crate::data::pdf::MAX_RENDER_WIDTH_PX;
+        let min_width = ((page.width * 2.0).round() as u32).max(64).min(max_width);
+        let desired = (page_rect.w * 1.25).round() as u32;
+        let clamped = desired.clamp(min_width, max_width);
+        let target_width = (clamped.div_ceil(256) * 256).min(max_width);
+        let page_no = page.index;
+        let attempt_key = format!("{pdf_path}:{page_no}:{target_width}");
+
+        if !failed_page_textures.contains(&attempt_key) {
+            if let Some(bitmap) = page_textures.get(&attempt_key) {
+                let turns = crate::ui::canvas_geom::quarter_turns(page.rotation);
+                let (w, h) = bitmap.size();
+                if turns == 0 {
+                    frame.pixels_scaled(page_rect, w, h, bitmap.rgba(), clip);
+                } else {
+                    // For rotated pages, draw unrotated for now.
+                    frame.pixels_scaled(page_rect, w, h, bitmap.rgba(), clip);
+                }
+                painted_texture = true;
+            }
+        }
+    }
+    if !painted_texture {
+        frame.rounded_rect(page_rect, 12.0, PAGE_BG, clip, None, None);
+    }
+    if !is_export {
+        let shapes = Stroke::rounded_rect(page_rect, 12.0);
+        frame.stroke(
+            &shapes,
+            1.0,
+            1.0,
+            (0, 0),
+            PAGE_BORDER,
+            clip,
+            &mut VectorScratch::default(),
+        );
+    }
+
+    // Canvas grid (F-405) and rulers (F-406). Both are guides: they are painted
+    // before the markups so they always sit under the content.
+    if !is_export && page.rotation.rem_euclid(360) == 0 {
+        draw_grid(
+            &mut frame,
+            page.bounds(),
+            ui_state.grid,
+            ui_state.pan,
+            ui_state.zoom,
+            origin,
+            clip,
+        );
+        draw_rulers(
+            &mut frame,
+            page_rect,
+            page.bounds(),
+            ui_state.pan,
+            ui_state.zoom,
+            origin,
+            &page.scale,
+            clip,
+        );
+    }
+
+    // First-run empty state (UI audit P0-2): a project with no imported PDF
+    // and nothing drawn yet teaches the next step instead of showing a blank
+    // page. The card sits on the always-paper-white page, so its ink is a
+    // fixed dark paper ink (matching the theme's light-text value) rather
+    // than a theme-following colour that would vanish on the white sheet.
+    if !is_export && !project.source_pdf.as_ref().is_some_and(|p| !p.is_empty()) && project.active().is_some_and(|d| d.markups.is_empty()) {
+        let card = Rect::from_center_size(page_rect.center(), Vec2::new(300.0, 132.0));
+        frame.rounded_rect(card, 8.0, CARD_BG, clip, None, None);
+        frame.rounded_rect_stroke(card, 8.0, Stroke::new(1.0, PAGE_BORDER), clip);
+        let paper_ink = PAGE_INK;
+        let muted_ink = PAGE_INK_MUTED;
+        let font_large = Font::proportional(TEXT_SIZE_LARGE);
+        let font_small = Font::proportional(TEXT_SIZE_BODY_SMALL);
+        frame.text(
+            font_large,
+            (card.center().x - 100.0, card.top() + 22.0),
+            "Import a PDF to begin",
+            paper_ink,
+            clip,
+        );
+        frame.text(
+            font_small,
+            (card.center().x - 140.0, card.top() + 46.0),
+            "Drag a PDF file here, or use the button below.\nMarkups are stored separately — the PDF is never modified.",
+            muted_ink,
+            clip,
+        );
+    }
+
+    // Render markups in paint order (layer-major, then vector order).
+    let paint_order: Vec<&crate::domain::Markup> = project
+        .active()
+        .map(|doc| doc.markups_in_paint_order(page.index).into_iter().collect())
+        .unwrap_or_default();
+    for m in &paint_order {
+        draw_markup(
+            &mut frame,
+            origin,
+            pan,
+            zoom,
+            m,
+            project.settings.show_measurements,
+            &page,
+            clip,
+        );
+    }
+
+    // Bates numbering overlay (spec F-804/F-805): a ghosted preview on the live
+    // canvas, solid in the exported page image / print (both reuse this path
+    // with `is_export = true`).
+    draw_bates_overlay(
+        &mut frame,
+        origin,
+        pan,
+        zoom,
+        &page,
+        &project.settings.bates,
+        is_export,
+        clip,
+    );
+
+    // Render selection. Handles are not drawn for a selected markup whose
+    // layer has since been hidden: it cannot be picked or moved any more, and
+    // the selection itself is kept.
+    if let Some(doc) = project.active() {
+        let selected_ids: Vec<Uuid> = ui_state.selected.iter().copied().collect();
+        for id in selected_ids {
+            if let Some(m) = doc.find_markup(id) {
+                if doc.is_markup_visible(m) {
+                    draw_selection(
+                        &mut frame,
+                        origin,
+                        pan,
+                        zoom,
+                        m,
+                        page.width,
+                        page.height,
+                        page.rotation,
+                        clip,
+                    );
+                }
+            }
+        }
+    }
+
+    // Measurement labels on canvas.
+    if project.settings.show_measurements {
+        let unit = page.scale.unit;
+        for m in &paint_order {
+            if matches!(m.kind, MarkupKind::MeasureAngle | MarkupKind::MeasureCount) {
+                continue;
+            }
+            if let Some(meas) = m.measurement {
+                let label = meas.label_with(unit, project.settings.precision);
+                let anchor = to_screen_rotated(
+                    measure_anchor(m),
+                    pan,
+                    zoom,
+                    origin,
+                    page.width,
+                    page.height,
+                    page.rotation,
+                );
+                draw_measure_badge(&mut frame, anchor, label, clip);
+            }
+        }
+        if let Some(doc) = project.active() {
+            let total = count_markers_on_page(&doc.markups, page.index);
+            if total > 0 {
+                let anchor = page_rect.min + Vec2::new(8.0, 8.0);
+                draw_measure_badge(&mut frame, anchor, count_total_label(total), clip);
+            }
+        }
+    }
+
+    // Floating comment popover for a selected note pin (spec F-103). Rendered
+    // above all markups; clicking empty canvas space closes it.
+    // Note: Popover is UI, not paint. Handled in interaction code.
+
+    // Draw minimap overlay in corner of canvas
+    if show_minimap && !is_export {
+        if let Some(doc) = project.active() {
+            if let Some(page) = doc.pages.get(ui_state.current_page) {
+                let page_bounds = page.bounds();
+                let viewport_rect = Rect::from_min_size(Point::ZERO, Vec2::new(width as f32, height as f32));
+                draw_minimap(
+                    &mut frame,
+                    page_bounds,
+                    viewport_rect,
+                    zoom,
+                    Vec2::new(width as f32, height as f32),
+                    origin,
+                    pan,
+                    clip,
+                );
+            }
+        }
+    }
 }
