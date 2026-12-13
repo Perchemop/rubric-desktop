@@ -61,6 +61,11 @@ lopdf = { version = "=0.47.0" }
 crash-report = { path = "../../crates/crash-report", version = "0.6.1" }
 update-check = { path = "../../crates/update-check", version = "0.6.1" }
 
+# Windows-only build script input: embeds assets/icons/rubric.ico into the
+# executable resource table (Explorer / Start Menu / Add-Remove Programs).
+[build-dependencies]
+winresource = "0.1.34"
+
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }

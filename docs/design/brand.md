@@ -55,5 +55,13 @@ canvas dots), so status never relies on colour alone.
 3. Do not place the mark on photographs or busy backgrounds; use the mono
    variant.
 4. Platform icons are generated from the brand assets (`assets/icons/`);
-   packaging uses those plus the SVG — see `docs/design/` follow-ups in
-   `ROADMAP.md` (raster set audit, Q-PACK-2).
+   packaging uses those plus the SVG (resolved Q-PACK-2, 2026-12-14).
+5. Regenerating derived rasters from the committed PNG set (run from the
+   repository root; ImageMagick only — no local cargo, guide §4):
+   `magick assets/icons/icon_16.png assets/icons/icon_32.png \
+     assets/icons/icon_48.png assets/icons/icon_64.png \
+     assets/icons/icon_128.png assets/icons/icon_256.png \
+     assets/icons/rubric.ico`
+   The `.ico` is committed because the Windows build script
+   (`apps/rubric/build.rs`) needs it as a compile-time input; everything
+   else (hicolor PNGs, macOS `.icns`) is assembled in CI.

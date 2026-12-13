@@ -61,6 +61,9 @@ jobs:
             "$APPDIR/usr/share/icons/hicolor/512x512/apps" \
             "$APPDIR/usr/share/icons/hicolor/scalable/apps" \
             "$APPDIR/usr/share/metainfo"
+          for size in 16x16 32x32 48x48 64x64 128x128 256x256; do
+            mkdir -p "$APPDIR/usr/share/icons/hicolor/$size/apps"
+          done
           cp target/release/rubric "$APPDIR/usr/bin/rubric"
 
           # Desktop entry + metadata (original text written for Rubric).
@@ -96,10 +99,29 @@ jobs:
           </component>
           META
 
-          # Icon: ship the branded SVG. Raster sizes are a packaging follow-up
-          # (the repo currently carries only assets/logo.svg), so the icon
-          # appears via the SVG and the entry stays honest — a missing raster
-          # must never silently produce a broken button.
+          # Icon: ship the original brand assets at every hicolor size
+          # (Q-PACK-2). The PNG set under assets/icons/ is the source of truth
+          # (generated from assets/logo.svg and committed); the scalable SVG
+          # is kept as the highest-fidelity fallback. A missing raster must
+          # never silently produce a broken launcher button, so each copy is
+          # asserted.
+          for entry in \
+            "16x16 icon_16.png" \
+            "32x32 icon_32.png" \
+            "48x48 icon_48.png" \
+            "64x64 icon_64.png" \
+            "128x128 icon_128.png" \
+            "256x256 icon_256.png" \
+            "512x512 icon_512.png"; do
+            set -- $entry
+            size=$1; png=$2
+            test -f "assets/icons/$png" || {
+              echo "missing icon raster assets/icons/$png" >&2
+              exit 1
+            }
+            cp "assets/icons/$png" \
+              "$APPDIR/usr/share/icons/hicolor/$size/apps/rubric.png"
+          done
           if [ -f assets/logo.svg ]; then
             cp assets/logo.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/rubric.svg"
             cp assets/logo.svg "$APPDIR/rubric.svg"
@@ -201,6 +223,7 @@ jobs:
             <key>CFBundleVersion</key><string>0.0.0</string>
             <key>CFBundleShortVersionString</key><string>0.0.0</string>
             <key>CFBundleExecutable</key><string>rubric</string>
+            <key>CFBundleIconFile</key><string>rubric</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>LSMinimumSystemVersion</key><string>10.15</string>
             <key>NSHighResolutionCapable</key><true/>
@@ -231,8 +254,33 @@ jobs:
           print(f"stamped bundle version: {ver}")
           PY
 
-          # macOS bundles want raster ICNS; the repo ships an SVG only today, so
-          # record the gap instead of shipping a broken icon (see assumptions).
+          # macOS bundles want a raster .icns (Q-PACK-2). Assemble it from the
+          # committed icon PNG set with iconutil (present on macOS runners):
+          # an iconset needs exactly the 16/32/128/256/512 sizes plus their
+          # @2x variants — every one is covered by assets/icons/icon_*.png.
+          # The copy is asserted so a gap can never ship a broken Dock icon.
+          ICONSET="$APP/Contents/Resources/rubric.iconset"
+          mkdir -p "$ICONSET"
+          for pair in \
+            "icon_16x16.png icon_16.png" \
+            "icon_16x16@2x.png icon_32.png" \
+            "icon_32x32.png icon_32.png" \
+            "icon_32x32@2x.png icon_64.png" \
+            "icon_128x128.png icon_128.png" \
+            "icon_128x128@2x.png icon_256.png" \
+            "icon_256x256.png icon_256.png" \
+            "icon_256x256@2x.png icon_512.png" \
+            "icon_512x512.png icon_512.png" \
+            "icon_512x512@2x.png icon_1024.png"; do
+            set -- $pair
+            test -f "assets/icons/$2" || {
+              echo "missing icon raster assets/icons/$2" >&2
+              exit 1
+            }
+            cp "assets/icons/$2" "$ICONSET/$1"
+          done
+          iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/rubric.icns"
+          rm -rf "$ICONSET"
           if [ -f assets/logo.svg ]; then
             cp assets/logo.svg "$APP/Contents/Resources/rubric.svg"
           fi
