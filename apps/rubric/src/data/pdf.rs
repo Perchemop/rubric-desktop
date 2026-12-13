@@ -661,8 +661,8 @@ fn bates_overlay_ops(
     vec![
         Operation::new("q", vec![]),
         Operation::new("BT", vec![]),
-        Operation::new("Tf", vec![Object::Name(b"F1".to_vec()), Object::Real(size)]),
-        Operation::new("Td", vec![Object::Real(x), Object::Real(baseline_y)]),
+        Operation::new("Tf", vec![Object::Name(b"F1".to_vec()), Object::Real(size as f64)]),
+        Operation::new("Td", vec![Object::Real(x as f64), Object::Real(baseline_y as f64)]),
         Operation::new("Tj", vec![Object::string_literal(stamp)]),
         Operation::new("ET", vec![]),
         Operation::new("Q", vec![]),
@@ -745,7 +745,7 @@ pub(crate) fn page_dimensions(
 fn array_num(obj: &lopdf::Object) -> Result<f64, DataError> {
     match obj {
         lopdf::Object::Integer(n) => Ok(*n as f64),
-        lopdf::Object::Real(f) => Ok(*f as f64),
+        lopdf::Object::Real(f) => Ok(*f),
         _ => Err(DataError::Pdf("MediaBox element is not a number".into())),
     }
 }
@@ -1164,20 +1164,20 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
         Operation::new(
             "RG",
             vec![
-                Object::Real(r as f32),
-                Object::Real(g as f32),
-                Object::Real(b as f32),
+                Object::Real(r as f64),
+                Object::Real(g as f64),
+                Object::Real(b as f64),
             ],
         ),
         Operation::new(
             "rg",
             vec![
-                Object::Real(r as f32),
-                Object::Real(g as f32),
-                Object::Real(b as f32),
+                Object::Real(r as f64),
+                Object::Real(g as f64),
+                Object::Real(b as f64),
             ],
         ),
-        Operation::new("w", vec![Object::Real(style.width)]),
+        Operation::new("w", vec![Object::Real(style.width as f64)]),
     ];
 
     match &m.geometry {
@@ -1194,10 +1194,10 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new(
                 "re",
                 vec![
-                    Object::Real(x0),
-                    Object::Real(y0),
-                    Object::Real(rct.w),
-                    Object::Real(rct.h),
+                    Object::Real(x0 as f64),
+                    Object::Real(y0 as f64),
+                    Object::Real(rct.w as f64),
+                    Object::Real(rct.h as f64),
                 ],
             ));
             match style.fill_mode {
@@ -1211,10 +1211,10 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new(
                 "re",
                 vec![
-                    Object::Real(x0),
-                    Object::Real(y0),
-                    Object::Real(rct.w),
-                    Object::Real(rct.h),
+                    Object::Real(x0 as f64),
+                    Object::Real(y0 as f64),
+                    Object::Real(rct.w as f64),
+                    Object::Real(rct.h as f64),
                 ],
             ));
             match style.fill_mode {
@@ -1225,11 +1225,11 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
         MarkupGeometry::Segment { a, b } => {
             ops.push(Operation::new(
                 "m",
-                vec![Object::Real(a.x), Object::Real(pdf_y(a.y, height))],
+                vec![Object::Real(a.x as f64), Object::Real(pdf_y(a.y, height) as f64)],
             ));
             ops.push(Operation::new(
                 "l",
-                vec![Object::Real(b.x), Object::Real(pdf_y(b.y, height))],
+                vec![Object::Real(b.x as f64), Object::Real(pdf_y(b.y, height) as f64)],
             ));
             ops.push(Operation::new("S", vec![]));
         }
@@ -1237,12 +1237,12 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             if let Some(first) = points.first() {
                 ops.push(Operation::new(
                     "m",
-                    vec![Object::Real(first.x), Object::Real(pdf_y(first.y, height))],
+                    vec![Object::Real(first.x as f64), Object::Real(pdf_y(first.y, height) as f64)],
                 ));
                 for p in points.iter().skip(1) {
                     ops.push(Operation::new(
                         "l",
-                        vec![Object::Real(p.x), Object::Real(pdf_y(p.y, height))],
+                        vec![Object::Real(p.x as f64), Object::Real(pdf_y(p.y, height) as f64)],
                     ));
                 }
                 if *closed {
@@ -1257,14 +1257,16 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
         MarkupGeometry::Ink { strokes } => {
             for stroke in strokes {
                 if let Some(first) = stroke.first() {
+                    let start_x = first.x;
+                    let start_y = pdf_y(first.y, height);
                     ops.push(Operation::new(
                         "m",
-                        vec![Object::Real(first.x), Object::Real(pdf_y(first.y, height))],
+                        vec![Object::Real(start_x as f64), Object::Real(start_y as f64)],
                     ));
                     for p in stroke.iter().skip(1) {
                         ops.push(Operation::new(
                             "l",
-                            vec![Object::Real(p.x), Object::Real(pdf_y(p.y, height))],
+                            vec![Object::Real(p.x as f64), Object::Real(pdf_y(p.y, height) as f64)],
                         ));
                     }
                     ops.push(Operation::new("S", vec![]));
@@ -1278,13 +1280,13 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new("BT", vec![])); // begin text
             ops.push(Operation::new(
                 "Tf",
-                vec![Object::Name(b"F1".to_vec()), Object::Real(style.font_size)],
+                vec![Object::Name(b"F1".to_vec()), Object::Real(style.font_size as f64)],
             ));
             ops.push(Operation::new(
                 "Td",
                 vec![
-                    Object::Real(at.x),
-                    Object::Real(pdf_y(at.y, height) - style.font_size),
+                    Object::Real(at.x as f64),
+                    Object::Real((pdf_y(at.y, height) - style.font_size) as f64),
                 ],
             ));
             ops.push(Operation::new(
@@ -1300,10 +1302,10 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new(
                 "re",
                 vec![
-                    Object::Real(x0),
-                    Object::Real(y0),
-                    Object::Real(rect.w),
-                    Object::Real(rect.h),
+                    Object::Real(x0 as f64),
+                    Object::Real(y0 as f64),
+                    Object::Real(rect.w as f64),
+                    Object::Real(rect.h as f64),
                 ],
             ));
             match style.fill_mode {
@@ -1315,13 +1317,13 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new(
                 "m",
                 vec![
-                    Object::Real(x0 + rect.w / 2.0),
-                    Object::Real(pdf_y(rect.y + rect.h / 2.0, height)),
+                    Object::Real((x0 + rect.w / 2.0) as f64),
+                    Object::Real(pdf_y(rect.y + rect.h / 2.0, height) as f64),
                 ],
             ));
             ops.push(Operation::new(
                 "l",
-                vec![Object::Real(tail.x), Object::Real(pdf_y(tail.y, height))],
+                vec![Object::Real(tail.x as f64), Object::Real(pdf_y(tail.y, height) as f64)],
             ));
             ops.push(Operation::new("S", vec![]));
 
@@ -1329,13 +1331,14 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new("BT", vec![])); // begin text
             ops.push(Operation::new(
                 "Tf",
-                vec![Object::Name(b"F1".to_vec()), Object::Real(style.font_size)],
+                vec![Object::Name(b"F1".to_vec()), Object::Real(style.font_size as f64)],
             ));
+            let baseline_y = pdf_y(rect.y + rect.h / 2.0, height) - style.font_size / 2.0;
             ops.push(Operation::new(
                 "Td",
                 vec![
-                    Object::Real(x0 + 3.0),
-                    Object::Real(pdf_y(rect.y + rect.h / 2.0, height) - style.font_size / 2.0),
+                    Object::Real((x0 + 3.0) as f64),
+                    Object::Real(baseline_y as f64),
                 ],
             ));
             ops.push(Operation::new(
@@ -1349,26 +1352,26 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new(
                 "m",
                 vec![
-                    Object::Real(vertex.x),
-                    Object::Real(pdf_y(vertex.y, height)),
+                    Object::Real(vertex.x as f64),
+                    Object::Real(pdf_y(vertex.y, height) as f64),
                 ],
             ));
             ops.push(Operation::new(
                 "l",
-                vec![Object::Real(a.x), Object::Real(pdf_y(a.y, height))],
+                vec![Object::Real(a.x as f64), Object::Real(pdf_y(a.y, height) as f64)],
             ));
             ops.push(Operation::new("S", vec![]));
 
             ops.push(Operation::new(
                 "m",
                 vec![
-                    Object::Real(vertex.x),
-                    Object::Real(pdf_y(vertex.y, height)),
+                    Object::Real(vertex.x as f64),
+                    Object::Real(pdf_y(vertex.y, height) as f64),
                 ],
             ));
             ops.push(Operation::new(
                 "l",
-                vec![Object::Real(b.x), Object::Real(pdf_y(b.y, height))],
+                vec![Object::Real(b.x as f64), Object::Real(pdf_y(b.y, height) as f64)],
             ));
             ops.push(Operation::new("S", vec![]));
 
@@ -1376,13 +1379,13 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new("BT", vec![])); // begin text
             ops.push(Operation::new(
                 "Tf",
-                vec![Object::Name(b"F1".to_vec()), Object::Real(style.font_size)],
+                vec![Object::Name(b"F1".to_vec()), Object::Real(style.font_size as f64)],
             ));
             ops.push(Operation::new(
                 "Td",
                 vec![
-                    Object::Real(vertex.x + 4.0),
-                    Object::Real(pdf_y(vertex.y, height) + 4.0),
+                    Object::Real((vertex.x + 4.0) as f64),
+                    Object::Real((pdf_y(vertex.y, height) + 4.0) as f64),
                 ],
             ));
             ops.push(Operation::new("Tj", vec![Object::string_literal("∠")]));
@@ -1394,10 +1397,10 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new(
                 "re",
                 vec![
-                    Object::Real(at.x - r),
-                    Object::Real(pdf_y(at.y, height) - r),
-                    Object::Real(r * 2.0),
-                    Object::Real(r * 2.0),
+                    Object::Real((at.x - r) as f64),
+                    Object::Real((pdf_y(at.y, height) - r) as f64),
+                    Object::Real((r * 2.0) as f64),
+                    Object::Real((r * 2.0) as f64),
                 ],
             ));
             ops.push(Operation::new("f", vec![])); // filled
@@ -1406,13 +1409,13 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
             ops.push(Operation::new("BT", vec![])); // begin text
             ops.push(Operation::new(
                 "Tf",
-                vec![Object::Name(b"F1".to_vec()), Object::Real(style.font_size)],
+                vec![Object::Name(b"F1".to_vec()), Object::Real(style.font_size as f64)],
             ));
             ops.push(Operation::new(
                 "Td",
                 vec![
-                    Object::Real(at.x + r + 3.0),
-                    Object::Real(pdf_y(at.y, height) - style.font_size / 2.0),
+                    Object::Real((at.x + r + 3.0) as f64),
+                    Object::Real((pdf_y(at.y, height) - style.font_size / 2.0) as f64),
                 ],
             ));
             ops.push(Operation::new(
