@@ -400,3 +400,28 @@ All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customizat
   privacy + GitHub API - no client token changes; research files - specs and
   gui-stack.md are original summaries; claims - CHANGELOG entries factual
   and dated; export/crypto - none present.
+
+### v0.8.0 release-train steps 6-7 (2026-12-13) - RELEASE PUBLISHED
+- **Step 6 (tag + release)**: `v0.8.0` tagged on green main (be7e794, the
+  PR #317 merge). release.yml run **49105690069 SUCCESS** (12m50s) +
+  package.yml run **49105690064 SUCCESS** (11m42s). Release published,
+  not draft, not prerelease. Assets verified with `gh release view
+  v0.8.0 --json assets` (11 total): rubric-linux-x86_64.tar.gz,
+  rubric-linux-x86_64.zip, rubric-x86_64.AppImage, rubric-linux-arm64.zip
+  (pure-Rust hayro engine, no PDFium needed), rubric-macos.dmg,
+  rubric-macos-arm64.zip, rubric.msi, rubric-windows-x86_64.zip,
+  SHA256SUMS, SHA256SUMS.txt, SHA256SUMS.txt.minisign (minisign signature
+  over the checksum manifest). PDFium-bundled verification and
+  scan-release-assets.sh passed inside the workflow. Release notes derived
+  from the CHANGELOG [0.8.0] section (Removed/Added/Changed/Fixed) +
+  token-usage block (honest zero). AC6 met.
+- **Step 7 (post-release)**: token ledger PR **#318 MERGED** (automated
+  branch chore/token-ledger-0.8.0, docs/tokens.json only; all required
+  checks green). Update-check offer of v0.8.0 to packaged builds: hands-on
+  verification of the downloaded artefact is the OWNER gate (spec header)
+  - try-steps handed to the owner. Step 8 (W4 Q-PACK-2 raster icons):
+  deferred to v0.8.1 per spec stretch rule (unfinished at step 3).
+- Train complete: steps 1-7 done (PRs #314, #315, #316, #317, #318 merged;
+  release run 49105690069). Next: v0.8.1 candidates - Q-PACK-2 icons,
+  lopdf 0.48 (#305), dirs 7.0 (#306), toolkit 0.38 bumps (#307/#308 as
+  their own slices per guide II.30.3).
