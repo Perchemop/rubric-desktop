@@ -336,3 +336,26 @@ Record significant architectural/implementation decisions.
 - **Decision**: Implement takeoff quantities domain types and methods in a single slice (research note + spec merged as PR #225; implementation open as PR #230 on branch `opencode/ci`), separating the domain logic from UI concerns. The `quantity_rows()` function computes aggregates purely from markups assigned to conditions; `condition_id` stored on Markup; `TakeoffCondition` has kind/height/colour; validation prevents kind mismatches.
 - **Rationale**: The takeoff feature is a natural extension of existing measurement capabilities. Storing `condition_id` on Markup (rather than separate table) keeps the data model simple and follows the sidecar/serde pattern. The 128-condition cap matches Bluebeam's approach and prevents abuse.
 - **Impact**: `apps/rubric/src/domain/takeoff.rs` (new types, computation logic), `apps/rubric/src/domain/markup.rs` (condition_id field), `apps/rubric/src/domain/project.rs` (CRUD methods). Research documented in `docs/research/ui-layout-workflows-analysis.md`. Quantities panel and assignment UI landed on the branch (T6–T7); condition dialog, prefs wiring and docs/release pending (T8–T10).
+
+## 2026-12-13 — PR #312 layer-fix re-land reverted; data→ui import cleanup deferred (PR #314, commit 2dac9f8)
+
+The re-landed "domain/data/ui layer fixes" (commits 89bbc76, 922bb30, e5a5d65,
+f0aba62) failed CI with 123 lib errors: `domain::session` holds a 4-field
+`UiState` mirror (current_page, zoom, pan, page_origin) while the workers and
+UI code require the full `app::UiState` (selected, recent_tools,
+tool_chest_max_recents, pending_style_preset, status, set_status). This is a
+type-identity failure, not an import problem — the mirrors can never
+type-check against the real structs. Decision: revert ui/, data/, domain/ to
+main's source; delete the orphaned `domain/session.rs` and
+`domain/export_error.rs` (dead code, guide §20). The data→ui import cleanup
+becomes its own properly-verified slice (move the REAL UiState, not a mirror,
+or split worker-visible state explicitly). Kept from PR #314: Cargo.lock
+owned_ttf_parser 0.25.3 yank fix, `docs/specs/v0.8.0-release.spec.md`,
+`docs/design/gui-stack.md`, AGENTS.md skill table, vibecheck + cpui-revert
+records.
+
+## 2026-12-13 — Engine-slice (hayro 0.9.0 + lopdf 0.47.0) docs closure
+
+ROADMAP already records v0.3-02 Phases 1–3 merged (PRs #66, #67, #74; ≥95%
+corpus fidelity). Added `docs/design/gui-stack.md` recording the resolved
+toolkit versions and shell shape per guide II.30.2. No code change.
