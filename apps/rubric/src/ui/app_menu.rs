@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use crate::data::pdf;
 use crate::domain::project::Project;
-use crate::domain::session::StatusKind;
 use crate::ui::app::RubricApp;
 
 /// Draw the top menu bar. Called from [`RubricApp::draw_ui`].
@@ -103,13 +102,13 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                             ) {
                                 Ok(()) => {
                                     app.set_status(
-                                        StatusKind::Success,
+                                        crate::ui::app::StatusKind::Success,
                                         format!("PDF exported to {}", path.display()),
                                     );
                                 }
                                 Err(e) => {
                                     app.set_status(
-                                        StatusKind::Error,
+                                        crate::ui::app::StatusKind::Error,
                                         format!("PDF export failed: {e}"),
                                     );
                                 }
@@ -117,7 +116,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                         }
                     } else {
                         app.set_status(
-                            StatusKind::Error,
+                            crate::ui::app::StatusKind::Error,
                             "Nothing to export — import a PDF first",
                         );
                     }
@@ -181,11 +180,11 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                         // the recents file could not be rewritten (audit M2).
                         match crate::data::save_recent(&recent) {
                             Ok(()) => app.set_status(
-                                StatusKind::Success,
+                                crate::ui::app::StatusKind::Success,
                                 "Recent list cleared",
                             ),
                             Err(e) => app.set_status(
-                                StatusKind::Error,
+                                crate::ui::app::StatusKind::Error,
                                 format!("Could not clear the recent list: {e}"),
                             ),
                         };
@@ -208,7 +207,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 if ui.checkbox(&mut enabled, "Enable Auto-save").changed() {
                     app.history.current_mut().settings.auto_save = enabled;
                     app.set_status(
-                        StatusKind::Success,
+                        crate::ui::app::StatusKind::Success,
                         if enabled {
                             "Auto-save on"
                         } else {
@@ -235,7 +234,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 if chosen != current {
                     app.history.current_mut().settings.auto_save_interval_secs = chosen;
                     app.set_status(
-                        StatusKind::Success,
+                        crate::ui::app::StatusKind::Success,
                         format!(
                             "Auto-save every {}",
                             crate::domain::auto_save_interval_label(chosen)
@@ -346,7 +345,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 ui.ctx()
                     .send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fullscreen));
                 app.set_status(
-                    StatusKind::Info,
+                    crate::ui::app::StatusKind::Info,
                     if app.ui.fullscreen {
                         "Full screen on (Esc-exit via the View menu)"
                     } else {
@@ -359,7 +358,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 let zoom = pct as f32 / 100.0;
                 if ui.button(format!("{}%", pct)).clicked() {
                     app.ui.zoom = crate::domain::view::clamp_zoom(zoom);
-                    app.set_toast(StatusKind::Info, format!("Zoom {}%", pct));
+                    app.set_toast(crate::ui::app::StatusKind::Info, format!("Zoom {}%", pct));
                 }
             }
             ui.separator();
@@ -381,7 +380,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 {
                     app.ui.zoom = crate::domain::view::clamp_zoom(custom_zoom as f32 / 100.0);
                     app.set_toast(
-                        StatusKind::Info,
+                        crate::ui::app::StatusKind::Info,
                         format!("Zoom {}%", custom_zoom),
                     );
                 }
@@ -396,7 +395,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             }
             if ui.checkbox(&mut app.ui.grid.snap, "Snap to Grid").clicked() {
                 app.set_status(
-                    StatusKind::Info,
+                    crate::ui::app::StatusKind::Info,
                     if app.ui.grid.snap {
                         "Snap to grid on"
                     } else {
@@ -413,7 +412,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     {
                         app.ui.grid.spacing = s;
                         app.set_status(
-                            StatusKind::Info,
+                            crate::ui::app::StatusKind::Info,
                             format!("Grid spacing → {s} pt"),
                         );
                     }
@@ -428,7 +427,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 {
                     app.history.current_mut().settings.show_measurements = show_measurements;
                     app.set_status(
-                        StatusKind::Info,
+                        crate::ui::app::StatusKind::Info,
                         if show_measurements {
                             "Measurements shown"
                         } else {
@@ -477,7 +476,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     app.ui_scale = ui_scale as f32 / 100.0;
                     ui.ctx().set_pixels_per_point(app.ui_scale);
                     app.set_status(
-                        StatusKind::Info,
+                        crate::ui::app::StatusKind::Info,
                         format!("UI scale {}%", ui_scale),
                     );
                     app.save_app_prefs();
@@ -489,7 +488,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // the old "Show Tool Chest"/"Show Pages" checkboxes.
             if ui.checkbox(&mut app.ui.focus_mode, "Focus Mode").changed() {
                 app.set_status(
-                    StatusKind::Info,
+                    crate::ui::app::StatusKind::Info,
                     if app.ui.focus_mode {
                         "Focus mode on — panels hidden"
                     } else {
@@ -504,7 +503,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             {
                 app.ui.focus_mode = false;
                 app.set_status(
-                    StatusKind::Info,
+                    crate::ui::app::StatusKind::Info,
                     if app.ui.left_panel_visible {
                         "Left panel shown"
                     } else {
@@ -519,7 +518,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             {
                 app.ui.focus_mode = false;
                 app.set_status(
-                    StatusKind::Info,
+                    crate::ui::app::StatusKind::Info,
                     if app.ui.inspector_visible {
                         "Inspector shown"
                     } else {
@@ -537,7 +536,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             {
                 app.ui.focus_mode = false;
                 app.set_status(
-                    StatusKind::Info,
+                    crate::ui::app::StatusKind::Info,
                     if app.ui.bottom_panel_visible {
                         "Bottom panel shown"
                     } else {
@@ -577,7 +576,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             if ui.button("Customize Toolbars…").clicked() {
                 app.toolbar_customize_state.open = true;
                 app.set_status(
-                    StatusKind::Info,
+                    crate::ui::app::StatusKind::Info,
                     "Toolbar customization opened",
                 );
                 ui.close();
@@ -621,7 +620,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 ui.close();
             }
             if ui.button("Check for Updates…").clicked() {
-                app.set_status(StatusKind::Info, "Checking for updates…");
+                app.set_status(crate::ui::app::StatusKind::Info, "Checking for updates…");
                 app.begin_update_check(ui.ctx());
                 ui.close();
             }

@@ -18,8 +18,8 @@ use crate::domain::export_print::{
     ExportPrintError, ExportPrintJob, ExportPrintKind, ExportPrintOutcome, ExportPrintSuccess,
 };
 use crate::domain::geom::Pt;
-use crate::domain::Project;
 use crate::domain::session::{DrawState, UiState};
+use crate::domain::Project;
 
 /// Everything the worker needs to rasterize one page: the small job plus a
 /// cloned snapshot of the state `render_page_to_png_bytes` reads. Cloning at

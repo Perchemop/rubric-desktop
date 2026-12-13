@@ -15,12 +15,12 @@ use crate::data::{
 use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
-    session::StatusKind,
-
     view, AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey,
     MarkupKind, MarkupListSort, MarkupStyle, MeasureUnit, Project, Pt, Report, ReportGroupKey,
     ReviewStatus, StampPreset, StylePreset, StylePresetLibrary, Theme, Tool,
-    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState},
+};
+pub use crate::domain::session::{
+    DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState,
 };
 use crate::ui::{app_dialogs, canvas, pages, theme};
 use uuid::Uuid;
