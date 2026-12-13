@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use eframe::{App, CreationContext, Frame};
 use egui::{Pos2, TextureHandle, Ui, Vec2};
+use emath::vec2;
 
 use crate::data::{
     autosave, autosave_due, load_prefs, load_project, load_recent, normalise_project_filename,
@@ -3609,13 +3610,13 @@ impl RubricApp {
             for (id, name, dock) in custom {
                 let anchor = match dock {
                     crate::ui::toolbar_runtime::ToolbarDock::Left => {
-                        Some((egui::Align2::LEFT_CENTER, egui::vec2(6.0, 0.0)))
+                        Some((egui::Align2::LEFT_CENTER, vec2(6.0, 0.0)))
                     }
                     crate::ui::toolbar_runtime::ToolbarDock::Right => {
-                        Some((egui::Align2::RIGHT_CENTER, egui::vec2(-6.0, 0.0)))
+                        Some((egui::Align2::RIGHT_CENTER, vec2(-6.0, 0.0)))
                     }
                     crate::ui::toolbar_runtime::ToolbarDock::Bottom => {
-                        Some((egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -30.0)))
+                        Some((egui::Align2::CENTER_BOTTOM, vec2(0.0, -30.0)))
                     }
                     _ => None,
                 };
@@ -3901,7 +3902,7 @@ mod headless_tests {
         let mut input = RawInput::default();
         input.screen_rect = Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
-            egui::vec2(1200.0, 800.0),
+            vec2(1200.0, 800.0),
         ));
         frame(&mut app, &ctx, input);
         let screen = ctx.input(|i| i.viewport_rect());
@@ -4080,7 +4081,7 @@ mod kittest_tests {
     /// (logic pass, then paint pass with the root Ui).
     fn shell_harness(app: &mut RubricApp) -> egui_kittest::Harness<'_> {
         egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1100.0, 720.0))
+            .with_size(vec2(1100.0, 720.0))
             .build_ui(|ui| {
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
@@ -4190,7 +4191,7 @@ mod kittest_tests {
         app.show_user_guide = true;
 
         let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1200.0, 800.0))
+            .with_size(vec2(1200.0, 800.0))
             .allow_missing_glyphs()
             .build_ui(|ui| {
                 app.run_logic(ui.ctx());
@@ -4290,7 +4291,7 @@ mod docs_screenshots {
     /// show the real palette instead of egui's default).
     fn docs_harness_styled(app: &mut RubricApp, theme: Theme, high_contrast: bool) -> Harness<'_> {
         egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1400.0, 900.0))
+            .with_size(vec2(1400.0, 900.0))
             .build_ui(move |ui| {
                 crate::ui::theme::apply_theme(ui.ctx(), theme, high_contrast);
                 app.run_logic(ui.ctx());
