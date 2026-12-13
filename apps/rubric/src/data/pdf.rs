@@ -1170,17 +1170,17 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
         Operation::new(
             "RG",
             vec![
-                Object::Real(r as f64),
-                Object::Real(g as f64),
-                Object::Real(b as f64),
+                Object::Real(r),
+                Object::Real(g),
+                Object::Real(b),
             ],
         ),
         Operation::new(
             "rg",
             vec![
-                Object::Real(r as f64),
-                Object::Real(g as f64),
-                Object::Real(b as f64),
+                Object::Real(r),
+                Object::Real(g),
+                Object::Real(b),
             ],
         ),
         Operation::new("w", vec![Object::Real(style.width as f64)]),
