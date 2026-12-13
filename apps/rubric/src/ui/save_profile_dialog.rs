@@ -133,10 +133,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
         );
 
         if let Err(e) = app.profile_store.save_profile(&profile) {
-            app.set_status(
-                StatusKind::Error,
-                format!("Save failed: {}", e),
-            );
+            app.set_status(StatusKind::Error, format!("Save failed: {}", e));
         } else if active {
             // Set as active profile
             app.active_profile = name.clone();

@@ -2028,10 +2028,8 @@ pub(crate) fn draw_canvas(
                                 crate::ui::tool_chest::record_recent(ui_state, &m);
                                 doc.add_markup(m);
                             }
-                            ui_state.set_status(
-                                StatusKind::Success,
-                                format!("Added {}", kind.label()),
-                            );
+                            ui_state
+                                .set_status(StatusKind::Success, format!("Added {}", kind.label()));
                             mutated = true;
                         }
                         *draw_state = DrawState::Idle;
@@ -2173,10 +2171,7 @@ pub(crate) fn draw_canvas(
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
                     }
-                    ui_state.set_status(
-                        StatusKind::Success,
-                        format!("Added {}", kind.label()),
-                    );
+                    ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                     mutated = true;
                     if is_text {
                         ui_state.text_edit = Some(TextEditState {
@@ -2281,10 +2276,7 @@ pub(crate) fn draw_canvas(
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
                     }
-                    ui_state.set_status(
-                        StatusKind::Success,
-                        format!("Added {}", kind.label()),
-                    );
+                    ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                     mutated = true;
                 }
                 *draw_state = DrawState::Idle;
@@ -2311,10 +2303,7 @@ pub(crate) fn draw_canvas(
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
                         }
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            format!("Added {}", kind.label()),
-                        );
+                        ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                         mutated = true;
                     }
                 }
@@ -2353,10 +2342,7 @@ pub(crate) fn draw_canvas(
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
                     }
-                    ui_state.set_status(
-                        StatusKind::Success,
-                        format!("Added {}", kind.label()),
-                    );
+                    ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                     mutated = true;
                 }
                 *draw_state = DrawState::Idle;
@@ -2382,10 +2368,7 @@ pub(crate) fn draw_canvas(
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
                         }
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            format!("Added {}", kind.label()),
-                        );
+                        ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                         mutated = true;
                     }
                 }
@@ -2466,8 +2449,7 @@ pub(crate) fn draw_canvas(
                             | MarkupKind::Strikeout
                             | MarkupKind::Underline
                             | MarkupKind::Squiggly => {
-                                *draw_state =
-                                    DrawState::TextRange { start: pp, end: pp };
+                                *draw_state = DrawState::TextRange { start: pp, end: pp };
                             }
                             _ => {
                                 *draw_state = DrawState::Bounds {
@@ -2579,10 +2561,8 @@ pub(crate) fn draw_canvas(
                                 crate::ui::tool_chest::record_recent(ui_state, &m);
                                 doc.add_markup(m);
                             }
-                            ui_state.set_status(
-                                StatusKind::Success,
-                                format!("Added {}", kind.label()),
-                            );
+                            ui_state
+                                .set_status(StatusKind::Success, format!("Added {}", kind.label()));
                             mutated = true;
                             if is_text {
                                 ui_state.text_edit = Some(TextEditState {
@@ -2596,10 +2576,8 @@ pub(crate) fn draw_canvas(
                             if kind == MarkupKind::Note {
                                 ui_state.note_popover = Some(new_id);
                                 ui_state.note_draft.clear();
-                                ui_state.set_status(
-                                    StatusKind::Success,
-                                    "Note added — add a comment",
-                                );
+                                ui_state
+                                    .set_status(StatusKind::Success, "Note added — add a comment");
                             }
                         }
                     }
@@ -2616,10 +2594,8 @@ pub(crate) fn draw_canvas(
                                 crate::ui::tool_chest::record_recent(ui_state, &m);
                                 doc.add_markup(m);
                             }
-                            ui_state.set_status(
-                                StatusKind::Success,
-                                format!("Added {}", kind.label()),
-                            );
+                            ui_state
+                                .set_status(StatusKind::Success, format!("Added {}", kind.label()));
                             mutated = true;
                         }
                     }
@@ -2647,10 +2623,7 @@ pub(crate) fn draw_canvas(
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
                         }
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            format!("Added {}", kind.label()),
-                        );
+                        ui_state.set_status(StatusKind::Success, format!("Added {}", kind.label()));
                         mutated = true;
                     }
                     DrawState::Ink {

@@ -149,10 +149,9 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
                                     format!("Imported profile '{}'", profile.name),
                                 );
                             }
-                            Err(e) => app.set_status(
-                                StatusKind::Error,
-                                format!("Import failed: {}", e),
-                            ),
+                            Err(e) => {
+                                app.set_status(StatusKind::Error, format!("Import failed: {}", e))
+                            }
                         }
                     }
                 }
@@ -236,14 +235,8 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
     // Handle actions
     if let Some(name) = delete_target {
         match app.profile_store.delete_profile(&name) {
-            Ok(()) => app.set_status(
-                StatusKind::Success,
-                format!("Deleted profile '{}'", name),
-            ),
-            Err(e) => app.set_status(
-                StatusKind::Error,
-                format!("Delete failed: {}", e),
-            ),
+            Ok(()) => app.set_status(StatusKind::Success, format!("Deleted profile '{}'", name)),
+            Err(e) => app.set_status(StatusKind::Error, format!("Delete failed: {}", e)),
         }
     }
     if let Some((old_name, new_name)) = rename_target {
@@ -253,10 +246,7 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
                 StatusKind::Success,
                 format!("Renamed '{}' to '{}'", old_name, new_name),
             ),
-            Err(e) => app.set_status(
-                StatusKind::Error,
-                format!("Rename failed: {}", e),
-            ),
+            Err(e) => app.set_status(StatusKind::Error, format!("Rename failed: {}", e)),
         }
     }
     if let Some(name) = duplicate_target {
@@ -265,18 +255,12 @@ pub fn draw(app: &mut crate::ui::app::RubricApp, ctx: &egui::Context) {
                 StatusKind::Success,
                 format!("Duplicated '{}' as '{}'", name, new_name),
             ),
-            Err(e) => app.set_status(
-                StatusKind::Error,
-                format!("Duplicate failed: {}", e),
-            ),
+            Err(e) => app.set_status(StatusKind::Error, format!("Duplicate failed: {}", e)),
         }
     }
     if let Some(name) = export_target {
         if let Err(e) = export_profile_dialog(&app.profile_store, &name) {
-            app.set_status(
-                StatusKind::Error,
-                format!("Export failed: {}", e),
-            );
+            app.set_status(StatusKind::Error, format!("Export failed: {}", e));
         }
     }
 }

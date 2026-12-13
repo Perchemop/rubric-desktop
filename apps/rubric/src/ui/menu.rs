@@ -12,12 +12,11 @@
 use eframe::egui::{self, Ui};
 
 use crate::domain::project;
-use crate::domain::{
-    session::StatusKind,
-
-    markup::ReviewStatus, takeoff::ConditionKind, units::MeasureKind, EditorAction, Tool,
-};
 use crate::domain::session::{StatusKind, UiState};
+use crate::domain::{
+    markup::ReviewStatus, session::StatusKind, takeoff::ConditionKind, units::MeasureKind,
+    EditorAction, Tool,
+};
 
 /// Menu label for a tool. `Select` has no markup kind, so it is named
 /// explicitly; every other tool uses its kind label.

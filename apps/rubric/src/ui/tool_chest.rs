@@ -25,9 +25,9 @@ use uuid::Uuid;
 
 use crate::domain::{
     session::StatusKind,
-
     session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
-Color, Markup, MarkupKind, Project, StylePreset, StylePresetLibrary};
+    Color, Markup, MarkupKind, Project, StylePreset, StylePresetLibrary,
+};
 
 use super::theme::{to_color32, TEXT_CAPTION};
 
@@ -1047,10 +1047,12 @@ mod tests {
     use super::*;
     use crate::domain::geom::Rect;
     use crate::domain::{
-    session::StatusKind,
-
-    session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
-Markup, MarkupGeometry, MarkupKind};
+        session::StatusKind,
+        session::{
+            DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState,
+        },
+        Markup, MarkupGeometry, MarkupKind,
+    };
 
     fn sample_markup() -> Markup {
         Markup::new(

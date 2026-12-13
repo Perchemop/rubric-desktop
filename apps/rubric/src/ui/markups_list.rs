@@ -17,10 +17,8 @@ use uuid::Uuid;
 
 use crate::domain::units::{MeasureKind, MeasureUnit, Scale};
 use crate::domain::{
-    session::StatusKind,
-
-    MarkupGroupKey, MarkupKind, MarkupList, MarkupListFilter, MarkupListSort, Project,
-    ReviewStatus, NONE_LABEL,
+    session::StatusKind, MarkupGroupKey, MarkupKind, MarkupList, MarkupListFilter, MarkupListSort,
+    Project, ReviewStatus, NONE_LABEL,
 };
 use crate::ui::app::{MarkupLayerFilter, StatusKind, UiState};
 
