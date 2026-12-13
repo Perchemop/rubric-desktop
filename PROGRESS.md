@@ -325,3 +325,34 @@ All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customizat
 ### Pending (separate slices, after v0.1.0)
 - 200ms profile application animation
 - Profile import/export UI
+## Pre-launch security audit + cpui experiment revert (2026-12-13)
+
+### vibecheck scan — CLEAN, 0 findings
+- **Tool:** vibecheck-scan v1.2.10 (skill: vibecheck-check); 286 files scanned.
+- Critical/High/Medium/Low/Info: **0 / 0 / 0 / 0 / 0**.
+- Scanner note closure: 5 test files it skips for code patterns (secrets *were*
+  scanned) manually verified — `apps/rubric/tests/corpus_fidelity.rs`,
+  `apps/rubric/tests/domain_tests.rs`, `apps/rubric/tests/render_worker_tests.rs`,
+  `crates/ui-egui/tests/contrast_tests.rs`, `crates/ui-egui/tests/keyboard_tests.rs`.
+  Personal-data patterns, secret patterns, hardcoded URLs: **all clean**.
+- No fixes required. Read-only audit; no code change.
+
+### cpui migration experiment — fully reverted (owner directive: keep egui/eframe)
+- 41 unpushed commits on local `main` (17 `cpui:*` migration commits, egui
+  test-job removals from CI, docs-screenshots workflow disable, verification
+  runs) discarded: local `main` reset to `origin/main` (3542ca8).
+- Remote branch `opencode/ci` (which had been force-updated with the cpui
+  stack) deleted from GitHub; PR #312 closed with a plain-language comment —
+  zero cpui commits ever reached `main` or any release.
+- PR #312's original architecture fixes (DrawState/UiState moved to domain,
+  ExportError, session type re-exports) were re-landed via cherry-pick
+  (89bbc76..f0aba62) but failed CI (runs 49099256131, 49101590335): the new
+  `domain/session.rs` `UiState` is a 4-field mirror while the workers and UI
+  need the full `ui::app::UiState` (selection, recent tools, status, pending
+  presets) — a type-identity failure, not an import-path problem. Reverted
+  all of `ui/`, `data/`, `domain/` to main's source; the two orphaned domain
+  modules were deleted (dead code, guide §20). Layer fix deferred to its own
+  verified slice. Kept from the branch: Cargo.lock owned_ttf_parser 0.25.3
+  yank fix, release-train spec, vibecheck + cpui-revert records.
+- Local-only safety ref: tag `cpui-experiment-backup-2026-12-13` (never pushed).
+- Verified post-revert: zero `cpui` references in source and workflows.
