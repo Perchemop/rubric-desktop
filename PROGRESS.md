@@ -325,3 +325,27 @@ All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customizat
 ### Pending (separate slices, after v0.1.0)
 - 200ms profile application animation
 - Profile import/export UI
+## Pre-Launch Security Audit — vibecheck scan (2026-12-13)
+
+**Tool:** vibecheck-scan v1.2.10 (skill: vibecheck-check)
+**Result: CLEAN — 0 findings across 286 files.**
+
+| Severity | Count |
+|----------|-------|
+| Critical | 0 |
+| High | 0 |
+| Medium | 0 |
+| Low | 0 |
+| Info | 0 |
+
+### Scanner note closure
+The scanner flagged 5 test files it skips for code patterns (secrets *were* scanned in them):
+`apps/rubric/tests/corpus_fidelity.rs`, `apps/rubric/tests/domain_tests.rs`, `apps/rubric/tests/render_worker_tests.rs`, `crates/ui-egui/tests/contrast_tests.rs`, `crates/ui-egui/tests/keyboard_tests.rs`.
+
+Manual verification of those 5 files (grep for personal-data patterns, secret patterns, hardcoded URLs):
+- Personal-data patterns (`/home/*`, `C:\Users\*`, personal mail domains): **clean**
+- Secret patterns (`api_key|secret|token|password|passwd|bearer = "..."`): **clean**
+- Hardcoded URLs: **clean**
+
+### Verdict
+No fixes required. Audit fully closed. This satisfies the pre-launch security review item; no change to code, no CI run needed (read-only audit).
