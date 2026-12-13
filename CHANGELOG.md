@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [0.7.0] - 2026-12-04
-
 ## [Unreleased]
+
+## [0.8.0] - 2026-12-13
 
 ### Removed
 
@@ -36,14 +36,6 @@ All notable changes to this project will be documented here. Format: semantic-is
   "Sending…" (disabled) while in flight; success closes the dialog, failure
   keeps it open with your notes intact. The app stays responsive during
   submission; the token still lives only in memory.
-- **Off-thread export/print (UI audit P1-2 part 1)**: page-image export and
-  print rasterization run on a dedicated background worker. File ▸ Export
-  Page Image… and Print… (and Ctrl+P) return immediately with an
-  "Exporting…" / "Sending print job…" status; a toast reports the outcome
-  (written path or honest error) when the job completes. The app stays
-  responsive during rasterization.
-- **F-607 Panel Docking & Splitting**: Split Wheel overlay (4-zone animated dock target, 100ms fade, Escape cancel), Panel Access Bar (auto-hide 150ms dwell, click-to-toggle, drag-to-dock, right-click auto-hide toggle, keyboard navigation), unified panel toggle helpers shared by Ctrl+1..3 shortcuts and Access Bar, headless tests for Escape cancel and drop commit.
-- **F-608 Toolbar Customization**: 4-pane live-preview editor wired into app shell with profile integration. The three predefined toolbars (Main, Quick Access, Properties) ship with usable defaults; every toolbar command (70 across 8 categories) executes from the top bar; the Properties Toolbar auto-shows when markups are selected; toolbar layouts persist through profiles (including per-toolbar lock overrides); the four predefined profiles carry workflow-specific toolbar layouts.
 - **Toolbar command execution**: selecting a command in the Main Toolbar or Quick Access Area now performs its action — tool activation, zoom (clamped 10%-1000%), fit-to-view, page navigation, edit/modify ops, review panel switches, theme toggle, fullscreen, and file operations. Unknown commands report a warning toast instead of doing nothing.
 
 ### Changed
@@ -80,6 +72,19 @@ All notable changes to this project will be documented here. Format: semantic-is
   quarter-turn into display space, so highlight/strikeout/underline/squiggly
   anchoring is glyph-tight and lands where the rotated page actually draws
   the text. The whole-line fallback on a miss-click is unchanged.
+
+## [0.7.0] - 2026-12-04
+
+### Added
+
+- **F-607 Panel Docking & Splitting**: Split Wheel overlay (4-zone animated dock target, 100ms fade, Escape cancel), Panel Access Bar (auto-hide 150ms dwell, click-to-toggle, drag-to-dock, right-click auto-hide toggle, keyboard navigation), unified panel toggle helpers shared by Ctrl+1..3 shortcuts and Access Bar, headless tests for Escape cancel and drop commit.
+- **F-608 Toolbar Customization**: 4-pane live-preview editor wired into app shell with profile integration. The three predefined toolbars (Main, Quick Access, Properties) ship with usable defaults; every toolbar command (70 across 8 categories) executes from the top bar; the Properties Toolbar auto-shows when markups are selected; toolbar layouts persist through profiles (including per-toolbar lock overrides); the four predefined profiles carry workflow-specific toolbar layouts.
+- **Off-thread export/print (UI audit P1-2 part 1)**: page-image export and
+  print rasterization run on a dedicated background worker. File ▸ Export
+  Page Image… and Print… (and Ctrl+P) return immediately with an
+  "Exporting…" / "Sending print job…" status; a toast reports the outcome
+  (written path or honest error) when the job completes. The app stays
+  responsive during rasterization.
 
 ## [0.6.1] - 2026-11-30
 
