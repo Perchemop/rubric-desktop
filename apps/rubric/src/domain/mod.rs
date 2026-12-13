@@ -96,7 +96,8 @@ pub use units::{
     clamp_precision, format_value, format_value_precise, MeasureKind, MeasureUnit, Scale,
     DEFAULT_PRECISION, MAX_PRECISION,
 };
-pub use workspace::{PanelId, PanelLayout, Region, WorkspaceState};
+pub use panel::PanelLayout;
+pub use workspace::{PanelId, Region, WorkspaceState};
 
 pub use export_error::ExportError;
 pub use session::{

@@ -14,8 +14,7 @@ use eframe::egui::{self, Ui};
 use crate::domain::project;
 use crate::domain::session::{StatusKind, UiState};
 use crate::domain::{
-    markup::ReviewStatus, session::StatusKind, takeoff::ConditionKind, units::MeasureKind,
-    EditorAction, Tool,
+    markup::ReviewStatus, takeoff::ConditionKind, units::MeasureKind, EditorAction, Tool,
 };
 
 /// Menu label for a tool. `Select` has no markup kind, so it is named

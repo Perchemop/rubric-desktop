@@ -4,7 +4,6 @@ use eframe::egui::{Align, Layout, Ui};
 
 use crate::domain::project::ToolSet;
 use crate::domain::{
-    session::StatusKind,
     session::{DrawState, InspectorMode, MarkupLayerFilter, StatusKind, TextEditState, UiState},
     MarkupKind, Tool, ToolGroup,
 };
