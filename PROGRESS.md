@@ -372,3 +372,31 @@ All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customizat
   DECISIONS entries added. Next: step 3 (CHANGELOG dedup + 0.8.0 bump with
   hand-edited Cargo.lock), then release workflow per
   `docs/specs/v0.8.0-release.spec.md`.
+
+### v0.8.0 release-train steps 3-5 (2026-12-13)
+- **Step 3 (W3)**: PR #316 merged (5856fa6) after run 8dca4121 - 16/16 checks
+  SUCCESS. [Unreleased] folded into `[0.8.0] - 2026-12-13`; F-607, F-608 and
+  off-thread export/print moved into `[0.7.0]` where they actually shipped
+  (git evidence: their entries predate the tag; commit 498494e is an ancestor
+  of v0.7.0). Spec 2.2-W3 deviation recorded: the spec listed export/print as
+  0.8.0 content, but ancestry proves it shipped in 0.7.0 - release honesty
+  wins. Version bumped to 0.8.0 in apps/rubric/Cargo.toml + Cargo.lock
+  (hand-edited for --locked CI).
+- **Step 4 (hygiene sweep)**: dependabot triage - #293 (cargo-deny-action
+  2.1.5) and #304 (log 0.4.35) merged with all 15 required checks green;
+  #307/#308 (egui_kittest/eframe 0.38 toolkit bumps) deferred per guide
+  II.30.3 with triage comments; #305 (lopdf 0.48) and #306 (dirs 7.0)
+  deferred as dependency slices (v0.8.1 candidates); #313 triage comment +
+  @dependabot rebase requested (Cargo deny failure unrelated to an
+  action-only bump). Releases page: semver tags only, no drafts. README:
+  0.8.0's user-visible changes are behavioral (off-thread jobs, portable
+  self-replace, resizable Inspector) - layout screenshots unchanged, skip
+  per guide 12.1 minor-release rule.
+- **Step 5 (legal checklist 2.5 re-run): 12/12 verified**, CI evidence run
+  8dca4121 (PR #316): copyright/clean-room/trademarks/trade dress/patents -
+  no new assets, no RE material this cycle (docs + lockfix + changelog only
+  since v0.7.0's verified run 39121051225); licence - MIT OR Apache-2.0,
+  Cargo deny green; secrets - Secret scan + Personal data scan green;
+  privacy + GitHub API - no client token changes; research files - specs and
+  gui-stack.md are original summaries; claims - CHANGELOG entries factual
+  and dated; export/crypto - none present.
