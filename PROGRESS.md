@@ -356,3 +356,19 @@ All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customizat
   yank fix, release-train spec, vibecheck + cpui-revert records.
 - Local-only safety ref: tag `cpui-experiment-backup-2026-12-13` (never pushed).
 - Verified post-revert: zero `cpui` references in source and workflows.
+
+### v0.8.0 release-train step 1–2 (2026-12-13)
+- PR #314 merged to main (merge commit ecec686) after run 2dac9f8e: **all 16
+  checks SUCCESS**. The branch's final content = main's source + Cargo.lock
+  owned_ttf_parser 0.25.3 yank fix + release-train spec + gui-stack record +
+  honest PROGRESS/AGENTS doc entries.
+- Root cause of the 6-round failure cascade: the re-landed layer fix bound
+  workers/UI bare `UiState` to the 4-field `domain::session` mirror while the
+  code needs the full `app::UiState` (123 E0609/E0599 errors). Fix = full
+  source revert; mirror types deleted as dead code (guide §20).
+- Step 2 (engine-slice closure): `docs/design/gui-stack.md` created (egui/
+  eframe 0.37.0 resolved, hayro 0.9.0 + lopdf 0.47.0, kittest harness in
+  `app.rs`); ROADMAP v0.3-02 Phases 1–3 already marked merged (PRs #66/#67/#74);
+  DECISIONS entries added. Next: step 3 (CHANGELOG dedup + 0.8.0 bump with
+  hand-edited Cargo.lock), then release workflow per
+  `docs/specs/v0.8.0-release.spec.md`.
