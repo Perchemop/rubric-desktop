@@ -21,8 +21,7 @@ fn main() {
     // build.rs runs with CWD set to this crate's manifest directory
     // (apps/rubric); the icon lives in the repository-root assets tree.
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
-    let icon = std::path::Path::new(&manifest_dir)
-        .join("../../assets/icons/rubric.ico");
+    let icon = std::path::Path::new(&manifest_dir).join("../../assets/icons/rubric.ico");
     if !icon.is_file() {
         panic!(
             "Windows icon not found at {} — regenerate it from \

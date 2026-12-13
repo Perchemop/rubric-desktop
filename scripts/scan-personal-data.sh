@@ -38,7 +38,11 @@ fi
 HOME_RE='/home/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+|C:\\Users\\[A-Za-z0-9_.-]+'
 HOME_ALLOW='(/home/runner|/Users/runner|C:\\Users\\runner|C:\\Users\\runneradmin)$'
 EMAIL_RE='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
-EMAIL_ALLOW='@(example\.(com|org|net)|users\.noreply\.github\.com|noreply\.github\.com)$'
+# Allow suffixes that are structurally e-mail-shaped but are not addresses:
+# @example.* / noreply hosts (synthetic), and Apple's retina-filename
+# convention (`icon_16x16@2x.png`, Q-PACK-2) which is an asset name, not a
+# personal value (classified synthetic/CI per guide II.29.2, 2026-12-14).
+EMAIL_ALLOW='@(example\.(com|org|net)|users\.noreply\.github\.com|noreply\.github\.com)$|@[0-9]+x\.(png|jpe?g|webp|gif|tiff?)$'
 
 list_files() {
     if [ "$MODE" = path ]; then
