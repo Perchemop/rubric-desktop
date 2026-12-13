@@ -325,3 +325,28 @@ All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customizat
 ### Pending (separate slices, after v0.1.0)
 - 200ms profile application animation
 - Profile import/export UI
+## Pre-launch security audit + cpui experiment revert (2026-12-13)
+
+### vibecheck scan — CLEAN, 0 findings
+- **Tool:** vibecheck-scan v1.2.10 (skill: vibecheck-check); 286 files scanned.
+- Critical/High/Medium/Low/Info: **0 / 0 / 0 / 0 / 0**.
+- Scanner note closure: 5 test files it skips for code patterns (secrets *were*
+  scanned) manually verified — `apps/rubric/tests/corpus_fidelity.rs`,
+  `apps/rubric/tests/domain_tests.rs`, `apps/rubric/tests/render_worker_tests.rs`,
+  `crates/ui-egui/tests/contrast_tests.rs`, `crates/ui-egui/tests/keyboard_tests.rs`.
+  Personal-data patterns, secret patterns, hardcoded URLs: **all clean**.
+- No fixes required. Read-only audit; no code change.
+
+### cpui migration experiment — fully reverted (owner directive: keep egui/eframe)
+- 41 unpushed commits on local `main` (17 `cpui:*` migration commits, egui
+  test-job removals from CI, docs-screenshots workflow disable, verification
+  runs) discarded: local `main` reset to `origin/main` (3542ca8).
+- Remote branch `opencode/ci` (which had been force-updated with the cpui
+  stack) deleted from GitHub; PR #312 closed with a plain-language comment —
+  zero cpui commits ever reached `main` or any release.
+- Preserved from PR #312's original scope: the three pre-cpui architecture
+  fixes (domain/data/ui layer violations — DrawState/UiState moved to domain,
+  ExportError added, session types re-exported) re-landed on a clean branch
+  via cherry-pick (0b61a6a, d7db35c, 58f3549 → 89bbc76, 922bb30, e5a5d65).
+- Local-only safety ref: tag `cpui-experiment-backup-2026-12-13` (never pushed).
+- Verified post-revert: zero `cpui` references in source and workflows.
