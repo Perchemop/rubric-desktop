@@ -344,9 +344,15 @@ All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customizat
 - Remote branch `opencode/ci` (which had been force-updated with the cpui
   stack) deleted from GitHub; PR #312 closed with a plain-language comment —
   zero cpui commits ever reached `main` or any release.
-- Preserved from PR #312's original scope: the three pre-cpui architecture
-  fixes (domain/data/ui layer violations — DrawState/UiState moved to domain,
-  ExportError added, session types re-exported) re-landed on a clean branch
-  via cherry-pick (0b61a6a, d7db35c, 58f3549 → 89bbc76, 922bb30, e5a5d65).
+- PR #312's original architecture fixes (DrawState/UiState moved to domain,
+  ExportError, session type re-exports) were re-landed via cherry-pick
+  (89bbc76..f0aba62) but failed CI (runs 49099256131, 49101590335): the new
+  `domain/session.rs` `UiState` is a 4-field mirror while the workers and UI
+  need the full `ui::app::UiState` (selection, recent tools, status, pending
+  presets) — a type-identity failure, not an import-path problem. Reverted
+  all of `ui/`, `data/`, `domain/` to main's source; the two orphaned domain
+  modules were deleted (dead code, guide §20). Layer fix deferred to its own
+  verified slice. Kept from the branch: Cargo.lock owned_ttf_parser 0.25.3
+  yank fix, release-train spec, vibecheck + cpui-revert records.
 - Local-only safety ref: tag `cpui-experiment-backup-2026-12-13` (never pushed).
 - Verified post-revert: zero `cpui` references in source and workflows.
