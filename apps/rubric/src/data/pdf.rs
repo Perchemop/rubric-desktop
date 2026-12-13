@@ -1167,22 +1167,8 @@ fn render_markup(m: &Markup, _width: f32, height: f32) -> Vec<lopdf::content::Op
 
     let mut ops: Vec<Operation> = vec![
         Operation::new("q", vec![]), // save
-        Operation::new(
-            "RG",
-            vec![
-                Object::Real(r),
-                Object::Real(g),
-                Object::Real(b),
-            ],
-        ),
-        Operation::new(
-            "rg",
-            vec![
-                Object::Real(r),
-                Object::Real(g),
-                Object::Real(b),
-            ],
-        ),
+        Operation::new("RG", vec![Object::Real(r), Object::Real(g), Object::Real(b)]),
+        Operation::new("rg", vec![Object::Real(r), Object::Real(g), Object::Real(b)]),
         Operation::new("w", vec![Object::Real(style.width as f64)]),
     ];
 
