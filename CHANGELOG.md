@@ -4,6 +4,39 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-14
+
+Maintenance release (spec: docs/specs/v0.8.1-release.spec.md). Dependency and
+tooling bumps plus packaging icons; no user-facing feature changes.
+
+### Changed
+
+- **P1 — pinned CI action (PR #313)**: `taiki-e/install-action` in `mutants.yml`
+  pinned to commit `ddbdb3c12fbe943b2930a6348dda5ca57d70454f` (v2.90.18)
+  instead of a floating tag.
+- **P2 — lopdf 0.47.0 → 0.48.0 (PR #323)**: 0.48 changed `Object::Real` from
+  `f32` to `f64`; the 52 content-stream sites in `apps/rubric/src/data/pdf.rs`
+  now cast to `f64`, with compound arithmetic parenthesised so `as` cannot
+  narrow mid-expression. Lockfile and pin bumped in the same commit because
+  CI runs `--locked`.
+- **P3 — dirs 6.0.0 → 7.0.0 (PR #306)**: call sites updated; prefs paths
+  verified unchanged.
+- **P4 — egui toolkit 0.37 → 0.38 (PR #328, closes #307 #308)**: `egui`,
+  `egui_extras`, `egui_kittest`, `eframe` all on 0.38.0.
+- **P5 — Q-PACK-2 raster icons (PR #322)**: PNG icon set (16–512 px + SVG),
+  `rubric.ico` (6 sizes) embedded into `rubric.exe` via winresource for
+  Explorer/Start Menu/ARP, AppImage hicolor installs with asserted copies,
+  macOS `rubric.icns` built via iconutil; MSI `ARPPRODUCTICON` resolves.
+
+### Fixed
+
+- **P4 — egui 0.38 API migration in the off-screen PNG export rasteriser**
+  (`apps/rubric/src/data/render.rs`): `ColorImage` internals are private in
+  0.38, so direct `size` / `pixels` field access was replaced with
+  `resolution()`, `pixels()`, `pixels_mut()`; `Primitive::Clear` (new in
+  0.38) is a no-op for off-screen export; borrow-checker E0502 errors fixed
+  by hoisting `resolution()` into locals before taking `pixels_mut()`.
+
 ## [0.8.0] - 2026-12-13
 
 ### Removed
