@@ -54,6 +54,7 @@ pub fn rasterize_primitives(
                 rasterize_mesh(&mut img, mesh, clip, &texture_lookup);
             }
             egui::epaint::Primitive::Callback(_) => {}
+            egui::epaint::Primitive::Clear(_) => {}
         }
     }
     img
@@ -68,8 +69,8 @@ fn rasterize_mesh(
     // NB: the font atlas is `TextureId::default()`, so every mesh texture is
     // looked up; a missing texture falls back to the plain vertex colour.
     let tex = texture_lookup(mesh.texture_id);
-    let w = img.size[0] as i32;
-    let h = img.size[1] as i32;
+    let w = img.resolution()[0] as i32;
+    let h = img.resolution()[1] as i32;
     let clip_min_x = clip.min.x.floor() as i32;
     let clip_min_y = clip.min.y.floor() as i32;
     let clip_max_x = clip.max.x.ceil() as i32;
@@ -157,11 +158,11 @@ fn rasterize_mesh(
                             let v = v0.uv.y * w0 + v1.uv.y * w1 + v2.uv.y * w2;
                             let u = u.clamp(0.0, 1.0);
                             let v = v.clamp(0.0, 1.0);
-                            let tx = ((u * (tex_img.size[0] as f32 - 1.0)).round() as usize)
-                                .min(tex_img.size[0].saturating_sub(1));
-                            let ty = ((v * (tex_img.size[1] as f32 - 1.0)).round() as usize)
-                                .min(tex_img.size[1].saturating_sub(1));
-                            let tp = tex_img.pixels[ty * tex_img.size[0] + tx];
+                            let tx = ((u * (tex_img.resolution()[0] as f32 - 1.0)).round() as usize)
+                                .min(tex_img.resolution()[0].saturating_sub(1));
+                            let ty = ((v * (tex_img.resolution()[1] as f32 - 1.0)).round() as usize)
+                                .min(tex_img.resolution()[1].saturating_sub(1));
+                            let tp = tex_img.pixels()[ty * tex_img.resolution()[0] + tx];
                             // Multiply tint (vertex colour) by texture.
                             tr = tr * tp.r() as f32 / 255.0;
                             tg = tg * tp.g() as f32 / 255.0;
@@ -186,7 +187,7 @@ fn rasterize_mesh(
                 let src_a = (accum_a * inv).clamp(0.0, 255.0) as u8;
 
                 // Src-over alpha blend onto destination.
-                let dst = &mut img.pixels[py as usize * img.size[0] + px as usize];
+                let dst = &mut img.pixels_mut()[py as usize * img.resolution()[0] + px as usize];
                 let sa = src_a as f32 / 255.0;
                 let da = dst.a() as f32 / 255.0;
                 let out_a = sa + da * (1.0 - sa);
@@ -351,13 +352,13 @@ pub(crate) fn render_page_to_png_bytes(
                     // changed region onto the image we already hold.
                     if let Some(base) = texture_images.get_mut(id) {
                         let src = arc.as_ref();
-                        for y in 0..src.size[1] {
-                            for x in 0..src.size[0] {
+                        for y in 0..src.resolution()[1] {
+                            for x in 0..src.resolution()[0] {
                                 let dx = pos[0] + x;
                                 let dy = pos[1] + y;
-                                if dx < base.size[0] && dy < base.size[1] {
-                                    base.pixels[dy * base.size[0] + dx] =
-                                        src.pixels[y * src.size[0] + x];
+                                if dx < base.resolution()[0] && dy < base.resolution()[1] {
+                                    base.pixels_mut()[dy * base.resolution()[0] + dx] =
+                                        src.pixels()[y * src.resolution()[0] + x];
                                 }
                             }
                         }
@@ -375,10 +376,10 @@ pub(crate) fn render_page_to_png_bytes(
     full_output.textures_delta.clear();
 
     // Encode PNG.
-    let mut rgba = image::RgbaImage::new(img.size[0] as u32, img.size[1] as u32);
-    for (i, px) in img.pixels.iter().enumerate() {
-        let x = (i % img.size[0]) as u32;
-        let y = (i / img.size[0]) as u32;
+    let mut rgba = image::RgbaImage::new(img.resolution()[0] as u32, img.resolution()[1] as u32);
+    for (i, px) in img.pixels().iter().enumerate() {
+        let x = (i % img.resolution()[0]) as u32;
+        let y = (i / img.resolution()[0]) as u32;
         rgba.put_pixel(x, y, image::Rgba([px.r(), px.g(), px.b(), px.a()]));
     }
     let mut buf = Vec::new();
@@ -395,7 +396,7 @@ mod tests {
     #[test]
     fn rasterize_empty_is_transparent() {
         let img = rasterize_primitives(&[], [4, 4], |_| None);
-        assert!(img.pixels.iter().all(|p| p.a() == 0));
+        assert!(img.pixels().iter().all(|p| p.a() == 0));
     }
 
     #[test]
@@ -423,9 +424,9 @@ mod tests {
         };
         let img = rasterize_primitives(&[cp], [12, 12], |_| None);
         // centre-ish pixel of triangle should be red
-        assert_eq!(img.pixels[1 * 12 + 1], Color32::RED);
+        assert_eq!(img.pixels()[1 * 12 + 1], Color32::RED);
         // far corner transparent
-        assert_eq!(img.pixels[11 * 12 + 11], Color32::TRANSPARENT);
+        assert_eq!(img.pixels()[11 * 12 + 11], Color32::TRANSPARENT);
     }
 
     #[test]
@@ -453,14 +454,14 @@ mod tests {
             primitive: egui::epaint::Primitive::Mesh(mesh),
         };
         let img = rasterize_primitives(&[cp], [12, 12], |_| None);
-        assert!(img.pixels.iter().all(|p| p.a() == 0));
+        assert!(img.pixels().iter().all(|p| p.a() == 0));
     }
 
     #[test]
     fn rasterize_textured_triangle_samples_texture() {
         // 2x2 texture: top-left red, others blue
         let mut tex = ColorImage::new([2, 2], vec![Color32::BLUE; 4]);
-        tex.pixels[0] = Color32::RED;
+        tex.pixels_mut()[0] = Color32::RED;
         let tex_clone = tex.clone();
         let lookup = move |_id: TextureId| Some(tex_clone.clone());
 
@@ -489,7 +490,7 @@ mod tests {
         };
         let img = rasterize_primitives(&[cp], [12, 12], lookup);
         // The sampled texture colour must show through the white vertex tint.
-        let centre = img.pixels[1 * 12 + 1];
+        let centre = img.pixels()[1 * 12 + 1];
         assert!(
             centre == Color32::RED || centre == Color32::BLUE,
             "expected a texture-sampled colour, got {centre:?}"
