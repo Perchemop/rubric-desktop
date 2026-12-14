@@ -425,3 +425,21 @@ All features for F-607 (Panel Docking & Splitting) and F-608 (Toolbar Customizat
   release run 49105690069). Next: v0.8.1 candidates - Q-PACK-2 icons,
   lopdf 0.48 (#305), dirs 7.0 (#306), toolkit 0.38 bumps (#307/#308 as
   their own slices per guide II.30.3).
+
+### v0.8.1 release-train complete (2026-12-14) - RELEASE PUBLISHED
+- **P1-P5 slices merged to main with green CI**: P1 install-action SHA pin
+  (PR #313), P2 lopdf 0.48 f32->f64 (PR #323), P3 dirs 7.0 (PR #306),
+  P4 egui toolkit 0.38 combined slice (PR #328, supersedes #307/#308),
+  P5 Q-PACK-2 raster icons (PR #322).
+- **P6 release step**: version bump PR #329 merged (5e07d92), tag `v0.8.1`
+  pushed via tag-push form. release.yml run **49278536975 SUCCESS** +
+  package.yml run **49278536920 SUCCESS**. Release published (not draft,
+  not prerelease) at 2026-12-14T11:55:03Z with **11 assets** verified via
+  `gh release view v0.8.1 --json assets`: rubric-x86_64.AppImage, rubric.msi,
+  rubric-macos.dmg, rubric-macos-arm64.zip, rubric-linux-x86_64.tar.gz,
+  rubric-linux-x86_64.zip, rubric-linux-arm64.zip, rubric-windows-x86_64.zip,
+  SHA256SUMS, SHA256SUMS.txt, SHA256SUMS.txt.minisign. Release notes from
+  CHANGELOG [0.8.1] + honest-zero token block.
+- **Token ledger**: PR #330 open (docs/tokens.json 0.8.1 entry, honest zero).
+- Train complete per docs/specs/v0.8.1-release.spec.md. All 6 spec slices
+  (P1-P6) landed.
