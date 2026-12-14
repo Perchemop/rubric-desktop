@@ -160,8 +160,10 @@ fn rasterize_mesh(
                             let v = v.clamp(0.0, 1.0);
                             let tw = tex_img.resolution()[0];
                             let th = tex_img.resolution()[1];
-                            let tx = ((u * (tw as f32 - 1.0)).round() as usize).min(tw.saturating_sub(1));
-                            let ty = ((v * (th as f32 - 1.0)).round() as usize).min(th.saturating_sub(1));
+                            let tx = ((u * (tw as f32 - 1.0)).round() as usize)
+                                .min(tw.saturating_sub(1));
+                            let ty = ((v * (th as f32 - 1.0)).round() as usize)
+                                .min(th.saturating_sub(1));
                             let tp = tex_img.pixels()[ty * tw + tx];
                             // Multiply tint (vertex colour) by texture.
                             tr = tr * tp.r() as f32 / 255.0;
