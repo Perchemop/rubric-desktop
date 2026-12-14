@@ -158,11 +158,11 @@ fn rasterize_mesh(
                             let v = v0.uv.y * w0 + v1.uv.y * w1 + v2.uv.y * w2;
                             let u = u.clamp(0.0, 1.0);
                             let v = v.clamp(0.0, 1.0);
-                            let tx = ((u * (tex_img.resolution()[0] as f32 - 1.0)).round() as usize)
-                                .min(tex_img.resolution()[0].saturating_sub(1));
-                            let ty = ((v * (tex_img.resolution()[1] as f32 - 1.0)).round() as usize)
-                                .min(tex_img.resolution()[1].saturating_sub(1));
-                            let tp = tex_img.pixels()[ty * tex_img.resolution()[0] + tx];
+                            let tw = tex_img.resolution()[0];
+                            let th = tex_img.resolution()[1];
+                            let tx = ((u * (tw as f32 - 1.0)).round() as usize).min(tw.saturating_sub(1));
+                            let ty = ((v * (th as f32 - 1.0)).round() as usize).min(th.saturating_sub(1));
+                            let tp = tex_img.pixels()[ty * tw + tx];
                             // Multiply tint (vertex colour) by texture.
                             tr = tr * tp.r() as f32 / 255.0;
                             tg = tg * tp.g() as f32 / 255.0;
@@ -187,7 +187,8 @@ fn rasterize_mesh(
                 let src_a = (accum_a * inv).clamp(0.0, 255.0) as u8;
 
                 // Src-over alpha blend onto destination.
-                let dst = &mut img.pixels_mut()[py as usize * img.resolution()[0] + px as usize];
+                let w = img.resolution()[0];
+                let dst = &mut img.pixels_mut()[py as usize * w + px as usize];
                 let sa = src_a as f32 / 255.0;
                 let da = dst.a() as f32 / 255.0;
                 let out_a = sa + da * (1.0 - sa);
@@ -352,13 +353,14 @@ pub(crate) fn render_page_to_png_bytes(
                     // changed region onto the image we already hold.
                     if let Some(base) = texture_images.get_mut(id) {
                         let src = arc.as_ref();
-                        for y in 0..src.resolution()[1] {
-                            for x in 0..src.resolution()[0] {
+                        let (sw, sh) = (src.resolution()[0], src.resolution()[1]);
+                        let (bw, bh) = (base.resolution()[0], base.resolution()[1]);
+                        for y in 0..sh {
+                            for x in 0..sw {
                                 let dx = pos[0] + x;
                                 let dy = pos[1] + y;
-                                if dx < base.resolution()[0] && dy < base.resolution()[1] {
-                                    base.pixels_mut()[dy * base.resolution()[0] + dx] =
-                                        src.pixels()[y * src.resolution()[0] + x];
+                                if dx < bw && dy < bh {
+                                    base.pixels_mut()[dy * bw + dx] = src.pixels()[y * sw + x];
                                 }
                             }
                         }
