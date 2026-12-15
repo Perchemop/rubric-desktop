@@ -300,6 +300,76 @@ pub(crate) fn draw_calibration_dialog(app: &mut RubricApp, ctx: &egui::Context) 
     app.draw_calibration_dialog(ctx);
 }
 
+/// Compare Project… dialog (v0.8.2 P1): summary header with the Added /
+/// Removed / Changed counts, an explicit "No differences" message when the
+/// diff is empty, and an inline error when the chosen file failed to load
+/// (R8: the current project stays untouched). Esc and the ✕ button close it.
+/// Section/row rendering is lane P2; the CSV export button is lane P3.
+pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
+    let Some(mut state) = app.ui.compare_dialog.take() else {
+        return;
+    };
+
+    let mut open = true;
+    let mut closed = false;
+
+    egui::Window::new("Compare Project")
+        .open(&mut open)
+        .resizable(true)
+        .min_size(egui::vec2(480.0, 260.0))
+        .default_size(egui::vec2(560.0, 360.0))
+        .show(ctx, |ui| {
+            // Esc closes the dialog (R7/AC3) without touching the project.
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                closed = true;
+            }
+
+            ui.horizontal(|ui| {
+                ui.label("Compared against:");
+                ui.strong(&state.chosen_name);
+            });
+            ui.separator();
+
+            if let Some(err) = &state.load_error {
+                // R8: inline load error, current project untouched.
+                ui.label(
+                    egui::RichText::new(format!("Could not load {}: {err}", state.chosen_name))
+                        .color(ui.visuals().error_fg_color),
+                );
+                ui.label("The current project is unchanged.");
+            } else {
+                let diff = &state.diff;
+                if diff.is_empty() {
+                    // R2/AC4: explicit empty message, never a blank panel.
+                    ui.label("No differences — the active documents are identical");
+                } else {
+                    // R3/AC1: summary header with N from DiffResult. Section
+                    // and row rendering lands in lane P2.
+                    ui.horizontal(|ui| {
+                        ui.strong(format!("Added ({})", diff.added.len()));
+                        ui.separator();
+                        ui.strong(format!("Removed ({})", diff.removed.len()));
+                        ui.separator();
+                        ui.strong(format!("Changed ({})", diff.changed.len()));
+                    });
+                }
+            }
+
+            ui.separator();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Close").clicked() {
+                    closed = true;
+                }
+            });
+        });
+
+    if !open || closed {
+        app.ui.compare_dialog = None;
+    } else {
+        app.ui.compare_dialog = Some(state);
+    }
+}
+
 /// Takeoff condition dialog (T8): create or edit a takeoff condition.
 /// Shows name, kind, height (WallSurface only), colour swatch, and notes.
 /// Esc = cancel, Enter = commit (on focused field).

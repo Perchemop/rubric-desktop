@@ -37,6 +37,21 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 app.import_pdf_dialog();
                 ui.close();
             }
+            // Compare Project… (v0.8.2 P1): needs an active document to diff
+            // against, so the entry is disabled with an explanatory hover
+            // text when the current project has none (spec §6).
+            let has_active_doc = app.active_doc().is_some();
+            if ui
+                .add_enabled(
+                    has_active_doc,
+                    egui::Button::new("Compare Project…"),
+                )
+                .on_disabled_hover_text("Open a project first")
+                .clicked()
+            {
+                app.open_compare_dialog();
+                ui.close();
+            }
             let total_markups: usize = app
                 .history
                 .current()
