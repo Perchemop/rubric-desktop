@@ -11,8 +11,8 @@ use crate::domain::markup::{
 };
 use crate::domain::{
     angle_degrees, format_value, Corner, GlyphBox, GlyphLine, GlyphRange, Markup, MarkupGeometry,
-    MarkupKind, MeasureKind, Project, Pt, Rect as DRect, ReviewStatus, StampPreset, StylePreset,
-    Tool,
+    MarkupKind, MeasureKind, Project, Pt, Rect as DRect, ReviewStatus, StampContent, StampPreset,
+    StylePreset, Tool,
 };
 
 use super::theme::{to_color32, TEXT_SIZE_BODY_SMALL, TEXT_SIZE_LARGE};
@@ -139,13 +139,32 @@ fn ink_stroke_ok(strokes: &[Vec<Pt>]) -> bool {
     point_count >= 2 && (point_count >= 3 || total_len >= 1.0)
 }
 
-/// Apply the active stamp preset to a freshly created stamp markup. Non-stamp
-/// markups pass through untouched.
-fn finish_markup(mut m: Markup, ui_state: &super::app::UiState) -> Markup {
+/// egui temp key for the custom stamp tool draft shared with the inspector
+/// picker (v0.8.3 R6). Same value as `inspector.rs`'s `CUSTOM_STAMP_TOOL_KEY`.
+const CUSTOM_STAMP_TOOL_KEY: &str = "rubric_custom_stamp_tool_draft";
+
+/// Apply the active stamp preset (and any validated custom text) to a freshly
+/// created stamp markup. Non-stamp markups pass through untouched.
+fn finish_markup(mut m: Markup, ui: &Ui, ui_state: &super::app::UiState) -> Markup {
     if m.kind == MarkupKind::Stamp {
         let preset = ui_state.active_stamp;
         let mut m = m.with_stamp(preset);
         m.style = m.style.with_stroke(preset.color());
+        // Custom stamp text (v0.8.3 R6): when the picker holds validated text,
+        // it becomes the drawn content (rendered amber, spec R8). Unvalidated
+        // or empty drafts are ignored, never panic, and the plain preset
+        // applies as before.
+        if let Some(text) = ui
+            .ctx()
+            .data(|d| d.get_temp::<String>(egui::Id::unique(CUSTOM_STAMP_TOOL_KEY)))
+        {
+            if let Ok(valid) = crate::domain::markup_stamp::validate_custom_stamp_text(&text) {
+                m.custom_stamp = Some(valid);
+                m.style = m
+                    .style
+                    .with_stroke(crate::domain::markup_stamp::CUSTOM_STAMP_COLOR);
+            }
+        }
         m
     } else if let Some(preset) = &ui_state.pending_style_preset {
         // Tool Chest apply-at-creation (v0.4 gap #7): style only. Author /
@@ -617,8 +636,10 @@ fn draw_markup(
         }
     }
 
-    // Stamp preset glyph (spec F-111): centred, colour-matched, shrink-to-fit.
+    // Stamp content (spec F-111; custom text v0.8.3 R8): centred,
+    // colour-matched, shrink-to-fit.
     if m.kind == MarkupKind::Stamp {
+        let content = m.stamp_content();
         if let Some(preset) = m.stamp {
             let sr = screen_rect_page_rotated(
                 m.bounds(),
@@ -630,9 +651,17 @@ fn draw_markup(
                 page.rotation,
             );
             if sr.width() >= 12.0 && sr.height() >= 12.0 {
-                let color = to_color32(preset.color());
+                // A custom-text stamp draws its stored text (spec R8);
+                // otherwise the preset's word or glyph.
+                let (drawn, color) = match &content {
+                    Some(StampContent::Custom { text }) => (
+                        text.as_str(),
+                        to_color32(crate::domain::markup_stamp::CUSTOM_STAMP_COLOR),
+                    ),
+                    _ => (preset.glyph(), to_color32(preset.color())),
+                };
                 match preset {
-                    StampPreset::Check => {
+                    StampPreset::Check if content.is_none() => {
                         // Drawn as strokes: the check glyph is not covered by the
                         // bundled fonts and would render as tofu on a bare system.
                         let c = sr.center();
@@ -646,7 +675,7 @@ fn draw_markup(
                         ];
                         painter.add(egui::Shape::line(pts, stroke));
                     }
-                    StampPreset::Cross => {
+                    StampPreset::Cross if content.is_none() => {
                         // Drawn as strokes: the cross glyph is not covered by the
                         // bundled fonts and would render as tofu on a bare system.
                         let c = sr.center();
@@ -661,7 +690,7 @@ fn draw_markup(
                         painter.add(egui::Shape::line(vec![c2, d], stroke));
                     }
                     _ => {
-                        let glyph = preset.glyph();
+                        let glyph = drawn;
                         let mut font_size = (sr.height() * 0.4).clamp(8.0, 64.0);
                         for _ in 0..8 {
                             let fid = FontId::proportional(font_size);
@@ -1990,7 +2019,7 @@ pub(crate) fn draw_canvas(
                             m.subject = preset.subject.clone();
                         }
                         m.status = preset.status;
-                        let m = finish_markup(m, ui_state);
+                        let m = finish_markup(m, ui, ui_state);
                         if let Some(doc) = project.active_mut() {
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
@@ -2019,6 +2048,7 @@ pub(crate) fn draw_canvas(
                             };
                             let m = finish_markup(
                                 Markup::new(page.index, kind, geom, author),
+                                ui,
                                 ui_state,
                             );
                             if let Some(doc) = project.active_mut() {
@@ -2070,6 +2100,7 @@ pub(crate) fn draw_canvas(
                                 };
                                 let m = finish_markup(
                                     Markup::new(page.index, kind, geom, author),
+                                    ui,
                                     ui_state,
                                 );
                                 if let Some(doc) = project.active_mut() {
@@ -2163,7 +2194,8 @@ pub(crate) fn draw_canvas(
                         // a safe default for kinds added in the future.
                         _ => MarkupGeometry::Bounds(DRect::new(pp.x, pp.y, 40.0 * inv, 24.0 * inv)),
                     };
-                    let m = finish_markup(Markup::new(page.index, kind, geom, author), ui_state);
+                    let m =
+                        finish_markup(Markup::new(page.index, kind, geom, author), ui, ui_state);
                     let new_id = m.id;
                     let is_text = matches!(kind, MarkupKind::Text | MarkupKind::Callout);
                     if let Some(doc) = project.active_mut() {
@@ -2273,7 +2305,8 @@ pub(crate) fn draw_canvas(
                         points: points.clone(),
                         closed: *closed,
                     };
-                    let m = finish_markup(Markup::new(page.index, *kind, geom, author), ui_state);
+                    let m =
+                        finish_markup(Markup::new(page.index, *kind, geom, author), ui, ui_state);
                     if let Some(doc) = project.active_mut() {
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
@@ -2302,8 +2335,11 @@ pub(crate) fn draw_canvas(
                             vertex: *v,
                             b: pp,
                         };
-                        let m =
-                            finish_markup(Markup::new(page.index, kind, geom, author), ui_state);
+                        let m = finish_markup(
+                            Markup::new(page.index, kind, geom, author),
+                            ui,
+                            ui_state,
+                        );
                         if let Some(doc) = project.active_mut() {
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
@@ -2345,7 +2381,8 @@ pub(crate) fn draw_canvas(
                         points: points.clone(),
                         closed: *closed,
                     };
-                    let m = finish_markup(Markup::new(page.index, *kind, geom, author), ui_state);
+                    let m =
+                        finish_markup(Markup::new(page.index, *kind, geom, author), ui, ui_state);
                     if let Some(doc) = project.active_mut() {
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
@@ -2373,8 +2410,11 @@ pub(crate) fn draw_canvas(
                             vertex: *v,
                             b: pp,
                         };
-                        let m =
-                            finish_markup(Markup::new(page.index, kind, geom, author), ui_state);
+                        let m = finish_markup(
+                            Markup::new(page.index, kind, geom, author),
+                            ui,
+                            ui_state,
+                        );
                         if let Some(doc) = project.active_mut() {
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
@@ -2568,6 +2608,7 @@ pub(crate) fn draw_canvas(
                             };
                             let m = finish_markup(
                                 Markup::new(page.index, kind, geom, author),
+                                ui,
                                 ui_state,
                             );
                             let new_id = m.id;
@@ -2607,6 +2648,7 @@ pub(crate) fn draw_canvas(
                             let geom = MarkupGeometry::Segment { a: start, b: end };
                             let m = finish_markup(
                                 Markup::new(page.index, kind, geom, author),
+                                ui,
                                 ui_state,
                             );
                             if let Some(doc) = project.active_mut() {
@@ -2638,8 +2680,11 @@ pub(crate) fn draw_canvas(
                             .active_tool
                             .to_kind()
                             .unwrap_or(MarkupKind::Highlight);
-                        let m =
-                            finish_markup(Markup::new(page.index, kind, geom, author), ui_state);
+                        let m = finish_markup(
+                            Markup::new(page.index, kind, geom, author),
+                            ui,
+                            ui_state,
+                        );
                         if let Some(doc) = project.active_mut() {
                             crate::ui::tool_chest::record_recent(ui_state, &m);
                             doc.add_markup(m);
@@ -2661,6 +2706,7 @@ pub(crate) fn draw_canvas(
                             let geom = MarkupGeometry::Ink { strokes };
                             let m = finish_markup(
                                 Markup::new(page.index, MarkupKind::Ink, geom, author),
+                                ui,
                                 ui_state,
                             );
                             if let Some(doc) = project.active_mut() {
@@ -2979,6 +3025,81 @@ mod tests {
     fn hit_tolerance_scales_with_zoom() {
         assert!((hit_tolerance_page(1.0) - 6.0).abs() < 1e-6);
         assert!((hit_tolerance_page(2.0) - 3.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn stamp_content_prefers_custom_text_over_preset() {
+        // Renderer assertion (spec R8, AC5): the drawn string of a custom-text
+        // stamp is the stored text, while a preset-only stamp keeps its word.
+        let mut custom = Markup::new(
+            0,
+            MarkupKind::Stamp,
+            MarkupGeometry::Bounds(DRect::new(0.0, 0.0, 40.0, 24.0)),
+            "t",
+        );
+        custom.stamp = Some(StampPreset::Approved);
+        custom.custom_stamp = Some("AS NOTED".to_string());
+        let content = custom.stamp_content().expect("custom stamp content");
+        assert_eq!(content.drawn_text(), "AS NOTED");
+        assert!(matches!(content, StampContent::Custom { .. }));
+        assert_eq!(
+            content.color(),
+            crate::domain::markup_stamp::CUSTOM_STAMP_COLOR
+        );
+
+        let mut preset_only = Markup::new(
+            0,
+            MarkupKind::Stamp,
+            MarkupGeometry::Bounds(DRect::new(0.0, 0.0, 40.0, 24.0)),
+            "t",
+        );
+        preset_only.stamp = Some(StampPreset::Approved);
+        let content = preset_only.stamp_content().expect("preset stamp content");
+        assert_eq!(content.drawn_text(), "APPROVED");
+        assert_eq!(content.color(), StampPreset::Approved.color());
+
+        // A legacy stamp without a preset draws nothing (no content).
+        let blank = Markup::new(
+            0,
+            MarkupKind::Stamp,
+            MarkupGeometry::Bounds(DRect::new(0.0, 0.0, 40.0, 24.0)),
+            "t",
+        );
+        assert!(blank.stamp_content().is_none());
+    }
+
+    #[test]
+    fn custom_stamp_field_round_trips_through_serde() {
+        // Spec R7 / AC5: Custom stamps roundtrip through save/load; v0.8.2
+        // files (no custom_stamp field) load unchanged via the serde default.
+        let mut m = Markup::new(
+            0,
+            MarkupKind::Stamp,
+            MarkupGeometry::Bounds(DRect::new(0.0, 0.0, 40.0, 24.0)),
+            "t",
+        );
+        m.stamp = Some(StampPreset::Approved);
+        m.custom_stamp = Some("HOLD".to_string());
+        let json = serde_json::to_string(&m).expect("serialize markup");
+        let back: Markup = serde_json::from_str(&json).expect("deserialize markup");
+        assert_eq!(back.custom_stamp.as_deref(), Some("HOLD"));
+        assert_eq!(back.stamp, Some(StampPreset::Approved));
+
+        // v0.8.2 markup JSON has no custom_stamp field. The geometry uses
+        // serde's externally tagged enum form ("bounds": {x, y, w, h}).
+        let legacy = format!(
+            "{{\"id\":\"{}\",\"page\":0,\"kind\":\"stamp\",\"geometry\":{{\"bounds\":{{\"x\":0.0,\"y\":0.0,\"w\":40.0,\"h\":24.0}}}},\"style\":{},\"author\":\"t\",\"subject\":\"Stamp\",\"stamp\":\"approved\",\"created\":\"2026-01-01T00:00:00Z\",\"modified\":\"2026-01-01T00:00:00Z\"}}",
+            uuid::Uuid::new_v4(),
+            serde_json::to_string(&crate::domain::MarkupKind::Stamp.default_style())
+                .expect("style json")
+        );
+        let back: Markup = serde_json::from_str(&legacy).expect("v0.8.2 markup deserializes");
+        assert_eq!(back.stamp, Some(StampPreset::Approved));
+        assert_eq!(back.custom_stamp, None);
+        assert!(matches!(
+            back.stamp_content(),
+            Some(StampContent::Preset { .. })
+        ));
     }
 
     #[test]
