@@ -27,9 +27,7 @@ const CUSTOM_STAMP_INSPECTOR_KEY: &str = "rubric_custom_stamp_inspector_draft";
 
 fn custom_stamp_tool_draft(ui: &Ui) -> String {
     ui.ctx()
-        .data(|d| {
-            d.get_temp::<String>(egui::Id::new(CUSTOM_STAMP_TOOL_KEY))
-        })
+        .data(|d| d.get_temp::<String>(egui::Id::new(CUSTOM_STAMP_TOOL_KEY)))
         .unwrap_or_default()
 }
 
@@ -528,8 +526,8 @@ pub(crate) fn draw_inspector(
                     .desired_width(140.0)
                     .show(ui);
                 set_custom_stamp_tool_draft(ui, draft.clone());
-                let enter = response.response.has_focus()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let enter =
+                    response.response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if response.response.lost_focus() || enter {
                     match validate_custom_stamp_text(&draft) {
                         Ok(text) => {
@@ -788,9 +786,7 @@ pub(crate) fn draw_inspector(
                             let mut draft = ui
                                 .ctx()
                                 .data(|d| {
-                                    d.get_temp::<String>(egui::Id::new(
-                                        CUSTOM_STAMP_INSPECTOR_KEY,
-                                    ))
+                                    d.get_temp::<String>(egui::Id::new(CUSTOM_STAMP_INSPECTOR_KEY))
                                 })
                                 .unwrap_or_else(|| m.custom_stamp.clone().unwrap_or_default());
                             let response = egui::TextEdit::singleline(&mut draft)
@@ -1445,14 +1441,12 @@ pub(crate) fn draw_inspector(
             .desired_width(140.0)
             .show(ui);
         set_custom_stamp_tool_draft(ui, draft.clone());
-        let enter =
-            response.response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let enter = response.response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if response.response.lost_focus() || enter {
             match validate_custom_stamp_text(&draft) {
                 Ok(text) => {
                     set_custom_stamp_tool_draft(ui, text);
-                    ui_state
-                        .set_status(StatusKind::Success, "Custom stamp text set for the tool");
+                    ui_state.set_status(StatusKind::Success, "Custom stamp text set for the tool");
                 }
                 Err(reason) => {
                     ui_state.set_status(

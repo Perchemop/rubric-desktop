@@ -154,12 +154,15 @@ fn finish_markup(mut m: Markup, ui: &Ui, ui_state: &super::app::UiState) -> Mark
         // it becomes the drawn content (rendered amber, spec R8). Unvalidated
         // or empty drafts are ignored, never panic, and the plain preset
         // applies as before.
-        if let Some(text) = ui.ctx().data(|d| {
-            d.get_temp::<String>(egui::Id::new(CUSTOM_STAMP_TOOL_KEY))
-        }) {
+        if let Some(text) = ui
+            .ctx()
+            .data(|d| d.get_temp::<String>(egui::Id::new(CUSTOM_STAMP_TOOL_KEY)))
+        {
             if let Ok(valid) = crate::domain::markup_stamp::validate_custom_stamp_text(&text) {
                 m.custom_stamp = Some(valid);
-                m.style = m.style.with_stroke(crate::domain::markup_stamp::CUSTOM_STAMP_COLOR);
+                m.style = m
+                    .style
+                    .with_stroke(crate::domain::markup_stamp::CUSTOM_STAMP_COLOR);
             }
         }
         m
@@ -2191,11 +2194,8 @@ pub(crate) fn draw_canvas(
                         // a safe default for kinds added in the future.
                         _ => MarkupGeometry::Bounds(DRect::new(pp.x, pp.y, 40.0 * inv, 24.0 * inv)),
                     };
-                    let m = finish_markup(
-                        Markup::new(page.index, kind, geom, author),
-                        ui,
-                        ui_state,
-                    );
+                    let m =
+                        finish_markup(Markup::new(page.index, kind, geom, author), ui, ui_state);
                     let new_id = m.id;
                     let is_text = matches!(kind, MarkupKind::Text | MarkupKind::Callout);
                     if let Some(doc) = project.active_mut() {
@@ -2305,11 +2305,8 @@ pub(crate) fn draw_canvas(
                         points: points.clone(),
                         closed: *closed,
                     };
-                    let m = finish_markup(
-                        Markup::new(page.index, *kind, geom, author),
-                        ui,
-                        ui_state,
-                    );
+                    let m =
+                        finish_markup(Markup::new(page.index, *kind, geom, author), ui, ui_state);
                     if let Some(doc) = project.active_mut() {
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
@@ -2384,11 +2381,8 @@ pub(crate) fn draw_canvas(
                         points: points.clone(),
                         closed: *closed,
                     };
-                    let m = finish_markup(
-                        Markup::new(page.index, *kind, geom, author),
-                        ui,
-                        ui_state,
-                    );
+                    let m =
+                        finish_markup(Markup::new(page.index, *kind, geom, author), ui, ui_state);
                     if let Some(doc) = project.active_mut() {
                         crate::ui::tool_chest::record_recent(ui_state, &m);
                         doc.add_markup(m);
@@ -3048,7 +3042,10 @@ mod tests {
         let content = custom.stamp_content().expect("custom stamp content");
         assert_eq!(content.drawn_text(), "AS NOTED");
         assert!(matches!(content, StampContent::Custom { .. }));
-        assert_eq!(content.color(), crate::domain::markup_stamp::CUSTOM_STAMP_COLOR);
+        assert_eq!(
+            content.color(),
+            crate::domain::markup_stamp::CUSTOM_STAMP_COLOR
+        );
 
         let mut preset_only = Markup::new(
             0,

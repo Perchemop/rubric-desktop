@@ -40,7 +40,10 @@ impl std::fmt::Display for StampValidationError {
                 "stamp text is {len} characters (maximum {CUSTOM_STAMP_MAX_CHARS})"
             ),
             StampValidationError::ControlChars => {
-                write!(f, "stamp text must not contain newlines or control characters")
+                write!(
+                    f,
+                    "stamp text must not contain newlines or control characters"
+                )
             }
         }
     }
