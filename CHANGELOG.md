@@ -4,6 +4,36 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ## [Unreleased]
 
+v0.8.2 work in progress (spec: docs/specs/v0.8.2-release.spec.md). Adds the
+File > Compare Project... dialog (R-V02-02), its CSV export, and inspector
+accessibility labels.
+
+### Added
+
+- **P1 — compare dialog skeleton (PR #334)**: File > Compare Project... opens
+  a file picker filtered to `.rubric.json`, loads the chosen project and
+  computes a diff against the active document (`domain/diff.rs::diff_projects`),
+  with summary counts; an empty diff shows an explicit "No differences"
+  message.
+- **P2 — diff result rendering (PR #335)**: Added / Removed / Changed sections
+  grouped by page; rows show kind, author, subject and status (changed rows
+  also show before -> after status); clicking a row jumps to that page and
+  selects the markup when it still exists; Esc closes the dialog; AccessKit
+  labels on dialog and rows; removed rows report that the markup no longer
+  exists in the current project.
+- **P3 — diff CSV export (PR #336)**: `data/export.rs::write_diff_csv` writes
+  the diff as an RFC 4180 CSV via an atomic temp-file write (same pattern as
+  `write_quantities_csv`); columns:
+  `change,page,kind,author,subject,status_before,status_after,id`. Library API
+  this release; the dialog button wiring is a follow-up slice.
+
+### Fixed
+
+- **P4 — inspector accessibility labels**: project name and document title
+  fields, layer name field, batch-status and fill-mode combos, dash-pattern
+  combo, and opacity/stroke-width sliders are named for screen readers
+  (egui_kittest accessibility check passes without disabling it).
+
 ## [0.8.1] - 2026-12-14
 
 Maintenance release (spec: docs/specs/v0.8.1-release.spec.md). Dependency and

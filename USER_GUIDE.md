@@ -99,7 +99,34 @@ the Tool Chest (View ▸ Show Tool Chest) and apply it to any selection.
 
 ---
 
-## 5. Exporting (the source PDF is never modified)
+## 5. Compare projects
+
+Compare the current project against another `.rubric.json` (for example, a
+saved copy from an earlier review round) to see what changed.
+
+**Open the dialog.** File > Compare Project…, then pick the second
+`.rubric.json`. The File menu entry is disabled until a project with an active
+document is open.
+
+**Read the result.** The dialog shows three sections — Added (N), Removed
+(N), Changed (N) — each grouped by page. Rows show kind, author, subject and
+status; changed rows also show the before -> after status when it differs. If
+the two projects are identical, the dialog says so explicitly instead of
+showing blank sections.
+
+**Jump to a markup.** Click an Added or Changed row and Rubric switches to
+that page, selects the markup, and closes the dialog. Removed rows are
+report-only: the status bar tells you that markup no longer exists in the
+current project. Esc or the close button dismisses the dialog at any time.
+
+**Export to CSV.** The diff can be written as an RFC 4180 CSV
+(`write_diff_csv` in `data/export.rs`) for audit records. This release ships
+it as a library API only; wiring an Export diff CSV button into the dialog is
+a follow-up slice.
+
+---
+
+## 6. Exporting (the source PDF is never modified)
 
 **Flattened PDF.** File ▸ Export PDF… bakes your markups onto a copy of the
 source PDF, including any Bates stamps. Choose "Export Page to PDF…" for one
@@ -115,7 +142,7 @@ markups, grouped by status, author, or subject.
 
 ---
 
-## 6. Bates numbering (legal stamping)
+## 7. Bates numbering (legal stamping)
 
 View ▸ Tool Chest … no — Bates lives in the Inspector ▸ Settings tab. Enable
 Bates numbering, set a prefix/suffix, start number, digit padding, corner
@@ -125,7 +152,7 @@ touched.
 
 ---
 
-## 7. Canvas navigation
+## 8. Canvas navigation
 
 - **Zoom:** wheel up/down, or View ▸ Zoom In / Out / Fit Page
   (`Ctrl++` / `Ctrl+-` / `Ctrl+0`), or the 50 / 100 / 200 % presets.
@@ -135,7 +162,7 @@ touched.
 
 ---
 
-## 8. Keyboard shortcuts at a glance
+## 9. Keyboard shortcuts at a glance
 
 Open Help ▸ Keyboard Shortcuts… for the full list. The most used:
 
@@ -149,7 +176,7 @@ Open Help ▸ Keyboard Shortcuts… for the full list. The most used:
 
 ---
 
-## 9. Accessibility
+## 10. Accessibility
 
 Rubric supports light, dark, and high-contrast themes (View ▸ Theme / View ▸
 High Contrast). All toolbar buttons and context-menu items are named for
@@ -158,7 +185,7 @@ keyboard without touching the mouse.
 
 ---
 
-## 10. Files & locations
+## 11. Files & locations
 
 - **Project file:** `.rubric.json` — your markups, scale, and preferences.
 - **Source PDF:** referenced by path, never modified.
