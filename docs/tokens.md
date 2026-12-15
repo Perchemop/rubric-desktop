@@ -29,6 +29,11 @@ provider-export path in `scripts/fetch-token-usage.py` cannot return real
 numbers; it is retained only as a manual-override hook
 (`release_tokens` workflow_dispatch input or `RELEASE_TOKENS` variable).
 Releases before v0.8.1 predate local metering, so they stay at honest zero.
+The 0.8.2 release window is staged in
+`scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.2"]`, start
+2026-12-14T11:55:03Z); its end bound is a placeholder until the v0.8.2
+publish time exists — fill it in at release before running
+`measure-token-usage.py 0.8.2`.
 
 ## Releases
 
