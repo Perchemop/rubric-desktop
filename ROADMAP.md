@@ -62,6 +62,7 @@ Small, low-risk completions; each its own Task + release.
 
 - [x] v0.2-01 domain foundation: Markups List (filter/sort/group), style presets, project diff (R-V02-01/02) — CI `40304244261`
 - [x] v0.2-02 Markups List UI: resizable panel with search/status/author/subject/layer filters, all sorts and group modes, row selection + page jump, View toggle (R-V02-01) — PR #34
+- [x] Compare Project UI (R-V02-02 diff half): File > Compare Project... dialog — pick a second `.rubric.json`, Added/Removed/Changed sections grouped by page, click-to-jump rows; shipped in v0.8.2 (spec `docs/specs/v0.8.2-release.spec.md`, PRs #334/#335; `write_diff_csv` CSV export library API in PR #336)
 - [x] F-114: copy properties → apply style to other markups — v0.2-03 (visual style only, locked targets skipped, one snapshot)
 - [x] F-115: z-order (bring forward / send backward / to front / to back) — v0.2-03 (page-scoped, boundary no-ops)
 - [x] F-502: wire the existing `store::autosave` into the app loop (interval + status) — v0.2-04 (File > Auto-save, dirty-only, one write per interval)
