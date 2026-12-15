@@ -383,10 +383,11 @@ pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                 // v0.8.3 P1 (spec R1/R2): export the diff as CSV. Only
                 // enabled with a loaded, non-empty diff; hidden otherwise so
                 // the error/empty states stay uncluttered.
-                if state.load_error.is_none() && !state.diff.is_empty() {
-                    if ui.button("Export diff CSV...").clicked() {
-                        export_clicked = true;
-                    }
+                if state.load_error.is_none()
+                    && !state.diff.is_empty()
+                    && ui.button("Export diff CSV...").clicked()
+                {
+                    export_clicked = true;
                 }
             });
         });
