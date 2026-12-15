@@ -998,8 +998,7 @@ mod tests {
 
         let lines: Vec<&str> = content.lines().collect();
         assert_eq!(
-            lines[0],
-            "change,page,kind,author,subject,status_before,status_after,id",
+            lines[0], "change,page,kind,author,subject,status_before,status_after,id",
             "header must match spec AC6"
         );
         // Row count = added + removed + changed (AC6).
@@ -1080,7 +1079,10 @@ mod tests {
 
         let result = write_diff_csv(&nonexistent, &diff);
         assert!(result.is_err(), "should fail on nonexistent directory");
-        assert!(!nonexistent.exists(), "main file must not exist after failure");
+        assert!(
+            !nonexistent.exists(),
+            "main file must not exist after failure"
+        );
         let tmp = nonexistent.with_extension("csv.tmp");
         assert!(!tmp.exists(), "temp file must not remain after failure");
     }
