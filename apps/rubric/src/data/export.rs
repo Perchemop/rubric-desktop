@@ -296,7 +296,7 @@ pub fn write_diff_csv(
             .or_else(|| change.before.as_ref().map(|r| r.page))
             .unwrap_or(0);
         let (kind, author, subject) = match (&change.before, &change.after) {
-            (Some(b), Some(a)) => (a.kind.label(), a.author.clone(), a.subject.clone()),
+            (Some(_), Some(a)) => (a.kind.label(), a.author.clone(), a.subject.clone()),
             (Some(b), None) => (b.kind.label(), b.author.clone(), b.subject.clone()),
             (None, Some(a)) => (a.kind.label(), a.author.clone(), a.subject.clone()),
             (None, None) => continue,
