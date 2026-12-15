@@ -219,6 +219,136 @@ pub fn write_quantities_csv(
     Ok(())
 }
 
+/// Write a project diff as RFC 4180 compliant CSV (v0.8.2 P3).
+///
+/// Columns: `change,page,kind,author,subject,status_before,status_after,id`
+/// - `change` is `added`, `removed`, or `changed`
+/// - `status_before`/`status_after` are empty for added/removed rows; for
+///   changed rows they carry the before / after review status
+/// - Fields containing `"`, `,`, LF or CR are quoted with doubled quotes
+/// - Uses LF line endings (consistent with platform)
+/// - Atomic write: temp file + rename, mirroring [`write_quantities_csv`],
+///   and the temp file is removed on every error path (no partial file)
+pub fn write_diff_csv(
+    path: &Path,
+    diff: &crate::domain::diff::DiffResult,
+) -> Result<(), DataError> {
+    use std::io::Write;
+
+    let mut content = String::new();
+
+    // Header (spec AC6).
+    content.push_str("change,page,kind,author,subject,status_before,status_after,id\n");
+
+    let push_row = |content: &mut String,
+                    change: &str,
+                    page: usize,
+                    kind: &str,
+                    author: &str,
+                    subject: &str,
+                    status_before: &str,
+                    status_after: &str,
+                    id: uuid::Uuid| {
+        content.push_str(&format!(
+            "{},{},{},{},{},{},{},{}\n",
+            format_csv_field(change),
+            page + 1,
+            format_csv_field(kind),
+            format_csv_field(author),
+            format_csv_field(subject),
+            format_csv_field(status_before),
+            format_csv_field(status_after),
+            id
+        ));
+    };
+
+    for row in &diff.added {
+        push_row(
+            &mut content,
+            "added",
+            row.page,
+            row.kind.label(),
+            &row.author,
+            &row.subject,
+            "",
+            row.status.label(),
+            row.id,
+        );
+    }
+    for row in &diff.removed {
+        push_row(
+            &mut content,
+            "removed",
+            row.page,
+            row.kind.label(),
+            &row.author,
+            &row.subject,
+            row.status.label(),
+            "",
+            row.id,
+        );
+    }
+    for change in &diff.changed {
+        let page = change
+            .after
+            .as_ref()
+            .map(|r| r.page)
+            .or_else(|| change.before.as_ref().map(|r| r.page))
+            .unwrap_or(0);
+        let (kind, author, subject) = match (&change.before, &change.after) {
+            (Some(b), Some(a)) => (a.kind.label(), a.author.clone(), a.subject.clone()),
+            (Some(b), None) => (b.kind.label(), b.author.clone(), b.subject.clone()),
+            (None, Some(a)) => (a.kind.label(), a.author.clone(), a.subject.clone()),
+            (None, None) => continue,
+        };
+        let status_before = change
+            .before
+            .as_ref()
+            .map(|r| r.status.label())
+            .unwrap_or("");
+        let status_after = change
+            .after
+            .as_ref()
+            .map(|r| r.status.label())
+            .unwrap_or("");
+        push_row(
+            &mut content,
+            "changed",
+            page,
+            kind,
+            &author,
+            &subject,
+            status_before,
+            status_after,
+            change.id,
+        );
+    }
+
+    // Atomic write: write to temp file then rename (NFR3), same pattern as
+    // write_quantities_csv; the temp sibling is removed on error.
+    let tmp = path.with_extension(format!(
+        "{}.tmp",
+        path.extension()
+            .map(|e| e.to_string_lossy().to_string())
+            .unwrap_or_default()
+    ));
+
+    let write_result = (|| -> Result<(), DataError> {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+
+    if let Err(e) = write_result {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -807,5 +937,151 @@ mod tests {
             std::process::id(),
             uuid::Uuid::new_v4()
         ))
+    }
+
+    // =========================================================================
+    // v0.8.2 P3: write_diff_csv tests (AC6: header + row count = added+removed+changed)
+    // =========================================================================
+
+    fn temp_diff_csv_path() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "rubric_diff_{}_{}.csv",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ))
+    }
+
+    fn sample_diff() -> crate::domain::diff::DiffResult {
+        use crate::domain::diff::{DiffResult, MarkupChange, MarkupSummaryRow};
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
+
+        let mut doc = crate::domain::document::Document::empty("chosen");
+        doc.add_markup(Markup::new(
+            0,
+            MarkupKind::Highlight,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 1.0, 1.0)),
+            "Alice",
+        ));
+        let base = MarkupSummaryRow::from_markup(&doc.markups[0]);
+
+        let mut added = base.clone();
+        added.id = uuid::Uuid::new_v4();
+        added.subject = "new, note".to_string(); // comma forces quoting
+
+        let mut removed = base.clone();
+        removed.id = uuid::Uuid::new_v4();
+        removed.status = ReviewStatus::Rejected;
+
+        let mut after = base.clone();
+        after.status = ReviewStatus::Approved;
+        let changed = MarkupChange {
+            id: base.id,
+            before: Some(base.clone()),
+            after: Some(after),
+        };
+
+        DiffResult {
+            added: vec![added],
+            removed: vec![removed],
+            changed: vec![changed],
+        }
+    }
+
+    #[test]
+    fn diff_csv_header_and_row_count() {
+        let diff = sample_diff();
+        let path = temp_diff_csv_path();
+
+        write_diff_csv(&path, &diff).expect("write diff CSV");
+        let content = fs::read_to_string(&path).expect("read diff CSV");
+
+        let lines: Vec<&str> = content.lines().collect();
+        assert_eq!(
+            lines[0],
+            "change,page,kind,author,subject,status_before,status_after,id",
+            "header must match spec AC6"
+        );
+        // Row count = added + removed + changed (AC6).
+        assert_eq!(
+            lines.len(),
+            1 + diff.added.len() + diff.removed.len() + diff.changed.len(),
+            "row count must equal added+removed+changed plus header"
+        );
+
+        let added = lines[1];
+        assert!(
+            added.starts_with("added,1,Highlight,Alice,\"new, note\",,Open,"),
+            "added row: page 1-based, subject quoted, status in status_after: {added}"
+        );
+        let removed = lines[2];
+        assert!(
+            removed.starts_with("removed,1,Highlight,Alice,Highlight,Rejected,,"),
+            "removed row: status in status_before, status_after empty: {removed}"
+        );
+        let changed = lines[3];
+        assert!(
+            changed.starts_with("changed,1,Highlight,Alice,Highlight,Open,Approved,"),
+            "changed row carries before and after status: {changed}"
+        );
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn diff_csv_quotes_fields_with_special_characters() {
+        use crate::domain::diff::{DiffResult, MarkupSummaryRow};
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind};
+
+        let mut doc = crate::domain::document::Document::empty("chosen");
+        doc.add_markup(Markup::new(
+            2,
+            MarkupKind::Callout,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 1.0, 1.0)),
+            "Bob \"Bobby\", Jr.",
+        ));
+        let mut row = MarkupSummaryRow::from_markup(&doc.markups[0]);
+        row.subject = "line1\nline2".to_string(); // embedded newline
+        let diff = DiffResult {
+            added: vec![row],
+            removed: vec![],
+            changed: vec![],
+        };
+        let path = temp_diff_csv_path();
+
+        write_diff_csv(&path, &diff).expect("write diff CSV");
+        let raw = fs::read_to_string(&path).expect("read diff CSV");
+
+        // RFC 4180: quotes doubled, field wrapped in quotes.
+        assert!(
+            raw.contains("\"Bob \"\"Bobby\"\", Jr.\""),
+            "author with quotes and comma must be quoted with doubled quotes: {raw}"
+        );
+        assert!(
+            raw.contains("\"line1\nline2\""),
+            "subject with newline must be quoted: {raw}"
+        );
+        // Page is written 1-based.
+        assert!(
+            raw.contains(",3,Callout,"),
+            "page 2 (0-based) must be written as 3: {raw}"
+        );
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn diff_csv_failed_write_leaves_no_partial_file() {
+        let diff = sample_diff();
+        let nonexistent = std::env::temp_dir()
+            .join("rubric_nonexistent_dir_xyz_diff")
+            .join("diff.csv");
+
+        let result = write_diff_csv(&nonexistent, &diff);
+        assert!(result.is_err(), "should fail on nonexistent directory");
+        assert!(!nonexistent.exists(), "main file must not exist after failure");
+        let tmp = nonexistent.with_extension("csv.tmp");
+        assert!(!tmp.exists(), "temp file must not remain after failure");
     }
 }
