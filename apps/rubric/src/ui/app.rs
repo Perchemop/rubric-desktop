@@ -175,6 +175,22 @@ pub(crate) struct ReportExportUi {
     pub(crate) total_markups: usize,
 }
 
+/// Session-only state for the File ▸ Compare Project… dialog (v0.8.2 P1).
+/// UI-only, never serialized: it holds the last chosen file's display name,
+/// the computed diff, and any inline load error. P2 renders the sections
+/// from `diff` via its `added_by_page`/`removed_by_page`/`changed_by_page`.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CompareDialogState {
+    /// File NAME (never the full path) of the chosen project, shown in the
+    /// dialog header and used in status messages (NFR2: no paths in toasts).
+    pub(crate) chosen_name: String,
+    /// The computed diff between the current project and the chosen one.
+    pub(crate) diff: crate::domain::diff::DiffResult,
+    /// Inline load error (R8): set when `load_project` failed; the current
+    /// project is left untouched in that case.
+    pub(crate) load_error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct UiState {
     pub(crate) selected: HashSet<uuid::Uuid>,
@@ -363,6 +379,10 @@ pub(crate) struct UiState {
     pub(crate) recent_tools: Vec<StylePreset>,
     /// Max recent entries (persisted via prefs; seeded at startup).
     pub(crate) tool_chest_max_recents: usize,
+    /// Open Compare Project… dialog, if any (v0.8.2 P1). Set by the File menu;
+    /// drawn as a window by app_dialogs::draw_compare_dialog. UI-only, never
+    /// serialized.
+    pub(crate) compare_dialog: Option<CompareDialogState>,
 }
 
 impl UiState {
@@ -454,6 +474,7 @@ impl Default for UiState {
             tool_chest_set_delete: None,
             recent_tools: Vec::new(),
             tool_chest_max_recents: 8,
+            compare_dialog: None,
         }
     }
 }
@@ -2621,6 +2642,60 @@ impl RubricApp {
         true
     }
 
+    /// Open the File ▸ Compare Project… dialog (v0.8.2 P1): pick a second
+    /// `.rubric.json`, load it via `data::store::load_project`, and compute
+    /// `diff_projects(current, chosen)`. A failed load keeps the current
+    /// project untouched and surfaces the error inline in the dialog (R8);
+    /// status messages use the file NAME only, never the full path (NFR2).
+    pub(crate) fn open_compare_dialog(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Rubric project", &["rubric.json"])
+            .pick_file()
+        else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.to_string_lossy().to_string());
+        match load_project(&path) {
+            Ok(chosen) => {
+                let diff = crate::domain::diff::diff_projects(self.history.current(), &chosen);
+                self.ui.compare_dialog = Some(CompareDialogState {
+                    chosen_name: name.clone(),
+                    diff,
+                    load_error: None,
+                });
+                let (a, r, c) = (
+                    self.ui.compare_dialog.as_ref().unwrap().diff.added.len(),
+                    self.ui.compare_dialog.as_ref().unwrap().diff.removed.len(),
+                    self.ui.compare_dialog.as_ref().unwrap().diff.changed.len(),
+                );
+                if a + r + c == 0 {
+                    self.set_status(
+                        StatusKind::Info,
+                        format!("Compared {name} — no differences"),
+                    );
+                } else {
+                    self.set_status(
+                        StatusKind::Info,
+                        format!("Compared {name} — {a} added, {r} removed, {c} changed"),
+                    );
+                }
+            }
+            Err(e) => {
+                // R8: inline error, current project untouched. Still open the
+                // dialog so the error is visible in context rather than only
+                // as a transient status line.
+                self.ui.compare_dialog = Some(CompareDialogState {
+                    chosen_name: name,
+                    diff: crate::domain::diff::DiffResult::default(),
+                    load_error: Some(format!("{e}")),
+                });
+            }
+        }
+    }
+
     /// Open (or re-open) a project file, replacing the current session.
     pub(crate) fn open_project_path(&mut self, path: PathBuf) {
         if !path.exists() {
@@ -3569,6 +3644,8 @@ impl RubricApp {
         // Dialog drawing code extracted to ui/app_dialogs.rs
         app_dialogs::draw_calibration_dialog(self, ui.ctx());
         app_dialogs::draw_takeoff_dialog(self, ui.ctx());
+        // Compare Project… dialog (v0.8.2 P1): summary counts skeleton.
+        app_dialogs::draw_compare_dialog(self, ui.ctx());
         app_dialogs::draw_about_window(self, ui.ctx());
         app_dialogs::draw_keyboard_shortcuts(self, ui.ctx());
         app_dialogs::draw_user_guide(self, ui.ctx());
@@ -4258,6 +4335,142 @@ mod kittest_tests {
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
         harness.snapshot("shell_empty_state");
+    }
+
+    /// v0.8.2 P1 (AC1/AC4): with a non-empty diff the compare dialog shows the
+    /// summary header "Added (N) / Removed (N) / Changed (N)"; with an empty
+    /// diff it shows the explicit "No differences" message — never a blank
+    /// panel (R2). Esc closes the dialog and leaves the project untouched
+    /// (AC3).
+    #[test]
+    fn compare_dialog_summary_and_empty_and_esc() {
+        use crate::domain::diff::{diff_projects, DiffResult, MarkupChange, MarkupSummaryRow};
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        // Build a non-empty diff: one added row, one removed row, one change.
+        let mut added_doc = crate::domain::Document::empty("chosen");
+        added_doc.add_markup(Markup::new(
+            0,
+            MarkupKind::Highlight,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 1.0, 1.0)),
+            "Bob",
+        ));
+        let mut row = MarkupSummaryRow::from_markup(&added_doc.markups[0]);
+        row.subject = "new note".to_string();
+        let before = MarkupSummaryRow::from_markup(&added_doc.markups[0]);
+        let mut after = before.clone();
+        after.status = ReviewStatus::Approved;
+        let diff = DiffResult {
+            added: vec![row],
+            removed: vec![before.clone()],
+            changed: vec![MarkupChange {
+                id: before.id,
+                before: Some(before.clone()),
+                after: Some(after),
+            }],
+        };
+        let _ = diff_projects; // keep the import used on all toolchains
+        app.ui.compare_dialog = Some(CompareDialogState {
+            chosen_name: "round2.rubric.json".to_string(),
+            diff,
+            load_error: None,
+        });
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        assert!(
+            harness
+                .query_all(By::new().label("Added (1)"))
+                .next()
+                .is_some(),
+            "summary header shows Added (1)"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Removed (1)"))
+                .next()
+                .is_some(),
+            "summary header shows Removed (1)"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Changed (1)"))
+                .next()
+                .is_some(),
+            "summary header shows Changed (1)"
+        );
+        drop(harness);
+
+        // Empty diff → explicit "No differences" message (AC4).
+        app.ui.compare_dialog = Some(CompareDialogState {
+            chosen_name: "same.rubric.json".to_string(),
+            diff: DiffResult::default(),
+            load_error: None,
+        });
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness
+                .query_all(By::new().label("No differences — the active documents are identical"))
+                .next()
+                .is_some(),
+            "empty diff shows the explicit No differences message"
+        );
+
+        // Esc closes the dialog (AC3) and the project is unchanged.
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+        assert!(
+            harness
+                .query_all(By::new().label("Compare Project"))
+                .next()
+                .is_none(),
+            "Esc closes the compare dialog"
+        );
+        drop(harness);
+        assert!(app.ui.compare_dialog.is_none());
+    }
+
+    /// v0.8.2 P1 (AC5/R8): a failed load shows the inline error in the dialog
+    /// and keeps the current project untouched.
+    #[test]
+    fn compare_dialog_inline_load_error() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let markups_before = app.active_doc().map(|d| d.markups.len()).unwrap_or(0);
+        app.ui.compare_dialog = Some(CompareDialogState {
+            chosen_name: "corrupt.rubric.json".to_string(),
+            diff: crate::domain::diff::DiffResult::default(),
+            load_error: Some("Serialization error: bad json".to_string()),
+        });
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness
+                .query_all(
+                    By::new()
+                        .label("Could not load corrupt.rubric.json: Serialization error: bad json")
+                )
+                .next()
+                .is_some(),
+            "inline load error names the file by NAME only"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("The current project is unchanged."))
+                .next()
+                .is_some(),
+            "dialog states the current project is untouched"
+        );
+        drop(harness);
+        let markups_after = app.active_doc().map(|d| d.markups.len()).unwrap_or(0);
+        assert_eq!(markups_before, markups_after);
     }
 }
 
