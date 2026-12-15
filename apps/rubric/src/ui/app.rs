@@ -4577,7 +4577,7 @@ mod kittest_tests {
             harness
                 .query_all(
                     By::new()
-                        .label("Changed: Rectangle · Alice · Untitled · Open -> Approved · page 2")
+                        .label("Changed: Rectangle · Alice · Rectangle · Open -> Approved · page 2")
                 )
                 .next()
                 .is_some(),
@@ -4586,7 +4586,7 @@ mod kittest_tests {
 
         // AC2: click the Changed row → jump to page 2, select the markup, close.
         harness
-            .get_by_label("Changed: Rectangle · Alice · Untitled · Open -> Approved · page 2")
+            .get_by_label("Changed: Rectangle · Alice · Rectangle · Open -> Approved · page 2")
             .click();
         harness.run_steps(2);
         drop(harness);
@@ -4626,8 +4626,7 @@ mod kittest_tests {
             "removed row click closes the dialog"
         );
         assert_eq!(
-            app.ui.status,
-            "That markup no longer exists in the current project",
+            app.ui.status, "That markup no longer exists in the current project",
             "removed row click sets the status message"
         );
     }
