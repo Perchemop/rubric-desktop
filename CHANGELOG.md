@@ -4,28 +4,33 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ## [Unreleased]
 
-v0.8.2 work in progress (spec: docs/specs/v0.8.2-release.spec.md). Adds the
-File > Compare Project... dialog (R-V02-02), its CSV export, and inspector
-accessibility labels.
+v0.8.3 work in progress (spec: docs/specs/v0.8.3-release.spec.md). Wires the
+Compare Project diff CSV export into the dialog, hardens the Markups List
+export, and adds custom text stamps.
 
 ### Added
 
-- **P1 — compare dialog skeleton (PR #334)**: File > Compare Project... opens
-  a file picker filtered to `.rubric.json`, loads the chosen project and
-  computes a diff against the active document (`domain/diff.rs::diff_projects`),
-  with summary counts; an empty diff shows an explicit "No differences"
-  message.
-- **P2 — diff result rendering (PR #335)**: Added / Removed / Changed sections
-  grouped by page; rows show kind, author, subject and status (changed rows
-  also show before -> after status); clicking a row jumps to that page and
-  selects the markup when it still exists; Esc closes the dialog; AccessKit
-  labels on dialog and rows; removed rows report that the markup no longer
-  exists in the current project.
-- **P3 — diff CSV export (PR #336)**: `data/export.rs::write_diff_csv` writes
-  the diff as an RFC 4180 CSV via an atomic temp-file write (same pattern as
-  `write_quantities_csv`); columns:
-  `change,page,kind,author,subject,status_before,status_after,id`. Library API
-  this release; the dialog button wiring is a follow-up slice.
+- **P1 — compare dialog CSV export button (PR #342)**: the Compare Project
+  dialog gains an **Export diff CSV...** button, enabled whenever a diff
+  loaded and is non-empty. It writes via the existing
+  `data/export.rs::write_diff_csv` (atomic temp-file write, RFC 4180,
+  columns: `change,page,kind,author,subject,status_before,status_after,id`)
+  through an rfd save dialog defaulting to `rubric-diff.csv`; the status
+  message names the file only, never the full path (NFR2). Covered by a
+  kittest click-through that asserts the written bytes equal `write_diff_csv`
+  output for the same diff and that the button is hidden for an empty diff
+  or a load error.
+- **P3 — custom text stamps (pending)**: stamps gain a user-text variant
+  (`StampPreset::Custom`, up to 32 characters) alongside the five built-in
+  presets, drawn in the preset's amber; serialization stays
+  backwards-compatible with 0.8.2 project files.
+
+### Changed
+
+- **P2 — Markups List export hardening (pending)**: the panel's filtered-view
+  CSV export moves to the shared atomic `data/export.rs` writer pattern; the
+  status message will stop showing the full path (NFR2 fix). Columns are
+  unchanged: `Page,Kind,Author,Subject,Status,Measurement,Comments`.
 
 ### Fixed
 

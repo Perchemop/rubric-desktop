@@ -62,7 +62,7 @@ Small, low-risk completions; each its own Task + release.
 
 - [x] v0.2-01 domain foundation: Markups List (filter/sort/group), style presets, project diff (R-V02-01/02) — CI `40304244261`
 - [x] v0.2-02 Markups List UI: resizable panel with search/status/author/subject/layer filters, all sorts and group modes, row selection + page jump, View toggle (R-V02-01) — PR #34
-- [x] Compare Project UI (R-V02-02 diff half): File > Compare Project... dialog — pick a second `.rubric.json`, Added/Removed/Changed sections grouped by page, click-to-jump rows; shipped in v0.8.2 (spec `docs/specs/v0.8.2-release.spec.md`, PRs #334/#335; `write_diff_csv` CSV export library API in PR #336)
+- [x] Compare Project UI (R-V02-02 diff half): File > Compare Project... dialog — pick a second `.rubric.json`, Added/Removed/Changed sections grouped by page, click-to-jump rows; shipped in v0.8.2 (spec `docs/specs/v0.8.2-release.spec.md`, PRs #334/#335; `write_diff_csv` CSV export library API in PR #336); dialog **Export diff CSV...** button wired in v0.8.3 (spec `docs/specs/v0.8.3-release.spec.md`, PR #342)
 - [x] F-114: copy properties → apply style to other markups — v0.2-03 (visual style only, locked targets skipped, one snapshot)
 - [x] F-115: z-order (bring forward / send backward / to front / to back) — v0.2-03 (page-scoped, boundary no-ops)
 - [x] F-502: wire the existing `store::autosave` into the app loop (interval + status) — v0.2-04 (File > Auto-save, dirty-only, one write per interval)
@@ -343,6 +343,24 @@ Ctrl+Shift+S, honest menus). The remaining queue, in priority order:
 - [x] P1-11 Workspace prefs survive project installs; restore show_pages/focus_mode/show_minimap; expose ui_scale — **done**: prefs restored in new_headless(), View menu has UI Scale slider (50-200%)
 - [x] P1-12 Rewrite the Keyboard Shortcuts dialog + USER_GUIDE.md against the real input map — **done**: removed false claims (Ctrl+N, Esc-fullscreen), added missing shortcuts (Ctrl+I, Ctrl+P, Ctrl++/Ctrl+-, Ctrl+0, PageUp/PageDown, Tab)
 - [x] P2 batch (see audit doc §P2) — fully shipped 2026-12-06 across PRs #167, #148, #157, #294, #296, #297, #298, #299 and the closing icon-vocabulary change: page-nav order, comment dates, minimap navigation, Delete confirmation, dead `MarkupKind::glyph()` table removal, type-scale tokens in canvas/sidebar chrome, resizable Inspector, guide table rendering, and the last glyph button (row menu "⋯" became the text "More"; U+22EF is gone from the UI). The post-v0.3.0 queue retains the items that need machines or later slices: hands-on macOS/Windows installer smoke, glyph-range text anchoring, signed-release self-replace install.
+
+### v0.8.3 — compare CSV export wiring, list-export hardening, custom text stamps
+
+One-feature release train (spec `docs/specs/v0.8.3-release.spec.md`); items
+from the ranked gap list are annotated there, not in the 57-feature table.
+
+- [x] **P1**: Compare dialog **Export diff CSV...** button — writes the
+      current diff via `data/export.rs::write_diff_csv` (atomic, RFC 4180),
+      file-name-only status, hidden for empty diffs/load errors; kittest
+      byte-equality + gating tests — PR #342 merged
+- [ ] **P2**: Markups List filtered-CSV export hardening — shared atomic
+      writer, no full path in the status message (gap #8 partial, part 2)
+- [ ] **P3**: custom text stamp — `StampPreset::Custom(String)` (up to 32
+      chars), backwards-compatible serialization, picker text field, amber
+      rendering (gap #12 partial, part 1 of 3; %DATE% tokens and image
+      stamps remain)
+- [ ] **P5**: docs slice (this PR); **P6**: release step (version bump, tag
+      `v0.8.3`, measured tokens) at release time
 
 ---
 
