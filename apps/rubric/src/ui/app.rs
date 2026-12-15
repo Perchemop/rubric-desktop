@@ -4748,10 +4748,8 @@ mod kittest_tests {
         // export step the button handler ends in, with a temp path. This
         // drives the real write + status flow (the dialog method only adds
         // the rfd picker, which cannot open headlessly).
-        let dir = std::env::temp_dir().join(format!(
-            "rubric_kittest_diff_csv_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir = std::env::temp_dir()
+            .join(format!("rubric_kittest_diff_csv_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).expect("create temp dir");
         let path = dir.join("rubric-diff.csv");
         drop(harness);
@@ -4769,9 +4767,8 @@ mod kittest_tests {
             "exported CSV equals write_diff_csv output"
         );
         assert!(
-            String::from_utf8_lossy(&written).starts_with(
-                "change,page,kind,author,subject,status_before,status_after,id\n"
-            ),
+            String::from_utf8_lossy(&written)
+                .starts_with("change,page,kind,author,subject,status_before,status_after,id\n"),
             "header matches the v0.8.2 CSV contract"
         );
 
@@ -4780,10 +4777,7 @@ mod kittest_tests {
             app.ui.status, "Exported 2 diff row(s) to rubric-diff.csv",
             "success status shows row count and file name"
         );
-        assert!(
-            !app.ui.status.contains('/'),
-            "no path separator in status"
-        );
+        assert!(!app.ui.status.contains('/'), "no path separator in status");
         assert!(
             !app.ui.status.contains(existing_id.to_string().as_str()),
             "no UUID in status"
