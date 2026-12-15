@@ -13,17 +13,22 @@ supersedes `docs/tokens.json` as the ledger. One row per release:
 
 ## Source and measured-only rule
 
-Source: the model provider's usage export, aggregated by release-tag boundary.
+Source: the agent runtime's own per-message usage records
+(`~/.jcode/sessions/*.json`, `token_usage` on each assistant message), summed
+by `scripts/measure-token-usage.py` over the release-tag window (previous
+release publication .. this release publication, project sessions only).
 **Measured only:** every number below comes from this project's own runs. Vendor
 marketing figures and estimated savings never appear here or in a release note
 (guide §19 rule 3).
 
-**Automation (2026-12-09):** `scripts/fetch-token-usage.py` queries the NVIDIA
-API using `NVIDIA_API_KEY` and `NVIDIA_PROJECT_ID` repository secrets when
-available. If credentials are not configured or the API is unreachable, the
-script outputs 0 with "metering not yet wired — honest zero" per guide §19 rule 3.
-Manual override via the `release_tokens` workflow_dispatch input or
-`RELEASE_TOKENS` repository variable.
+**Automation (2026-12-15):** `scripts/measure-token-usage.py <version>` prints
+`per_release=` and `cumulative=` from the local session store. The NVIDIA
+integrate API exposes no usage/metering endpoint (probed 2026-12-15:
+`/v1/usage`, `/v1/me/usage`, `/v1/billing`, `/v1/credits` all 404), so the
+provider-export path in `scripts/fetch-token-usage.py` cannot return real
+numbers; it is retained only as a manual-override hook
+(`release_tokens` workflow_dispatch input or `RELEASE_TOKENS` variable).
+Releases before v0.8.1 predate local metering, so they stay at honest zero.
 
 ## Releases
 
@@ -36,10 +41,13 @@ Manual override via the `release_tokens` workflow_dispatch input or
 || v0.6.0 | 2026-11-29 | 0 | 0 | P1-9–P1-12 audit fixes + F-606 profile infrastructure; metering not yet wired — honest zero |
 || v0.6.1 | 2026-11-30 | 0 | 0 | Update-download manifest-signature verification (security) + dependency bumps; metering not yet wired — honest zero |
 || v0.7.0 | 2026-12-04 | 0 | 0 | F-607 Panel Docking & Splitting + F-608 Toolbar Customization + portable self-replace install (Linux); metering not yet wired — honest zero |
+|| v0.8.0 | 2026-12-13 | 0 | 0 | Metering not yet wired — honest zero |
+|| v0.8.1 | 2026-12-14 | 49_203_824 | 49_203_824 | First release with local metering: per-message `token_usage` from the agent runtime's session store (`scripts/measure-token-usage.py 0.8.1`), window v0.8.0→v0.8.1, project sessions (coordinator + swarm worker) |
 
-Ledger updated 2026-12-09 with v0.7.0 entry
-(`total_tokens_since_start: 0`, and `release_tokens: 0` for both recorded
-releases). Release dates come from `CHANGELOG.md`. No numbers were invented.
+Ledger updated 2026-12-15: metering switched from provider export (no public
+NVIDIA usage endpoint) to the runtime's own per-message usage records; v0.8.1
+recorded with measured 49,203,824 tokens. Earlier releases predate local
+metering and remain honest zeros. No numbers were invented.
 
 ## Relationship to `docs/tokens.json`
 
