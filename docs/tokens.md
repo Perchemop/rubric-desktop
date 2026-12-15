@@ -29,11 +29,9 @@ provider-export path in `scripts/fetch-token-usage.py` cannot return real
 numbers; it is retained only as a manual-override hook
 (`release_tokens` workflow_dispatch input or `RELEASE_TOKENS` variable).
 Releases before v0.8.1 predate local metering, so they stay at honest zero.
-The 0.8.2 release window is staged in
-`scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.2"]`, start
-2026-12-14T11:55:03Z); its end bound is a placeholder until the v0.8.2
-publish time exists — fill it in at release before running
-`measure-token-usage.py 0.8.2`.
+The 0.8.2 release window is recorded in
+`scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.2"]`,
+v0.8.1 publish 2026-12-14T11:55:03Z → v0.8.2 publish 2026-12-15T10:01:10Z).
 
 ## Releases
 
@@ -48,6 +46,7 @@ publish time exists — fill it in at release before running
 || v0.7.0 | 2026-12-04 | 0 | 0 | F-607 Panel Docking & Splitting + F-608 Toolbar Customization + portable self-replace install (Linux); metering not yet wired — honest zero |
 || v0.8.0 | 2026-12-13 | 0 | 0 | Metering not yet wired — honest zero |
 || v0.8.1 | 2026-12-14 | 49_203_824 | 49_203_824 | First release with local metering: per-message `token_usage` from the agent runtime's session store (`scripts/measure-token-usage.py 0.8.1`), window v0.8.0→v0.8.1, project sessions (coordinator + swarm worker) |
+|| v0.8.2 | 2026-12-15 | 55_684_541 | 106_225_385 | Compare Project dialog (R-V02-02), diff CSV export, inspector a11y labels. Measured via `scripts/measure-token-usage.py 0.8.2`, window v0.8.1→v0.8.2, project sessions (coordinator + hare + vole) |
 
 Ledger updated 2026-12-15: metering switched from provider export (no public
 NVIDIA usage endpoint) to the runtime's own per-message usage records; v0.8.1
