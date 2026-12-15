@@ -1,3 +1,68 @@
+## v0.8.3 Released — Compare CSV wiring, list-export hardening, custom text stamps — 2026-12-15
+
+One-feature train over the merged spec (PR #341): wire the v0.8.2 R6
+follow-up (Export diff CSV into the dialog), harden the Markups List export,
+and ship gap-12 part 1 (custom text stamp).
+
+### Shipped
+- **Spec (PR #341, 460c2f7)**: docs/specs/v0.8.3-release.spec.md — P2 pivoted
+  during planning when the worker found inline row status already shipped
+  (v0.4-08) and the real gap was the non-atomic list export leaking full
+  paths (NFR2). Coordinator confirmed pivot before spec was written.
+- **P1 dialog CSV export (PR #342, 08003eb)**: "Export diff CSV..." in the
+  compare dialog footer (gated on loaded non-empty diff), path-taking
+  export_compare_diff_csv on RubricApp so the kittest injects the save path
+  (no native dialog in CI), byte-equality assertion against write_diff_csv,
+  file-name-only status. Worker: dragon (dedicated worktree
+  a dedicated git worktree after a shared-tree checkout collision).
+- **P2 list-export hardening (PR #343, 280cee7)**:
+  data/export.rs::write_markups_list_csv (atomic temp+rename, shared RFC 4180
+  escaper, header Page,Kind,Author,Subject,Status,Measurement,Comments,
+  exports exactly the filtered+sorted view), file-name-only status. Worker:
+  humpback.
+- **P3 custom text stamp (PR #346, 65ef843)**: Markup::custom_stamp
+  Option<String> (serde-defaulted, v0.8.2 files load unchanged),
+  StampContent view (Preset | Custom), validate_custom_stamp_text
+  (trimmed, non-empty, <=32 chars, no control chars), amber rendering with
+  custom-over-preset precedence, labelled picker TextEdit on tool-side and
+  selected-markup paths, Id::unique temp keys (egui 0.38 deprecation). Tests:
+  validation matrix, serde compat + roundtrip, render-decision. Worker:
+  humpback.
+- **P4 a11y**: folded into each slice (every new widget AccessKit-labelled;
+  ASCII "->" only in new strings).
+- **P5 docs (PR #344, 47b65af)**: CHANGELOG [Unreleased] -> v0.8.3 content
+  plus a formal dated [0.8.2] - 2026-12-15 section (v0.8.2 release notes had
+  been generated from the WIP-flavoured [Unreleased]); USER_GUIDE compare
+  CSV + custom stamp paragraphs; R-V02-02 trace extended; ROADMAP v0.8.3
+  milestone; gap-analysis 8/12 annotated. Worker: dragon.
+- **P6 prep (PR #345, 3e88519)**: RELEASE_WINDOWS["0.8.3"] staged (start =
+  v0.8.2 publish 10:01:10Z, end placeholder), PROJECT_SESSIONS += dragon +
+  humpback, version bump 0.8.2 -> 0.8.3. Worker: dragon.
+
+### Release
+- Tag v0.8.3 pushed at 65ef843 after main CI (49532926699) and Security
+  (49532926610) both green.
+- Release workflow 49535119074: linux-x86_64 build hit a transient
+  rustup/static.rust-lang.org DNS failure inside dtolnay/rust-toolchain
+  (fail-fast matrix, failed leg not re-runnable) — re-dispatched
+  workflow_dispatch 49536398248 which built all four targets and published.
+- Published 2026-12-15T12:18:42Z, 11 assets, not a prerelease (tag ref).
+
+### Token ledger (guide §12.1)
+- Automated ledger step recorded 0 (placeholder end bound = zero-width
+  window at measure time); measured for real in PR #347 (34cbd90):
+  **per_release 85,364,326**, **cumulative 201,518,981** (window
+  2026-12-15T10:01:10Z -> 12:18:42Z; sessions: dromedary + dragon +
+  humpback). docs/tokens.json + tokens.md updated; release notes edited in
+  place with the measured block.
+- Process note: the shared working tree collided again (humpback checkout
+  switched the tree off dragon's branch mid-edit). Fix: dragon moved to its
+  own git worktree for the rest of the
+  train; no further collisions. Next train: every worker starts in its own
+  worktree from the outset.
+
+---
+
 ## v0.8.2 Released — File ▸ Compare Project… (R-V02-02 closed) — 2026-12-15
 
 One-feature release train over the merged spec (PR #333). Diff engine
