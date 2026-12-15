@@ -4748,8 +4748,8 @@ mod kittest_tests {
         // export step the button handler ends in, with a temp path. This
         // drives the real write + status flow (the dialog method only adds
         // the rfd picker, which cannot open headlessly).
-        let dir = std::env::temp_dir()
-            .join(format!("rubric_kittest_diff_csv_{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("rubric_kittest_diff_csv_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).expect("create temp dir");
         let path = dir.join("rubric-diff.csv");
         drop(harness);
