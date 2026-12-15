@@ -93,6 +93,12 @@ then right-click ▸ Batch Status.
 add threaded replies. Sticky Note markups (`N`) are comment pins you place
 directly on the canvas.
 
+**Custom text stamps.** Alongside the five preset stamps (Approved, Rejected,
+Draft, Check, Cross), the Stamp tool (`M`) accepts your own verdict text —
+up to 32 characters, drawn in amber like the Draft stamp. Type the text in
+the Inspector's stamp picker and place it with the Stamp tool; it saves and
+loads with the project like any other stamp.
+
 **Apply a style.** Right-click a markup ▸ Copy Properties, select other
 markups, then right-click ▸ Paste Properties. Or save a look as a preset in
 the Tool Chest (View ▸ Show Tool Chest) and apply it to any selection.
@@ -119,10 +125,14 @@ that page, selects the markup, and closes the dialog. Removed rows are
 report-only: the status bar tells you that markup no longer exists in the
 current project. Esc or the close button dismisses the dialog at any time.
 
-**Export to CSV.** The diff can be written as an RFC 4180 CSV
-(`write_diff_csv` in `data/export.rs`) for audit records. This release ships
-it as a library API only; wiring an Export diff CSV button into the dialog is
-a follow-up slice.
+**Export to CSV.** Click **Export diff CSV...** in the dialog footer to write
+the diff as an RFC 4180 CSV (`data/export.rs::write_diff_csv`, atomic write).
+The save dialog defaults to `rubric-diff.csv`. The file has one row per
+difference — columns:
+`change,page,kind,author,subject,status_before,status_after,id` — so it opens
+directly in a spreadsheet or feeds an audit script. The button is only
+offered when there are differences to report; the status bar confirms the
+export with the file name and row count (never the full path).
 
 ---
 

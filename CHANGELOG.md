@@ -2,11 +2,10 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [Unreleased]
+## [0.8.2] - 2026-12-15
 
-v0.8.2 work in progress (spec: docs/specs/v0.8.2-release.spec.md). Adds the
-File > Compare Project... dialog (R-V02-02), its CSV export, and inspector
-accessibility labels.
+Released 2026-12-15 (tag v0.8.2, run 49511932583). Compare Project dialog
+(R-V02-02), diff CSV export, inspector accessibility labels.
 
 ### Added
 
@@ -33,6 +32,42 @@ accessibility labels.
   fields, layer name field, batch-status and fill-mode combos, dash-pattern
   combo, and opacity/stroke-width sliders are named for screen readers
   (egui_kittest accessibility check passes without disabling it).
+
+## [Unreleased]
+
+v0.8.3 work in progress (spec: docs/specs/v0.8.3-release.spec.md). Wires the
+Compare Project diff CSV export into the dialog, hardens the Markups List
+export, and adds custom text stamps.
+
+### Added
+
+- **P1 — compare dialog CSV export button (PR #342)**: the Compare Project
+  dialog gains an **Export diff CSV...** button, enabled whenever a diff
+  loaded and is non-empty. It writes via the existing
+  `data/export.rs::write_diff_csv` (atomic temp-file write, RFC 4180,
+  columns: `change,page,kind,author,subject,status_before,status_after,id`)
+  through an rfd save dialog defaulting to `rubric-diff.csv`; the status
+  message names the file only, never the full path (NFR2). Covered by a
+  kittest click-through that asserts the written bytes equal `write_diff_csv`
+  output for the same diff and that the button is hidden for an empty diff
+  or a load error.
+- **P3 — custom text stamps (pending)**: stamps gain a user-text variant
+  (`StampPreset::Custom`, up to 32 characters) alongside the five built-in
+  presets, drawn in the preset's amber; serialization stays
+  backwards-compatible with 0.8.2 project files.
+
+### Changed
+
+- **P2 — Markups List export hardening (pending)**: the panel's filtered-view
+  CSV export moves to the shared atomic `data/export.rs` writer pattern; the
+  status message will stop showing the full path (NFR2 fix). Columns are
+  unchanged: `Page,Kind,Author,Subject,Status,Measurement,Comments`.
+
+### Fixed
+
+- **P4 — a11y**: a11y is folded into each implementation slice; every new
+  widget ships AccessKit-labelled (P1's kittest covers the button through the
+  AccessKit tree; P2/P3 workers label their own widgets).
 
 ## [0.8.1] - 2026-12-14
 
