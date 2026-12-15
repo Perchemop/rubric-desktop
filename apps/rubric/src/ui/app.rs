@@ -2672,7 +2672,10 @@ impl RubricApp {
                     self.ui.compare_dialog.as_ref().unwrap().diff.changed.len(),
                 );
                 if a + r + c == 0 {
-                    self.set_status(StatusKind::Info, format!("Compared {name} — no differences"));
+                    self.set_status(
+                        StatusKind::Info,
+                        format!("Compared {name} — no differences"),
+                    );
                 } else {
                     self.set_status(
                         StatusKind::Info,
@@ -4342,8 +4345,8 @@ mod kittest_tests {
     #[test]
     fn compare_dialog_summary_and_empty_and_esc() {
         use crate::domain::diff::{diff_projects, DiffResult, MarkupChange, MarkupSummaryRow};
-        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
         use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
 
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
@@ -4413,9 +4416,7 @@ mod kittest_tests {
         harness.run_steps(2);
         assert!(
             harness
-                .query_all(By::new().label(
-                    "No differences — the active documents are identical"
-                ))
+                .query_all(By::new().label("No differences — the active documents are identical"))
                 .next()
                 .is_some(),
             "empty diff shows the explicit No differences message"
@@ -4441,10 +4442,7 @@ mod kittest_tests {
     fn compare_dialog_inline_load_error() {
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
-        let markups_before = app
-            .active_doc()
-            .map(|d| d.markups.len())
-            .unwrap_or(0);
+        let markups_before = app.active_doc().map(|d| d.markups.len()).unwrap_or(0);
         app.ui.compare_dialog = Some(CompareDialogState {
             chosen_name: "corrupt.rubric.json".to_string(),
             diff: crate::domain::diff::DiffResult::default(),
@@ -4455,9 +4453,10 @@ mod kittest_tests {
         harness.run_steps(2);
         assert!(
             harness
-                .query_all(By::new().label(
-                    "Could not load corrupt.rubric.json: Serialization error: bad json"
-                ))
+                .query_all(
+                    By::new()
+                        .label("Could not load corrupt.rubric.json: Serialization error: bad json")
+                )
                 .next()
                 .is_some(),
             "inline load error names the file by NAME only"

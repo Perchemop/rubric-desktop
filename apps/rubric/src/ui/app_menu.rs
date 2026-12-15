@@ -42,10 +42,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // text when the current project has none (spec §6).
             let has_active_doc = app.active_doc().is_some();
             if ui
-                .add_enabled(
-                    has_active_doc,
-                    egui::Button::new("Compare Project…"),
-                )
+                .add_enabled(has_active_doc, egui::Button::new("Compare Project…"))
                 .on_disabled_hover_text("Open a project first")
                 .clicked()
             {
