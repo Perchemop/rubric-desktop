@@ -14,7 +14,7 @@ and ship gap-12 part 1 (custom text stamp).
   export_compare_diff_csv on RubricApp so the kittest injects the save path
   (no native dialog in CI), byte-equality assertion against write_diff_csv,
   file-name-only status. Worker: dragon (dedicated worktree
-  /home/leonardolscinto/rubric-p1 after a shared-tree checkout collision).
+  a dedicated git worktree after a shared-tree checkout collision).
 - **P2 list-export hardening (PR #343, 280cee7)**:
   data/export.rs::write_markups_list_csv (atomic temp+rename, shared RFC 4180
   escaper, header Page,Kind,Author,Subject,Status,Measurement,Comments,
@@ -57,7 +57,7 @@ and ship gap-12 part 1 (custom text stamp).
   place with the measured block.
 - Process note: the shared working tree collided again (humpback checkout
   switched the tree off dragon's branch mid-edit). Fix: dragon moved to its
-  own git worktree (/home/leonardolscinto/rubric-p1) for the rest of the
+  own git worktree for the rest of the
   train; no further collisions. Next train: every worker starts in its own
   worktree from the outset.
 
