@@ -517,7 +517,7 @@ fn draw_diff_section_changed(
             };
             let status = match (before, after) {
                 (Some(b), Some(a)) if b.status != a.status => {
-                    format!("{} → {}", b.status.label(), a.status.label())
+                    format!("{} -> {}", b.status.label(), a.status.label())
                 }
                 (Some(b), _) => b.status.label().to_string(),
                 (None, Some(a)) => a.status.label().to_string(),

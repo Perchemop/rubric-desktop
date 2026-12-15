@@ -4575,17 +4575,18 @@ mod kittest_tests {
         );
         assert!(
             harness
-                .query_all(By::new().label(
-                    "Changed: Rectangle · Alice · Untitled · Open → Approved · page 2"
-                ))
+                .query_all(
+                    By::new()
+                        .label("Changed: Rectangle · Alice · Untitled · Open -> Approved · page 2")
+                )
                 .next()
                 .is_some(),
-            "changed row shows before → after status"
+            "changed row shows before -> after status"
         );
 
         // AC2: click the Changed row → jump to page 2, select the markup, close.
         harness
-            .get_by_label("Changed: Rectangle · Alice · Untitled · Open → Approved · page 2")
+            .get_by_label("Changed: Rectangle · Alice · Untitled · Open -> Approved · page 2")
             .click();
         harness.run_steps(2);
         drop(harness);
@@ -4600,9 +4601,8 @@ mod kittest_tests {
         );
 
         // R5: a removed row click produces a status message, no selection change.
-        let mut removed_row = MarkupSummaryRow::from_markup(
-            &app.history.current().active().unwrap().markups[0],
-        );
+        let mut removed_row =
+            MarkupSummaryRow::from_markup(&app.history.current().active().unwrap().markups[0]);
         removed_row.id = uuid::Uuid::new_v4();
         removed_row.subject = "gone".to_string();
         app.ui.compare_dialog = Some(CompareDialogState {
@@ -4621,7 +4621,10 @@ mod kittest_tests {
             .click();
         harness.run_steps(2);
         drop(harness);
-        assert!(app.ui.compare_dialog.is_none(), "removed row click closes the dialog");
+        assert!(
+            app.ui.compare_dialog.is_none(),
+            "removed row click closes the dialog"
+        );
         assert_eq!(
             app.ui.status,
             "That markup no longer exists in the current project",
