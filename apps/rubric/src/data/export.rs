@@ -1061,10 +1061,12 @@ mod tests {
             raw.contains("\"line1\nline2\""),
             "subject with newline must be quoted: {raw}"
         );
-        // Page is written 1-based.
+        // Page is written 1-based, but Document::add_markup clamps the
+        // markup's page index to the last page: the empty test document has
+        // one auto-added page, so page 2 clamps to 0 and writes as 1.
         assert!(
-            raw.contains(",3,Callout,"),
-            "page 2 (0-based) must be written as 3: {raw}"
+            raw.contains(",1,Callout,"),
+            "page clamped to the document's last page (0) must be written as 1: {raw}"
         );
 
         let _ = fs::remove_file(&path);
