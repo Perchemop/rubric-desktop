@@ -53,7 +53,7 @@ pub use markup::{Corner, Markup, MarkupKind, ReviewStatus, ToolGroup};
 pub use markup_comment::Comment;
 pub use markup_list::{MarkupGroupKey, MarkupList, MarkupListFilter, MarkupListSort, MarkupRow};
 pub use markup_measurement::Measurement;
-pub use markup_stamp::StampPreset;
+pub use markup_stamp::{StampContent, StampValidationError, StampPreset};
 pub use panel::{
     predefined_layouts, DockLocation, DockedPanel, FloatingMode, FloatingPanel,
     PanelAccessBarState, PanelLayout, SplitOrientation, SplitTree, TabGroup, PANEL_SCHEMA_VERSION,

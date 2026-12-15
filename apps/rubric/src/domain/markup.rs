@@ -17,7 +17,7 @@ use super::markup_geometry::{
 };
 pub use super::markup_geometry::{text_box_rect, text_line_height, MarkupGeometry};
 use super::markup_measurement::Measurement;
-use super::markup_stamp::StampPreset;
+use super::markup_stamp::{StampContent, StampPreset};
 use super::style::{palette, Color, FillMode, MarkupStyle};
 use super::units::{self, MeasureKind, Scale};
 
@@ -336,6 +336,18 @@ pub struct Markup {
     /// field and therefore load with no preset.
     #[serde(default)]
     pub stamp: Option<StampPreset>,
+    /// Reviewer-supplied text for a custom stamp (v0.8.3 spec R6-R8).
+    ///
+    /// Only meaningful when [`Markup::kind`] is [`MarkupKind::Stamp`]. Set
+    /// together with `stamp: Some(preset)` (the preset marks the stamp as
+    /// attached and supplies the amber in-progress colour); when both are
+    /// present the custom text is what renderers draw. Text is validated by
+    /// [`super::markup_stamp::validate_custom_stamp_text`] before storing:
+    /// trimmed, non-empty, at most 32 characters, no control characters.
+    /// Older project files have no such field and load with `None` via the
+    /// serde default, so v0.8.2 projects deserialize unchanged.
+    #[serde(default)]
+    pub custom_stamp: Option<String>,
     pub created: DateTime<Utc>,
     pub modified: DateTime<Utc>,
 }
@@ -364,6 +376,7 @@ impl Markup {
             condition_id: None,
             measurement: None,
             stamp: None,
+            custom_stamp: None,
             created: now,
             modified: now,
         }
@@ -390,6 +403,18 @@ impl Markup {
     pub fn with_stamp(mut self, preset: StampPreset) -> Self {
         self.stamp = Some(preset);
         self
+    }
+
+    /// What this markup's stamp draws (v0.8.3 spec R6-R8).
+    ///
+    /// Custom text wins over the built-in preset when both are set (the
+    /// custom-text stamp keeps its `stamp` marker); otherwise the preset's
+    /// word or glyph is drawn. `None` when no stamp is attached at all.
+    pub fn stamp_content(&self) -> Option<StampContent> {
+        if let Some(text) = &self.custom_stamp {
+            return Some(StampContent::Custom { text: text.clone() });
+        }
+        self.stamp.map(StampContent::from_preset)
     }
 
     /// Tight bounding box in page points.

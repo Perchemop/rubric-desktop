@@ -7,7 +7,8 @@ use eframe::egui::{self, ComboBox, Ui};
 use crate::domain::action::EditorAction;
 use crate::domain::{
     markup_geometry::MarkupGeometry,
-    style::{Color, DashPattern, FillMode},
+    markup_stamp::{validate_custom_stamp_text, StampValidationError},
+    style::{palette, Color, DashPattern, FillMode},
     takeoff::{ConditionKind, TakeoffCondition},
     units::{MeasureKind, MeasureUnit, MAX_PRECISION},
     BatesCorner, LayerError, MarkupKind, Project, ReviewStatus, Scale, StampPreset,
@@ -15,6 +16,27 @@ use crate::domain::{
 };
 use crate::ui::app::{InspectorMode, StatusKind, UiState};
 use crate::ui::icon_button::{eye_button, lock_button, triangle_button, TriangleDir};
+
+/// egui temp key for the custom stamp tool draft (v0.8.3 R6). The draft is a
+/// per-tool text buffer, not a durable preference, so it lives in egui's
+/// session store rather than on [`UiState`].
+const CUSTOM_STAMP_TOOL_KEY: &str = "rubric_custom_stamp_tool_draft";
+
+/// egui temp key for the custom stamp inspector draft of a selected markup.
+const CUSTOM_STAMP_INSPECTOR_KEY: &str = "rubric_custom_stamp_inspector_draft";
+
+fn custom_stamp_tool_draft(ui: &Ui) -> String {
+    ui.ctx()
+        .data(|d| {
+            d.get_temp::<String>(egui::Id::new(CUSTOM_STAMP_TOOL_KEY))
+        })
+        .unwrap_or_default()
+}
+
+fn set_custom_stamp_tool_draft(ui: &Ui, value: String) {
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(egui::Id::new(CUSTOM_STAMP_TOOL_KEY), value));
+}
 
 fn color32_to_domain(c: egui::Color32) -> Color {
     let [r, g, b, a] = c.to_array();
@@ -497,6 +519,34 @@ pub(crate) fn draw_inspector(
                             }
                         }
                     });
+                // Custom stamp text (v0.8.3 R6): a validated free-text stamp
+                // applied at creation. Invalid text is rejected inline.
+                ui.label("Custom text");
+                let mut draft = custom_stamp_tool_draft(ui);
+                let response = egui::TextEdit::singleline(&mut draft)
+                    .hint_text("e.g. HOLD, NCR-2")
+                    .desired_width(140.0)
+                    .show(ui);
+                set_custom_stamp_tool_draft(ui, draft.clone());
+                let enter = response.response.has_focus()
+                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if response.response.lost_focus() || enter {
+                    match validate_custom_stamp_text(&draft) {
+                        Ok(text) => {
+                            set_custom_stamp_tool_draft(ui, text);
+                            ui_state.set_status(
+                                StatusKind::Success,
+                                "Custom stamp text set for the Stamp tool",
+                            );
+                        }
+                        Err(reason) => {
+                            ui_state.set_status(
+                                StatusKind::Error,
+                                format!("Custom stamp rejected: {reason}"),
+                            );
+                        }
+                    }
+                }
             }
             return committed;
         };
@@ -721,6 +771,7 @@ pub(crate) fn draw_inspector(
                                     .clicked();
                                 if clicked && m.stamp != Some(*preset) {
                                     m.stamp = Some(*preset);
+                                    m.custom_stamp = None;
                                     m.style = m.style.with_stroke(preset.color());
                                     edited = true;
                                     committed = true;
@@ -729,6 +780,53 @@ pub(crate) fn draw_inspector(
                                         format!("Stamp → {}", preset.label()),
                                     );
                                 }
+                            }
+                            // Custom stamp text (v0.8.3 R6): validated free text
+                            // replacing the preset's drawn content (spec R7/R8).
+                            // Invalid text is rejected inline; no panic.
+                            ui.label("Custom text");
+                            let mut draft = ui
+                                .ctx()
+                                .data(|d| {
+                                    d.get_temp::<String>(egui::Id::new(
+                                        CUSTOM_STAMP_INSPECTOR_KEY,
+                                    ))
+                                })
+                                .unwrap_or_else(|| m.custom_stamp.clone().unwrap_or_default());
+                            let response = egui::TextEdit::singleline(&mut draft)
+                                .hint_text("e.g. HOLD, NCR-2")
+                                .desired_width(140.0)
+                                .show(ui);
+                            ui.ctx().data_mut(|d| {
+                                d.insert_temp(
+                                    egui::Id::new(CUSTOM_STAMP_INSPECTOR_KEY),
+                                    draft.clone(),
+                                )
+                            });
+                            let enter = response.response.has_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            if response.response.lost_focus() || enter {
+                                match validate_custom_stamp_text(&draft) {
+                                    Ok(text) => {
+                                        m.custom_stamp = Some(text);
+                                        m.style = m.style.with_stroke(palette::AMBER);
+                                        edited = true;
+                                        committed = true;
+                                        ui_state.set_status(
+                                            StatusKind::Success,
+                                            "Custom stamp applied",
+                                        );
+                                    }
+                                    Err(reason) => {
+                                        ui_state.set_status(
+                                            StatusKind::Error,
+                                            format!("Custom stamp rejected: {reason}"),
+                                        );
+                                    }
+                                }
+                            }
+                            if m.custom_stamp.is_some() {
+                                ui.small("Custom text replaces the preset's word or glyph");
                             }
                         }
 
@@ -1338,6 +1436,32 @@ pub(crate) fn draw_inspector(
                     }
                 }
             });
+        // Custom stamp text (v0.8.3 R6): validated free text applied to new
+        // stamps placed with the tool. Invalid text is rejected inline.
+        ui.label("Custom text");
+        let mut draft = custom_stamp_tool_draft(ui);
+        let response = egui::TextEdit::singleline(&mut draft)
+            .hint_text("e.g. HOLD, NCR-2")
+            .desired_width(140.0)
+            .show(ui);
+        set_custom_stamp_tool_draft(ui, draft.clone());
+        let enter =
+            response.response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if response.response.lost_focus() || enter {
+            match validate_custom_stamp_text(&draft) {
+                Ok(text) => {
+                    set_custom_stamp_tool_draft(ui, text);
+                    ui_state
+                        .set_status(StatusKind::Success, "Custom stamp text set for the tool");
+                }
+                Err(reason) => {
+                    ui_state.set_status(
+                        StatusKind::Error,
+                        format!("Custom stamp rejected: {reason}"),
+                    );
+                }
+            }
+        }
     }
 
     committed
