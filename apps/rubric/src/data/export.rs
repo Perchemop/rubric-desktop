@@ -8,6 +8,7 @@ use std::path::Path;
 use crate::data::error::DataError;
 use crate::domain::bates::BatesConfig;
 use crate::domain::markup::Markup;
+use crate::domain::markup_list::MarkupRow;
 use crate::domain::report::Report;
 
 /// Write `report` as plain UTF-8 text using [`Report::to_text`].
@@ -326,6 +327,95 @@ pub fn write_diff_csv(
 
     // Atomic write: write to temp file then rename (NFR3), same pattern as
     // write_quantities_csv; the temp sibling is removed on error.
+    let tmp = path.with_extension(format!(
+        "{}.tmp",
+        path.extension()
+            .map(|e| e.to_string_lossy().to_string())
+            .unwrap_or_default()
+    ));
+
+    let write_result = (|| -> Result<(), DataError> {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+
+    if let Err(e) = write_result {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+
+    Ok(())
+}
+
+/// Write the Markups List's active filtered view as RFC 4180 compliant CSV
+/// (v0.8.3 P2, spec R5 / AC4).
+///
+/// Columns (unchanged from the previous in-panel writer):
+/// `Page,Kind,Author,Subject,Status,Measurement,Comments`
+/// - `Page` is written 1-based
+/// - `Measurement` is empty for unmeasured rows; measured rows are labelled
+///   with the owning page's scale unit and `project`'s precision, exactly as
+///   the list shows them
+/// - `Comments` joins comment texts with "; "
+/// - `rows` must be the caller's already-filtered, already-sorted view: the
+///   writer emits exactly those rows in the given order
+/// - Fields containing `"`, `,`, LF or CR are quoted with doubled quotes via
+///   [`format_csv_field`]
+/// - Atomic write: temp file + rename, mirroring [`write_diff_csv`], and the
+///   temp file is removed on every error path (no partial file, NFR3)
+pub fn write_markups_list_csv(
+    path: &Path,
+    project: &crate::domain::project::Project,
+    rows: &[MarkupRow],
+) -> Result<(), DataError> {
+    use std::io::Write;
+
+    let doc = project.active();
+    let mut content = String::new();
+
+    // Header (spec AC4).
+    content.push_str("Page,Kind,Author,Subject,Status,Measurement,Comments\n");
+
+    for row in rows {
+        let markup = doc.and_then(|d| d.markups.iter().find(|m| m.id == row.id));
+        let measurement = markup
+            .and_then(|m| m.measurement.as_ref())
+            .map(|me| {
+                let scale = doc
+                    .and_then(|d| d.pages.get(row.page))
+                    .map(|p| p.scale)
+                    .unwrap_or(crate::domain::units::Scale::PAPER);
+                me.label_with(scale.unit, project.settings.precision)
+            })
+            .unwrap_or_default();
+        let comments = markup
+            .map(|m| {
+                m.comments
+                    .iter()
+                    .map(|c| c.text.clone())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })
+            .unwrap_or_default();
+
+        content.push_str(&format!(
+            "{},{},{},{},{},{},{}\n",
+            row.page + 1,
+            format_csv_field(row.kind.label()),
+            format_csv_field(&row.author),
+            format_csv_field(&row.subject),
+            format_csv_field(row.status.label()),
+            format_csv_field(&measurement),
+            format_csv_field(&comments),
+        ));
+    }
+
+    // Atomic write: write to temp file then rename (NFR3), same pattern as
+    // write_quantities_csv / write_diff_csv; the temp sibling is removed on
+    // error.
     let tmp = path.with_extension(format!(
         "{}.tmp",
         path.extension()
@@ -1087,5 +1177,179 @@ mod tests {
         );
         let tmp = nonexistent.with_extension("csv.tmp");
         assert!(!tmp.exists(), "temp file must not remain after failure");
+    }
+
+    // =========================================================================
+    // v0.8.3 P2: write_markups_list_csv tests (spec R5 / AC4: exact header,
+    // RFC 4180 quoting, atomic temp+rename, filtered rows round-trip)
+    // =========================================================================
+
+    fn temp_list_csv_path() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "rubric_list_{}_{}.csv",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ))
+    }
+
+    fn list_project() -> crate::domain::project::Project {
+        use crate::domain::geom::Pt;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
+        use crate::domain::project::Project;
+
+        let mut project = Project::new("List");
+        let doc = project.active_mut().expect("new project has one document");
+        // Document::empty already carries one page; every markup clamps to it.
+        let mut plain = Markup::new(
+            0,
+            MarkupKind::Highlight,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 10.0, 10.0)),
+            "Alice",
+        );
+        plain.subject = "plain".to_string();
+        doc.add_markup(plain);
+
+        let mut special = Markup::new(
+            0,
+            MarkupKind::Callout,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 10.0, 10.0)),
+            "Bob \"Bobby\", Jr.",
+        );
+        special.subject = "line1\nline2".to_string();
+        special
+            .add_comment("Reviewer", "keep, honestly")
+            .expect("non-empty comment");
+        doc.add_markup(special);
+
+        let mut measured = Markup::new(
+            0,
+            MarkupKind::MeasureLength,
+            MarkupGeometry::Segment {
+                a: Pt::new(0.0, 0.0),
+                b: Pt::new(100.0, 0.0),
+            },
+            "Cara",
+        );
+        measured.status = ReviewStatus::Rejected;
+        measured.recompute_measurement(crate::domain::units::Scale::PAPER);
+        doc.add_markup(measured);
+
+        project
+    }
+
+    #[test]
+    fn list_csv_header_and_quoting() {
+        let project = list_project();
+        let doc = project.active().expect("document");
+        let rows = crate::domain::markup_list::MarkupList::from_document(doc);
+        let path = temp_list_csv_path();
+
+        write_markups_list_csv(&path, &project, rows.rows()).expect("write list CSV");
+        let raw = fs::read_to_string(&path).expect("read list CSV");
+
+        let lines: Vec<&str> = raw.lines().collect();
+        assert_eq!(
+            lines[0], "Page,Kind,Author,Subject,Status,Measurement,Comments",
+            "header must match spec AC4 exactly"
+        );
+        let lines1 = lines[1];
+        assert!(
+            lines1.starts_with("1,Highlight,Alice,plain,Open,,"),
+            "plain row: page 1-based, empty measurement and comments: {lines1}"
+        );
+        assert!(
+            raw.contains("\"Bob \"\"Bobby\"\", Jr.\""),
+            "author with quote and comma must be quoted with doubled quotes: {raw}"
+        );
+        assert!(
+            raw.contains("\"line1\nline2\""),
+            "subject with an embedded newline must be quoted: {raw}"
+        );
+        assert!(
+            raw.contains("\"keep, honestly\""),
+            "comment containing a comma must be quoted: {raw}"
+        );
+        assert!(
+            raw.contains(",100.000 pt,"),
+            "measured row carries its measurement label: {raw}"
+        );
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn list_csv_round_trips_filtered_rows_in_order() {
+        use crate::domain::markup::ReviewStatus;
+        use crate::domain::markup_list::{MarkupListFilter, MarkupListSort};
+        use std::collections::HashSet;
+
+        let mut project = list_project();
+        let doc = project.active_mut().expect("document");
+
+        let all = crate::domain::markup_list::MarkupList::from_document(doc);
+        let mut filter = MarkupListFilter::default();
+        let mut statuses = HashSet::new();
+        statuses.insert(ReviewStatus::Rejected);
+        filter.statuses = Some(statuses);
+
+        let mut filtered = all.filter(&filter);
+        filtered.sort(MarkupListSort::ModifiedDesc);
+        assert_eq!(filtered.len(), 1, "only the Rejected row survives the filter");
+
+        let path = temp_list_csv_path();
+        write_markups_list_csv(&path, &project, filtered.rows()).expect("write filtered CSV");
+        let raw = fs::read_to_string(&path).expect("read filtered CSV");
+
+        let lines: Vec<&str> = raw.lines().collect();
+        assert_eq!(
+            lines.len(),
+            1 + filtered.len(),
+            "the file holds exactly the filtered rows plus the header"
+        );
+        let lines1 = lines[1];
+        assert!(
+            lines1.starts_with("1,Length,Cara,"),
+            "the exported row is the one filtered row, unchanged and in order: {lines1}"
+        );
+        assert!(
+            !raw.contains("Alice"),
+            "rows outside the filtered view must not be written: {raw}"
+        );
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn list_csv_failed_write_leaves_no_partial_file() {
+        let project = list_project();
+        let doc = project.active().expect("document");
+        let rows = crate::domain::markup_list::MarkupList::from_document(doc);
+        let nonexistent = std::env::temp_dir()
+            .join("rubric_nonexistent_dir_xyz_list")
+            .join("list.csv");
+
+        let result = write_markups_list_csv(&nonexistent, &project, rows.rows());
+        assert!(result.is_err(), "should fail on nonexistent directory");
+        assert!(
+            !nonexistent.exists(),
+            "main file must not exist after failure"
+        );
+        let tmp = nonexistent.with_extension("csv.tmp");
+        assert!(!tmp.exists(), "temp file must not remain after failure");
+    }
+
+    #[test]
+    fn list_csv_empty_rows_write_header_only() {
+        let project = list_project();
+        let path = temp_list_csv_path();
+
+        write_markups_list_csv(&path, &project, &[]).expect("write empty list CSV");
+        let raw = fs::read_to_string(&path).expect("read list CSV");
+        assert_eq!(
+            raw, "Page,Kind,Author,Subject,Status,Measurement,Comments\n",
+            "no rows means the header only (spec error-handling table)"
+        );
+
+        let _ = fs::remove_file(&path);
     }
 }
