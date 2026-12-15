@@ -41,13 +41,19 @@ from datetime import datetime, timezone
 PROJECT_SESSIONS = {
     "session_dromedary_1797240516429_8804f2ab6b6b54a1",
     "session_hog_1797241721454_03a676c79081125d",
+    "session_hare_1797319488749_4de6dddddff7da63",
+    "session_vole_1797326074498_8724599955e793b2",
 }
 
 DEFAULT_SESSIONS_DIR = os.path.expanduser("~/.jcode/sessions")
 
-# Release publication boundaries (GitHub releases, UTC). v0.8.0 -> v0.8.1.
+# Release publication boundaries (GitHub releases, UTC). v0.8.0 -> v0.8.1
+# -> v0.8.2. The 0.8.2 end bound is a placeholder until the release is
+# published: fill in the v0.8.2 publish time (GitHub release timestamp, UTC)
+# and run `measure-token-usage.py 0.8.2` for the release notes token block.
 RELEASE_WINDOWS = {
     "0.8.1": ("2026-12-13T12:00:07Z", "2026-12-14T11:55:03Z"),
+    "0.8.2": ("2026-12-14T11:55:03Z", "2026-12-14T11:55:03Z"),  # TODO(release): end = v0.8.2 publish time
 }
 
 
