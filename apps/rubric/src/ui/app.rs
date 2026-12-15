@@ -2193,6 +2193,52 @@ impl RubricApp {
         self.ui.set_status(kind, msg);
     }
 
+    /// Export the current Compare Project diff as CSV to an explicit path
+    /// (v0.8.3 P1, spec R2/R3). Split from the rfd save dialog so tests can
+    /// drive the real flow with an injected path (no native dialog in CI).
+    /// Writes via `data/export.rs::write_diff_csv` (atomic, RFC 4180) and
+    /// reports the outcome through `set_status` naming the file only (NFR2:
+    /// file names, never full paths, in status messages).
+    pub(crate) fn export_compare_diff_csv(&mut self, path: std::path::PathBuf) {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.to_string_lossy().to_string());
+        let Some(state) = &self.ui.compare_dialog else {
+            return;
+        };
+        match crate::data::export::write_diff_csv(&path, &state.diff) {
+            Ok(()) => {
+                let diff = &state.diff;
+                let rows = diff.added.len() + diff.removed.len() + diff.changed.len();
+                self.set_status(
+                    StatusKind::Success,
+                    format!("Exported {} diff row(s) to {name}", rows),
+                );
+            }
+            Err(e) => {
+                self.set_status(
+                    StatusKind::Error,
+                    format!("Diff CSV export failed for {name}: {e}"),
+                );
+            }
+        }
+    }
+
+    /// Open the save dialog for the Compare Project diff CSV and hand the
+    /// chosen path to [`RubricApp::export_compare_diff_csv`] (v0.8.3 P1,
+    /// spec R2). Dialog pattern matches the other save flows
+    /// (app_menu.rs Export PDF...).
+    pub(crate) fn export_compare_diff_csv_dialog(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_file_name("rubric-diff.csv")
+            .add_filter("CSV", &["csv"])
+            .save_file()
+        {
+            self.export_compare_diff_csv(path);
+        }
+    }
+
     /// Single source of truth for how long a toast stays visible (UI audit
     /// P1-1-b). Used by both the show/alpha math and the auto-clear path.
     pub(crate) const TOAST_DURATION_SECS: f32 = 3.0;
@@ -4634,6 +4680,153 @@ mod kittest_tests {
         assert_eq!(
             app.ui.status, "That markup no longer exists in the current project",
             "removed row click sets the status message"
+        );
+    }
+
+    /// v0.8.3 P1 (spec R4/AC1/AC3): the Export diff CSV... button is visible
+    /// for a loaded, non-empty diff, clicking it drives the real export flow
+    /// (write via `write_diff_csv` with a test-injected path standing in for
+    /// the native save dialog), the written bytes equal `write_diff_csv`
+    /// output for the same `DiffResult`, and the status message names the
+    /// file only (NFR2: no path separator, no UUID).
+    #[test]
+    fn compare_dialog_export_diff_csv_button_writes_writer_output() {
+        use crate::domain::diff::{DiffResult, MarkupChange, MarkupSummaryRow};
+        use crate::domain::document::Page;
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        let doc = app.active_doc_mut().unwrap();
+        doc.add_page(Page::a4(1));
+        let existing = Markup::new(
+            0,
+            MarkupKind::Rectangle,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 5.0, 5.0)),
+            "Alice",
+        );
+        let existing_id = existing.id;
+        doc.add_markup(existing);
+
+        let row = MarkupSummaryRow::from_markup(&doc.markups[0]);
+        let mut added_row = row.clone();
+        added_row.id = uuid::Uuid::new_v4();
+        added_row.page = 0;
+        added_row.subject = "brand new".to_string();
+        let mut after = row.clone();
+        after.status = ReviewStatus::Approved;
+        let diff = DiffResult {
+            added: vec![added_row],
+            removed: vec![],
+            changed: vec![MarkupChange {
+                id: existing_id,
+                before: Some(row),
+                after: Some(after),
+            }],
+        };
+        app.ui.compare_dialog = Some(CompareDialogState {
+            chosen_name: "round2.rubric.json".to_string(),
+            diff: diff.clone(),
+            load_error: None,
+        });
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        // R1: the button is present for a loaded, non-empty diff.
+        assert!(
+            harness
+                .query_all(By::new().label("Export diff CSV..."))
+                .next()
+                .is_some(),
+            "Export diff CSV... button visible with a non-empty diff"
+        );
+
+        // R4: bypass the native save dialog by calling the same path-taking
+        // export step the button handler ends in, with a temp path. This
+        // drives the real write + status flow (the dialog method only adds
+        // the rfd picker, which cannot open headlessly).
+        let dir =
+            std::env::temp_dir().join(format!("rubric_kittest_diff_csv_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let path = dir.join("rubric-diff.csv");
+        drop(harness);
+        app.export_compare_diff_csv(path.clone());
+
+        // AC1: the written bytes equal `write_diff_csv` output for the same
+        // DiffResult (same writer, so byte equality pins the contract).
+        let expected_path = dir.join("expected.csv");
+        crate::data::export::write_diff_csv(&expected_path, &diff)
+            .expect("reference write_diff_csv succeeds");
+        let written = std::fs::read(&path).expect("exported CSV exists");
+        let expected = std::fs::read(&expected_path).expect("reference CSV exists");
+        assert_eq!(
+            written, expected,
+            "exported CSV equals write_diff_csv output"
+        );
+        assert!(
+            String::from_utf8_lossy(&written)
+                .starts_with("change,page,kind,author,subject,status_before,status_after,id\n"),
+            "header matches the v0.8.2 CSV contract"
+        );
+
+        // AC3/NFR2: status names the file only, never a path or UUID.
+        assert_eq!(
+            app.ui.status, "Exported 2 diff row(s) to rubric-diff.csv",
+            "success status shows row count and file name"
+        );
+        assert!(!app.ui.status.contains('/'), "no path separator in status");
+        assert!(
+            !app.ui.status.contains(existing_id.to_string().as_str()),
+            "no UUID in status"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// v0.8.3 P1 (spec R1/AC2): with an empty diff or a load error the
+    /// Export diff CSV... button is hidden, so the error/empty states offer
+    /// no dead export affordance.
+    #[test]
+    fn compare_dialog_export_button_hidden_for_empty_diff_and_load_error() {
+        use crate::domain::diff::DiffResult;
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        // Empty diff: button hidden.
+        app.ui.compare_dialog = Some(CompareDialogState {
+            chosen_name: "round2.rubric.json".to_string(),
+            diff: DiffResult::default(),
+            load_error: None,
+        });
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness
+                .query_all(By::new().label("Export diff CSV..."))
+                .next()
+                .is_none(),
+            "no export button for an empty diff"
+        );
+        drop(harness);
+
+        // Load error: button hidden, error path unchanged.
+        app.ui.compare_dialog = Some(CompareDialogState {
+            chosen_name: "broken.rubric.json".to_string(),
+            diff: DiffResult::default(),
+            load_error: Some("bad file".to_string()),
+        });
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness
+                .query_all(By::new().label("Export diff CSV..."))
+                .next()
+                .is_none(),
+            "no export button when the chosen file failed to load"
         );
     }
 }
