@@ -315,6 +315,9 @@ pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
     let mut closed = false;
     // A row click captured this frame (R5): (page, markup id, removed?).
     let mut clicked_row: Option<(usize, uuid::Uuid, bool)> = None;
+    // v0.8.3 P1: the Export diff CSV... click is applied after the window
+    // closure, once the dialog state has been restored to `app.ui`.
+    let mut export_clicked = false;
 
     egui::Window::new("Compare Project")
         .open(&mut open)
@@ -377,6 +380,14 @@ pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                 if ui.button("Close").clicked() {
                     closed = true;
                 }
+                // v0.8.3 P1 (spec R1/R2): export the diff as CSV. Only
+                // enabled with a loaded, non-empty diff; hidden otherwise so
+                // the error/empty states stay uncluttered.
+                if state.load_error.is_none() && !state.diff.is_empty() {
+                    if ui.button("Export diff CSV...").clicked() {
+                        export_clicked = true;
+                    }
+                }
             });
         });
 
@@ -384,6 +395,12 @@ pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
         app.ui.compare_dialog = None;
     } else {
         app.ui.compare_dialog = Some(state);
+    }
+
+    // v0.8.3 P1 (spec R2/R3): run the export after the dialog state has been
+    // restored: the write needs `app.ui.compare_dialog` to hold the diff.
+    if export_clicked && app.ui.compare_dialog.is_some() {
+        app.export_compare_diff_csv_dialog();
     }
 
     // R5/AC2: apply a row click after the dialog state has been restored —
