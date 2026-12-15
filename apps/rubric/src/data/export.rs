@@ -1294,7 +1294,11 @@ mod tests {
 
         let mut filtered = all.filter(&filter);
         filtered.sort(MarkupListSort::ModifiedDesc);
-        assert_eq!(filtered.len(), 1, "only the Rejected row survives the filter");
+        assert_eq!(
+            filtered.len(),
+            1,
+            "only the Rejected row survives the filter"
+        );
 
         let path = temp_list_csv_path();
         write_markups_list_csv(&path, &project, filtered.rows()).expect("write filtered CSV");

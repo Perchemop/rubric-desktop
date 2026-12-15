@@ -853,7 +853,10 @@ fn export_csv(project: &Project, filtered: &MarkupList, state: &mut UiState) {
             StatusKind::Success,
             format!("Exported {} row(s) to {name}", filtered.len()),
         ),
-        Err(e) => state.set_status(StatusKind::Error, format!("CSV export to {name} failed: {e}")),
+        Err(e) => state.set_status(
+            StatusKind::Error,
+            format!("CSV export to {name} failed: {e}"),
+        ),
     }
 }
 
