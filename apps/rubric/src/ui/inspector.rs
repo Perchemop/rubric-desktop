@@ -7,7 +7,7 @@ use eframe::egui::{self, ComboBox, Ui};
 use crate::domain::action::EditorAction;
 use crate::domain::{
     markup_geometry::MarkupGeometry,
-    markup_stamp::{validate_custom_stamp_text, StampValidationError},
+    markup_stamp::validate_custom_stamp_text,
     style::{palette, Color, DashPattern, FillMode},
     takeoff::{ConditionKind, TakeoffCondition},
     units::{MeasureKind, MeasureUnit, MAX_PRECISION},
@@ -27,13 +27,13 @@ const CUSTOM_STAMP_INSPECTOR_KEY: &str = "rubric_custom_stamp_inspector_draft";
 
 fn custom_stamp_tool_draft(ui: &Ui) -> String {
     ui.ctx()
-        .data(|d| d.get_temp::<String>(egui::Id::new(CUSTOM_STAMP_TOOL_KEY)))
+        .data(|d| d.get_temp::<String>(egui::Id::unique(CUSTOM_STAMP_TOOL_KEY)))
         .unwrap_or_default()
 }
 
 fn set_custom_stamp_tool_draft(ui: &Ui, value: String) {
     ui.ctx()
-        .data_mut(|d| d.insert_temp(egui::Id::new(CUSTOM_STAMP_TOOL_KEY), value));
+        .data_mut(|d| d.insert_temp(egui::Id::unique(CUSTOM_STAMP_TOOL_KEY), value));
 }
 
 fn color32_to_domain(c: egui::Color32) -> Color {
@@ -786,7 +786,9 @@ pub(crate) fn draw_inspector(
                             let mut draft = ui
                                 .ctx()
                                 .data(|d| {
-                                    d.get_temp::<String>(egui::Id::new(CUSTOM_STAMP_INSPECTOR_KEY))
+                                    d.get_temp::<String>(egui::Id::unique(
+                                        CUSTOM_STAMP_INSPECTOR_KEY,
+                                    ))
                                 })
                                 .unwrap_or_else(|| m.custom_stamp.clone().unwrap_or_default());
                             let response = egui::TextEdit::singleline(&mut draft)
@@ -795,7 +797,7 @@ pub(crate) fn draw_inspector(
                                 .show(ui);
                             ui.ctx().data_mut(|d| {
                                 d.insert_temp(
-                                    egui::Id::new(CUSTOM_STAMP_INSPECTOR_KEY),
+                                    egui::Id::unique(CUSTOM_STAMP_INSPECTOR_KEY),
                                     draft.clone(),
                                 )
                             });

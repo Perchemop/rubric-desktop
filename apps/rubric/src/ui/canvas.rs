@@ -156,7 +156,7 @@ fn finish_markup(mut m: Markup, ui: &Ui, ui_state: &super::app::UiState) -> Mark
         // applies as before.
         if let Some(text) = ui
             .ctx()
-            .data(|d| d.get_temp::<String>(egui::Id::new(CUSTOM_STAMP_TOOL_KEY)))
+            .data(|d| d.get_temp::<String>(egui::Id::unique(CUSTOM_STAMP_TOOL_KEY)))
         {
             if let Ok(valid) = crate::domain::markup_stamp::validate_custom_stamp_text(&text) {
                 m.custom_stamp = Some(valid);
