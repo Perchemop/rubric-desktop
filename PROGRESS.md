@@ -1,3 +1,63 @@
+## v0.8.2 Released — File ▸ Compare Project… (R-V02-02 closed) — 2026-12-15
+
+One-feature release train over the merged spec (PR #333). Diff engine
+(`domain/diff.rs::diff_projects`) got its user-facing surface.
+
+### Shipped
+- **P1 compare dialog skeleton (PR #334, f091f39)**: File ▸ Compare Project…
+  opens a `.rubric.json` picker, loads the chosen project, computes the diff
+  against the active document with summary counts; empty diff shows an
+  explicit "No differences" message.
+- **P2 diff result rendering (PR #335, df51cd2)**: Added / Removed / Changed
+  sections grouped by page; rows show kind, author, subject, status (changed
+  rows show before -> after); clicking a row jumps to that page and selects
+  the markup when it still exists; Esc closes; AccessKit labels throughout.
+  Coordinator fixed in-flight CI: U+2192 arrow glyph (missing from bundled
+  fonts, kittest panicked) replaced with ASCII "->"; rustfmt collapses; kind
+  label as default subject in the changed-row test; inspector widgets named
+  (project name, document title, layer name, batch status, fill mode, dash
+  pattern, opacity, stroke width) so the accessibility check passes without
+  disabling it.
+- **P3 diff CSV export (PR #336, 2a150a0)**: `data/export.rs::write_diff_csv`
+  writes RFC 4180 CSV via atomic temp-file write; header
+  `change,page,kind,author,subject,status_before,status_after,id`. Library
+  API this release; dialog button wiring is a follow-up slice. Coordinator
+  fixed: clippy unused binding, and the page-index test (Document::add_markup
+  clamps the page to the last page, so the empty-doc test writes 1, not 3).
+  Also replaced an accidental branch tip (608b25b carried unrelated staged
+  P6 files) via force-with-lease push of the clean fix (17163bc).
+- **P4 a11y polish**: folded into P2 (see inspector widget labels above).
+- **P5 docs (PR #337, 110b591)**: CHANGELOG 0.8.2 section, USER_GUIDE
+  "Compare projects" (sections renumbered), REQUIREMENTS_TRACEABILITY
+  R-V02-02 PARTIAL -> DONE, ROADMAP shipped-in-0.8.2 line. (worker: vole)
+- **P6 prep (PR #338, 48bc768)**: measure-token-usage.py 0.8.2 window
+  (start = v0.8.1 publish), PROJECT_SESSIONS += hare + vole, version bump
+  0.8.1 -> 0.8.2. (worker: vole)
+
+### Release
+- Tag `v0.8.2` pushed at 2a150a0 after main CI (49510235505) and Security
+  (49510235651) both went green.
+- Release workflow 49511932583 SUCCESS: 4 platform builds + publish, 11
+  assets (zips, tar.gz, AppImage, dmg, msi, SHA256SUMS + minisig).
+- Published 2026-12-15T10:01:10Z.
+
+### Token ledger (guide §12.1)
+- Release notes initially showed 0 tokens: fetch-token-usage.py falls back to
+  a printed "honest zero" on provider failure, so the fail-loudly guard never
+  fired. Fixed in PR #339 (16ef084): the fallback now measures from the
+  session store (same source as measure-token-usage.py); only genuinely
+  unmetered windows stay zero.
+- Measured via `measure-token-usage.py 0.8.2` with the real publish time:
+  **per_release 55,684,541**, **cumulative 106,225,385** (window
+  2026-12-14T11:55:03Z -> 2026-12-15T10:01:10Z; sessions: dromedary + hog +
+  hare + vole). docs/tokens.json and docs/tokens.md updated; release notes
+  edited in place with the measured block.
+- Worker cross-contamination in the shared tree (vole's staged P6 files swept
+  into hare's commit 608b25b) was recovered by cherry-pick + force-with-lease;
+  process note: serialise tree access across workers.
+
+---
+
 ## F-606 Profile/Workspace System — Contract Resolved & User Guide Updated (2026-12-09)
 
 F-606 contract formally approved and user guide updated to reflect shipped state.
