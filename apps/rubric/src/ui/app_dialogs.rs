@@ -306,7 +306,7 @@ pub(crate) fn draw_calibration_dialog(app: &mut RubricApp, ctx: &egui::Context) 
 /// (R8: the current project stays untouched). Esc and the ✕ button close it.
 /// Section/row rendering is lane P2; the CSV export button is lane P3.
 pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
-    let Some(mut state) = app.ui.compare_dialog.take() else {
+    let Some(state) = app.ui.compare_dialog.take() else {
         return;
     };
 
