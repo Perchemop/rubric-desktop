@@ -53,7 +53,7 @@ DEFAULT_SESSIONS_DIR = os.path.expanduser("~/.jcode/sessions")
 # and run `measure-token-usage.py 0.8.2` for the release notes token block.
 RELEASE_WINDOWS = {
     "0.8.1": ("2026-12-13T12:00:07Z", "2026-12-14T11:55:03Z"),
-    "0.8.2": ("2026-12-14T11:55:03Z", "2026-12-14T11:55:03Z"),  # TODO(release): end = v0.8.2 publish time
+    "0.8.2": ("2026-12-14T11:55:03Z", "2026-12-15T10:01:10Z"),
 }
 
 

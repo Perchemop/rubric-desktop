@@ -145,7 +145,28 @@ def main(argv: list[str]) -> int:
     tokens = query_nvidia_api(start_date, end_date)
 
     if tokens is None:
-        # Honest zero fallback per guide §19 rule 3
+        # The provider has no usage endpoint (verified 2026-12-15), so the
+        # real measurement lives in the local session store. Measure from it
+        # (same source of truth as scripts/measure-token-usage.py) rather
+        # than reporting a fake-looking "honest zero" for a metered release.
+        try:
+            import subprocess
+
+            out = subprocess.run(
+                [sys.executable,
+                 str(Path(__file__).parent / "measure-token-usage.py"),
+                 version],
+                capture_output=True, text=True, timeout=60,
+            )
+            for line in out.stdout.splitlines():
+                if line.startswith("per_release="):
+                    per_release = int(line.split("=", 1)[1])
+                    if per_release > 0:
+                        print(per_release, file=sys.stdout)
+                        return 0
+        except Exception as exc:  # noqa: BLE001 - fall through to zero
+            print(f"local measurement failed: {exc}", file=sys.stderr)
+        # Only a genuinely unmetered window (pre-metering releases) yields 0.
         print("0", file=sys.stdout)
         print(
             f"metering not yet wired — honest zero (version {version})",
