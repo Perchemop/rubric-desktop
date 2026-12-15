@@ -4581,8 +4581,9 @@ mod kittest_tests {
         assert!(
             harness
                 .query_all(
-                    By::new()
-                        .label("Changed: Rectangle · Alice · Rectangle · Open -> Approved · page 2")
+                    By::new().label(
+                        "Changed: Rectangle · Alice · Rectangle · Open -> Approved · page 2"
+                    )
                 )
                 .next()
                 .is_some(),

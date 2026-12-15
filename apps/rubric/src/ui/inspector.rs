@@ -895,7 +895,7 @@ pub(crate) fn draw_inspector(
                     ui.horizontal(|ui| {
                         ui.label("Opacity");
                         let mut opacity = (m.style.fill.a as f32 / 255.0 * 100.0).round() as i32;
-                        let resp = ui.add(egui::Slider::new(&mut opacity, 0..=100).suffix("%"));
+                        let resp = ui.add(egui::Slider::new(&mut opacity, 0..=100).suffix("%").text("Opacity"));
                         if resp.changed() {
                             m.style.fill = m
                                 .style
@@ -961,7 +961,7 @@ pub(crate) fn draw_inspector(
 
                     ui.horizontal(|ui| {
                         ui.label("Stroke width");
-                        let resp = ui.add(egui::Slider::new(&mut m.style.width, 0.25..=10.0));
+                        let resp = ui.add(egui::Slider::new(&mut m.style.width, 0.25..=10.0).text("Stroke width"));
                         if resp.changed() {
                             edited = true;
                             if resp.drag_stopped() || resp.lost_focus() {
