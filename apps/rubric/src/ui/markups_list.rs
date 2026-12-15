@@ -844,61 +844,19 @@ fn export_csv(project: &Project, filtered: &MarkupList, state: &mut UiState) {
     else {
         return;
     };
-    let Some(doc) = project.active() else {
-        state.set_status(StatusKind::Error, "No active document.");
-        return;
-    };
-    let mut out = String::new();
-    out.push_str("Page,Kind,Author,Subject,Status,Measurement,Comments\n");
-    for row in filtered.rows() {
-        let markup = doc.markups.iter().find(|m| m.id == row.id);
-        let measurement = markup
-            .and_then(|m| m.measurement.as_ref())
-            .map(|me| {
-                let scale = doc
-                    .pages
-                    .get(row.page)
-                    .map(|p| p.scale)
-                    .unwrap_or(Scale::PAPER);
-                me.label_with(scale.unit, project.settings.precision)
-            })
-            .unwrap_or_default();
-        let comments = markup
-            .map(|m| {
-                m.comments
-                    .iter()
-                    .map(|c| c.text.clone())
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            })
-            .unwrap_or_default();
-        let fields = [
-            (row.page + 1).to_string(),
-            row.kind.label().to_string(),
-            row.author.clone(),
-            row.subject.clone(),
-            row.status.label().to_string(),
-            measurement,
-            comments,
-        ];
-        let line: Vec<String> = fields.iter().map(csv_escape).collect();
-        out.push_str(&line.join(","));
-        out.push('\n');
-    }
-    match std::fs::write(&path, out) {
-        Ok(_) => state.set_status(
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.to_string_lossy().to_string());
+    match crate::data::export::write_markups_list_csv(&path, project, filtered.rows()) {
+        Ok(()) => state.set_status(
             StatusKind::Success,
-            format!("Exported {} row(s) to {}", filtered.len(), path.display()),
+            format!("Exported {} row(s) to {name}", filtered.len()),
         ),
-        Err(e) => state.set_status(StatusKind::Error, format!("CSV export failed: {e}")),
-    }
-}
-
-fn csv_escape(value: &String) -> String {
-    if value.contains(',') || value.contains('"') || value.contains('\n') {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
+        Err(e) => state.set_status(
+            StatusKind::Error,
+            format!("CSV export to {name} failed: {e}"),
+        ),
     }
 }
 
