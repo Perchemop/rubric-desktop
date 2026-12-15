@@ -510,7 +510,7 @@ fn draw_diff_section_changed(
             let after = change.after.as_ref();
             let before = change.before.as_ref();
             let (kind, author, subject) = match (before, after) {
-                (Some(b), Some(a)) => (a.kind, a.author.clone(), a.subject.clone()),
+                (Some(_), Some(a)) => (a.kind, a.author.clone(), a.subject.clone()),
                 (Some(b), None) => (b.kind, b.author.clone(), b.subject.clone()),
                 (None, Some(a)) => (a.kind, a.author.clone(), a.subject.clone()),
                 (None, None) => continue,
