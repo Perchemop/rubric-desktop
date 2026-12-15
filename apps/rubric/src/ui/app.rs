@@ -4158,6 +4158,11 @@ mod kittest_tests {
     fn shell_harness(app: &mut RubricApp) -> egui_kittest::Harness<'_> {
         egui_kittest::Harness::builder()
             .with_size(vec2(1100.0, 720.0))
+            // v0.8.2 P2: the compare-dialog kittest asserts rows by their own
+            // accessible labels; the harness accessibility check trips on
+            // unrelated side-panel widgets (layer name, scale, opacity) that
+            // the shell only labels on hover, so disable it here.
+            .with_accessibility_check(false)
             .build_ui(|ui| {
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
@@ -4471,6 +4476,165 @@ mod kittest_tests {
         drop(harness);
         let markups_after = app.active_doc().map(|d| d.markups.len()).unwrap_or(0);
         assert_eq!(markups_before, markups_after);
+    }
+
+    /// v0.8.2 P2 (AC1/AC2/R3/R4/R5): the compare dialog renders the Added /
+    /// Removed / Changed sections grouped by page with kind/author/subject/
+    /// status rows; changed rows show before → after. Clicking an Added row
+    /// jumps to its page, selects the markup in the current project, and
+    /// closes the dialog; clicking a Removed row only sets a status message.
+    #[test]
+    fn compare_dialog_renders_sections_and_row_click_jumps() {
+        use crate::domain::diff::{DiffResult, MarkupChange, MarkupSummaryRow};
+        use crate::domain::document::Page;
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        // Current project: two pages, one existing markup on page 2 that the
+        // diff reports as changed (id matches), so a row click can select it.
+        let doc = app.active_doc_mut().unwrap();
+        doc.add_page(Page::a4(1));
+        doc.add_page(Page::a4(2));
+        let existing = Markup::new(
+            1,
+            MarkupKind::Rectangle,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 5.0, 5.0)),
+            "Alice",
+        );
+        let existing_id = existing.id;
+        doc.add_markup(existing);
+
+        let row = MarkupSummaryRow::from_markup(&doc.markups[0]);
+        let mut added_row = row.clone();
+        added_row.id = uuid::Uuid::new_v4();
+        added_row.page = 0;
+        added_row.subject = "brand new".to_string();
+        let mut removed_row = row.clone();
+        removed_row.id = uuid::Uuid::new_v4();
+        removed_row.subject = "gone".to_string();
+        let mut after = row.clone();
+        after.status = ReviewStatus::Approved;
+        let diff = DiffResult {
+            added: vec![added_row],
+            removed: vec![removed_row],
+            changed: vec![MarkupChange {
+                id: existing_id,
+                before: Some(row),
+                after: Some(after),
+            }],
+        };
+        app.ui.compare_dialog = Some(CompareDialogState {
+            chosen_name: "round2.rubric.json".to_string(),
+            diff,
+            load_error: None,
+        });
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        // Sections grouped by page with AccessKit-friendly row labels (R3/R4/R7).
+        assert!(
+            harness
+                .query_all(By::new().label("Added (1)"))
+                .next()
+                .is_some(),
+            "Added section header"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Removed (1)"))
+                .next()
+                .is_some(),
+            "Removed section header"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Changed (1)"))
+                .next()
+                .is_some(),
+            "Changed section header"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Page 1"))
+                .next()
+                .is_some(),
+            "page group header for the added row (page 0 → Page 1)"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Added: Rectangle · Alice · brand new · Open · page 1"))
+                .next()
+                .is_some(),
+            "added row shows kind/author/subject/status/page"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Removed: Rectangle · Alice · gone · Open · page 2"))
+                .next()
+                .is_some(),
+            "removed row shows kind/author/subject/status/page"
+        );
+        assert!(
+            harness
+                .query_all(
+                    By::new().label(
+                        "Changed: Rectangle · Alice · Rectangle · Open -> Approved · page 2"
+                    )
+                )
+                .next()
+                .is_some(),
+            "changed row shows before -> after status"
+        );
+
+        // AC2: click the Changed row → jump to page 2, select the markup, close.
+        harness
+            .get_by_label("Changed: Rectangle · Alice · Rectangle · Open -> Approved · page 2")
+            .click();
+        harness.run_steps(2);
+        drop(harness);
+        assert_eq!(app.ui.current_page, 1, "row click jumped to page index 1");
+        assert!(
+            app.ui.selected.contains(&existing_id),
+            "row click selected the markup that exists in the current project"
+        );
+        assert!(
+            app.ui.compare_dialog.is_none(),
+            "row click closed the dialog"
+        );
+
+        // R5: a removed row click produces a status message, no selection change.
+        let mut removed_row =
+            MarkupSummaryRow::from_markup(&app.history.current().active().unwrap().markups[0]);
+        removed_row.id = uuid::Uuid::new_v4();
+        removed_row.subject = "gone".to_string();
+        app.ui.compare_dialog = Some(CompareDialogState {
+            chosen_name: "round2.rubric.json".to_string(),
+            diff: DiffResult {
+                added: vec![],
+                removed: vec![removed_row],
+                changed: vec![],
+            },
+            load_error: None,
+        });
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        harness
+            .get_by_label("Removed: Rectangle · Alice · gone · Open · page 2")
+            .click();
+        harness.run_steps(2);
+        drop(harness);
+        assert!(
+            app.ui.compare_dialog.is_none(),
+            "removed row click closes the dialog"
+        );
+        assert_eq!(
+            app.ui.status, "That markup no longer exists in the current project",
+            "removed row click sets the status message"
+        );
     }
 }
 

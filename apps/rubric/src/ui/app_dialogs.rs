@@ -304,7 +304,8 @@ pub(crate) fn draw_calibration_dialog(app: &mut RubricApp, ctx: &egui::Context) 
 /// Removed / Changed counts, an explicit "No differences" message when the
 /// diff is empty, and an inline error when the chosen file failed to load
 /// (R8: the current project stays untouched). Esc and the ✕ button close it.
-/// Section/row rendering is lane P2; the CSV export button is lane P3.
+/// v0.8.2 P2 renders the three sections grouped by page; a row click jumps
+/// to the page, selects the markup when it exists, and closes the dialog.
 pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
     let Some(state) = app.ui.compare_dialog.take() else {
         return;
@@ -312,6 +313,8 @@ pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
 
     let mut open = true;
     let mut closed = false;
+    // A row click captured this frame (R5): (page, markup id, removed?).
+    let mut clicked_row: Option<(usize, uuid::Uuid, bool)> = None;
 
     egui::Window::new("Compare Project")
         .open(&mut open)
@@ -343,8 +346,7 @@ pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                     // R2/AC4: explicit empty message, never a blank panel.
                     ui.label("No differences — the active documents are identical");
                 } else {
-                    // R3/AC1: summary header with N from DiffResult. Section
-                    // and row rendering lands in lane P2.
+                    // R3/AC1: summary header with N from DiffResult.
                     ui.horizontal(|ui| {
                         ui.strong(format!("Added ({})", diff.added.len()));
                         ui.separator();
@@ -352,6 +354,21 @@ pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                         ui.separator();
                         ui.strong(format!("Changed ({})", diff.changed.len()));
                     });
+                    ui.add_space(4.0);
+                    // R3: sections grouped by page via the DiffResult helpers.
+                    // Row clicks are collected and applied after the window
+                    // closure (a click also closes the dialog, R5).
+                    egui::ScrollArea::vertical()
+                        .max_height(320.0)
+                        .show(ui, |ui| {
+                            let mut click = None;
+                            draw_diff_section_added(ui, diff, &mut click);
+                            ui.add_space(4.0);
+                            draw_diff_section_removed(ui, diff, &mut click);
+                            ui.add_space(4.0);
+                            draw_diff_section_changed(ui, diff, &mut click);
+                            clicked_row = click;
+                        });
                 }
             }
 
@@ -367,6 +384,155 @@ pub(crate) fn draw_compare_dialog(app: &mut RubricApp, ctx: &egui::Context) {
         app.ui.compare_dialog = None;
     } else {
         app.ui.compare_dialog = Some(state);
+    }
+
+    // R5/AC2: apply a row click after the dialog state has been restored —
+    // switch to the row's page, select the markup when it still exists in the
+    // current project (added/changed), and close the dialog. Removed rows
+    // only produce a status message because the markup is gone.
+    if let Some((page, id, removed)) = clicked_row {
+        app.ui.compare_dialog = None;
+        if removed {
+            app.set_status(
+                crate::ui::app::StatusKind::Info,
+                "That markup no longer exists in the current project",
+            );
+        } else {
+            let exists = app
+                .active_doc()
+                .is_some_and(|d| d.markups.iter().any(|m| m.id == id));
+            app.jump_to_page(page);
+            if exists {
+                app.ui.selected.clear();
+                app.ui.selected.insert(id);
+                app.set_status(
+                    crate::ui::app::StatusKind::Info,
+                    format!("Selected markup on page {}", page + 1),
+                );
+            }
+        }
+    }
+}
+
+/// One clickable diff row (R4/R7): kind, author, subject, status, page.
+/// The visible text doubles as the AccessKit label, so screen readers get
+/// the same information sighted users do.
+fn draw_diff_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    page: usize,
+    id: uuid::Uuid,
+    removed: bool,
+    click: &mut Option<(usize, uuid::Uuid, bool)>,
+) {
+    if ui
+        .selectable_label(false, label)
+        .on_hover_text("Click to jump to this markup")
+        .clicked()
+    {
+        *click = Some((page, id, removed));
+    }
+}
+
+/// "Page N" group header used inside each section.
+fn draw_diff_page_header(ui: &mut egui::Ui, page: usize) {
+    ui.label(egui::RichText::new(format!("Page {}", page + 1)).strong());
+}
+
+/// Added section: rows grouped by page via `DiffResult::added_by_page` (R3).
+fn draw_diff_section_added(
+    ui: &mut egui::Ui,
+    diff: &crate::domain::diff::DiffResult,
+    click: &mut Option<(usize, uuid::Uuid, bool)>,
+) {
+    if diff.added.is_empty() {
+        return;
+    }
+    ui.label(egui::RichText::new(format!("Added ({})", diff.added.len())).strong());
+    for (page, rows) in diff.added_by_page() {
+        draw_diff_page_header(ui, page);
+        for row in rows {
+            let label = format!(
+                "Added: {} · {} · {} · {} · page {}",
+                row.kind.label(),
+                row.author,
+                row.subject,
+                row.status.label(),
+                page + 1
+            );
+            draw_diff_row(ui, &label, row.page, row.id, false, click);
+        }
+    }
+}
+
+/// Removed section: rows grouped by page via `DiffResult::removed_by_page`.
+/// Clicking a removed row only yields a status message (R5), flagged by the
+/// `removed` bool in the click payload.
+fn draw_diff_section_removed(
+    ui: &mut egui::Ui,
+    diff: &crate::domain::diff::DiffResult,
+    click: &mut Option<(usize, uuid::Uuid, bool)>,
+) {
+    if diff.removed.is_empty() {
+        return;
+    }
+    ui.label(egui::RichText::new(format!("Removed ({})", diff.removed.len())).strong());
+    for (page, rows) in diff.removed_by_page() {
+        draw_diff_page_header(ui, page);
+        for row in rows {
+            let label = format!(
+                "Removed: {} · {} · {} · {} · page {}",
+                row.kind.label(),
+                row.author,
+                row.subject,
+                row.status.label(),
+                page + 1
+            );
+            draw_diff_row(ui, &label, row.page, row.id, true, click);
+        }
+    }
+}
+
+/// Changed section: rows grouped by page via `DiffResult::changed_by_page`,
+/// each showing the before → after status (R4).
+fn draw_diff_section_changed(
+    ui: &mut egui::Ui,
+    diff: &crate::domain::diff::DiffResult,
+    click: &mut Option<(usize, uuid::Uuid, bool)>,
+) {
+    if diff.changed.is_empty() {
+        return;
+    }
+    ui.label(egui::RichText::new(format!("Changed ({})", diff.changed.len())).strong());
+    for (page, changes) in diff.changed_by_page() {
+        draw_diff_page_header(ui, page);
+        for change in changes {
+            let after = change.after.as_ref();
+            let before = change.before.as_ref();
+            let (kind, author, subject) = match (before, after) {
+                (Some(_), Some(a)) => (a.kind, a.author.clone(), a.subject.clone()),
+                (Some(b), None) => (b.kind, b.author.clone(), b.subject.clone()),
+                (None, Some(a)) => (a.kind, a.author.clone(), a.subject.clone()),
+                (None, None) => continue,
+            };
+            let status = match (before, after) {
+                (Some(b), Some(a)) if b.status != a.status => {
+                    format!("{} -> {}", b.status.label(), a.status.label())
+                }
+                (Some(b), _) => b.status.label().to_string(),
+                (None, Some(a)) => a.status.label().to_string(),
+                (None, None) => String::new(),
+            };
+            let label = format!(
+                "Changed: {} · {} · {} · {} · page {}",
+                kind.label(),
+                author,
+                subject,
+                status,
+                page + 1
+            );
+            draw_diff_row(ui, &label, page, change.id, false, click);
+        }
     }
 }
 
