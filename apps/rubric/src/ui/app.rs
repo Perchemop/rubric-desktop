@@ -128,6 +128,10 @@ pub(crate) struct CalibrationDialog {
     /// Display unit for [`CalibrationDialog::real_units`]; pre-filled from the
     /// page's current scale.
     pub(crate) unit: MeasureUnit,
+    /// v0.8.4 P1 (R4): "Don't ask again for this project" checkbox. Session
+    /// state on the dialog (never serialised) so the tick survives the frames
+    /// between checking the box and clicking a commit button.
+    pub(crate) suppress: bool,
 }
 
 /// Session-only state for the takeoff condition dialog (T8).
@@ -5076,12 +5080,13 @@ mod kittest_tests {
         harness.run_steps(2);
         let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
         let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
+        // canvas rect only: `harness` mutably borrows `app`, so the page
+        // scale cannot be read here (it is printed in the post-drop diag).
         eprintln!(
-            "calibrated-page drag targets: a={a:?} b={b:?} canvas={:?} page.scale={:?}",
+            "calibrated-page drag targets: a={a:?} b={b:?} canvas={:?}",
             harness
                 .query_by_label("Canvas — page preview and markup drawing area")
                 .map(|n| n.rect()),
-            app.active_doc().and_then(|d| d.pages.first()).map(|p| p.scale),
         );
         harness.drag_at(a);
         harness.run_steps(1);
