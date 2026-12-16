@@ -5329,7 +5329,7 @@ mod kittest_tests {
         assert_eq!(doc.markups.len(), 1, "the constrained draft committed");
         let committed = &doc.markups[0];
         let (ca, cb) = match &committed.geometry {
-            MarkupGeometry::Segment { a, b } => (*a, *b),
+            crate::domain::MarkupGeometry::Segment { a, b } => (*a, *b),
             other => panic!("expected a committed Segment, got {other:?}"),
         };
         let dy = (cb.y - ca.y).abs();
@@ -5390,7 +5390,7 @@ mod kittest_tests {
         let measure = &doc.markups[1];
         assert_eq!(measure.kind, MarkupKind::MeasureLength);
         let (ma, mb) = match &measure.geometry {
-            MarkupGeometry::Segment { a, b } => (*a, *b),
+            crate::domain::MarkupGeometry::Segment { a, b } => (*a, *b),
             other => panic!("expected a Segment, got {other:?}"),
         };
         assert_eq!(
