@@ -476,7 +476,10 @@ mod tests {
         m.stamp = Some(StampPreset::Approved);
         m.custom_stamp = Some("CHECKED %DATE%".to_string());
         let json = serde_json::to_string(&m).expect("serialize markup");
-        assert!(json.contains("CHECKED %DATE%"), "token stays literal on disk");
+        assert!(
+            json.contains("CHECKED %DATE%"),
+            "token stays literal on disk"
+        );
         let back: crate::domain::Markup = serde_json::from_str(&json).expect("deserialize markup");
         assert_eq!(back.custom_stamp.as_deref(), Some("CHECKED %DATE%"));
 
