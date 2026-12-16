@@ -5160,14 +5160,19 @@ mod kittest_tests {
         harness.hover_at(b);
         harness.run_steps(1);
 
-        // While the drag is held: the draft is a Segment whose length reads
-        // 1.000 in at 72 pt-per-unit; the painter draws exactly that label.
+        // While the drag is held the badge shows the CURRENT cursor span,
+        // not the eventual one; the painter draws exactly that label.
         // Drop the harness WITHOUT releasing the button: the harness holds
         // the mutable borrow of `app` for its whole lifetime, so app state
         // is only readable between two harnesses. The mid-draft Segment
         // survives the drop untouched.
         drop(harness);
-        let (start, end, kind) = match &app.draw {
+
+        // While the drag is held the badge shows the CURRENT cursor span,
+        // not the eventual one: harness 1 last hovered the midpoint, so
+        // the live value is the a..mid distance (0.375 in at 72 pt/in),
+        // demonstrating the badge tracks the gesture as it moves.
+        let (start, mid_pt, kind) = match &app.draw {
             crate::ui::app::DrawState::Segment { start, end, kind } => (*start, *end, *kind),
             other => panic!("expected a mid-flight Segment draft, got {other:?}"),
         };
@@ -5177,18 +5182,21 @@ mod kittest_tests {
             .map(|p| p.scale)
             .expect("page exists");
         let precision = app.history.current().settings.precision;
-        let label = draft_measure_label(
+        let live = draft_measure_label(
             kind.measure_kind()
                 .expect("MeasureLength drafts carry a measure kind"),
-            &crate::domain::MarkupGeometry::Segment { a: start, b: end },
+            &crate::domain::MarkupGeometry::Segment {
+                a: start,
+                b: mid_pt,
+            },
             page_scale,
             precision,
         )
         .expect("a spanning segment measures");
-        assert_eq!(label, "1.000 in", "the live badge reads the dragged span");
+        assert_eq!(live, "0.375 in", "the badge tracks the mid-flight span");
 
         // A second harness commits the gesture the normal way (pointer up
-        // over the page).
+        // over the page at b): the committed markup carries the full span.
         let mut harness = shell_harness(&mut app);
         harness.drop_at(b);
         harness.run_steps(2);

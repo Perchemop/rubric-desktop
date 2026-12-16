@@ -327,6 +327,12 @@ pub(crate) fn draft_measure_label(
     precision: u8,
 ) -> Option<String> {
     let raw = match (geometry, kind) {
+        (MarkupGeometry::Segment { a, b }, MeasureKind::Angle) => {
+            // A two-point segment is not an angle: the vertex click comes
+            // later in the gesture, so nothing is measured yet (spec R6).
+            let _ = (a, b);
+            None
+        }
         (MarkupGeometry::Segment { a, b }, _) => Some(f64::from(a.distance(*b))),
         (MarkupGeometry::Path { points, closed }, MeasureKind::Perimeter) => {
             let len = if *closed {
@@ -336,7 +342,9 @@ pub(crate) fn draft_measure_label(
             };
             Some(f64::from(len))
         }
-        (MarkupGeometry::Path { points, .. }, MeasureKind::Area) => {
+        // An open path stores no area at commit time (shoelace over a line
+        // is meaningless), so none is previewed either.
+        (MarkupGeometry::Path { points, closed }, MeasureKind::Area) if *closed => {
             Some(f64::from(crate::domain::polygon_area(points)))
         }
         (MarkupGeometry::Angle { a, vertex, b }, MeasureKind::Angle) => {
