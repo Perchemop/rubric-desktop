@@ -2169,10 +2169,10 @@ impl RubricApp {
                      Ctrl+Z restores the previous one.",
                 );
                 ui.add_space(6.0);
-                // v0.8.4 P1: per-project suppression (R4). Accessible name
-                // comes from the preceding label text.
-                ui.label("Don't ask again for this project");
-                ui.checkbox(&mut suppress, "");
+                // v0.8.4 P1: per-project suppression (R4). The label text is
+                // part of the checkbox itself, so the AccessKit node is named
+                // (kittest and screen readers query it directly).
+                ui.checkbox(&mut suppress, "Don't ask again for this project");
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if ui.button("Calibrate").clicked() {
@@ -2213,14 +2213,12 @@ impl RubricApp {
     }
 
     /// Persist the "Don't ask again for this project" choice (v0.8.4 P1,
-    /// spec R4) into the project's Settings. A committed settings change is
-    /// part of the same gesture as the dialog commit, so it rides that
-    /// commit's snapshot (the project is marked touched + dirty here; the
-    /// snapshot is the dialog write path's exactly-one).
+    /// spec R4) into the project's Settings. The choice rides the same
+    /// commit gesture as the dialog: the Calibrate path snapshots it via
+    /// `apply_calibration`; the acknowledge path has no snapshot by design
+    /// (nothing measured changed), the dirty flag still triggers a save.
     fn suppress_scale_prompt(&mut self) {
-        if let Some(doc) = self.history.current_mut().active_mut() {
-            doc.touch();
-        }
+        self.history.current_mut().touch();
         self.history.current_mut().settings.prompt_scale_on_measure = false;
         self.ui.dirty = true;
     }
