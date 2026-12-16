@@ -77,6 +77,15 @@ Measurements recompute live.
 **Show measurement labels on the canvas.** View ▸ Show Measurements toggles
 the on-screen measurement readout under each measure markup.
 
+**Unscaled pages are never measured silently.** A new page has no scale
+(it would report paper points as if they were real units). The first time
+you start a measurement on such a page, Rubric opens the Calibrate Scale
+dialog so you can set the real scale before the reading is committed. You
+can still measure at paper scale by clicking **Measure without scale** —
+an explicit choice, never a fallback. Check **Don't ask again for this
+project** to suppress the prompt for this project only (stored with the
+project file, so each project decides for itself).
+
 ---
 
 ## 4. Review workflow
@@ -98,6 +107,15 @@ Draft, Check, Cross), the Stamp tool (`M`) accepts your own verdict text —
 up to 32 characters, drawn in amber like the Draft stamp. Type the text in
 the Inspector's stamp picker and place it with the Stamp tool; it saves and
 loads with the project like any other stamp.
+
+**Date a stamp automatically with %DATE%.** Include the literal token
+`%DATE%` in a custom stamp's text (for example `CHECKED %DATE%`) and Rubric
+draws the stamp's creation date in its place — `2026-12-16` style, UTC — on
+the canvas and in exported pages. The stored text keeps the token, so a
+project saved before the feature still loads unchanged, the stamp renders
+the same date on every render that day, and the 32-character limit counts
+the raw text including the token. Preset stamps (Approved, Check, ...) are
+unchanged: tokens only expand in custom text.
 
 **Apply a style.** Right-click a markup ▸ Copy Properties, select other
 markups, then right-click ▸ Paste Properties. Or save a look as a preset in
