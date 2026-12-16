@@ -5249,6 +5249,22 @@ mod kittest_tests {
         harness.event(egui::Event::ModifiersChanged(mods));
     }
 
+    /// Screen position where the page point `p` currently renders, read from
+    /// the live view transform (page origin, pan, zoom) between harnesses.
+    /// [`canvas_click_point`] lands on `canvas.min + p` in page space (its
+    /// +40 offset only cancels the default page origin), which is fine for
+    /// the relative-geometry assertions in the v0.8.4 tests but wrong for
+    /// tests that assert absolute page coordinates such as snap targets.
+    fn page_screen_point(app: &RubricApp, p: (f32, f32)) -> egui::Pos2 {
+        let origin = app.ui.page_origin;
+        let pan = app.ui.pan;
+        let zoom = app.ui.zoom;
+        egui::Pos2::new(
+            origin.x + pan.x + zoom * p.0,
+            origin.y + pan.y + zoom * p.1,
+        )
+    }
+
     /// v0.8.5 P1 (spec R1/AC2): holding Shift while dragging a measure-length
     /// draft constrains the draft endpoint to the 45-degree octant family from
     /// the start point (the same math Line/Arrow has), recomputed per frame.
@@ -5272,16 +5288,20 @@ mod kittest_tests {
             }
         }
 
+        // Settle the shell once, then aim the pointer at true page
+        // coordinates via the live view transform (read between harnesses;
+        // see page_screen_point). The gesture stays in the page region the
+        // shell's canvas viewport actually shows (the left panel covers the
+        // first ~310 page points).
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
-        // Start at (30, 60), aim at (122, 96): an off-octant direction (~21.8
-        // degrees past horizontal). Midpoint frame pacing per the v0.8.4 P1
-        // lesson: egui promotes the drag at the first hover past the 6 pt
-        // click radius, and the draft spans from that promotion point.
-        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let mid = canvas_click_point(&harness, egui::vec2(75.0, 78.0));
-        let b = canvas_click_point(&harness, egui::vec2(122.0, 96.0));
+        drop(harness);
+        let a = page_screen_point(&app, (360.0, 250.0));
+        let mid = page_screen_point(&app, (400.0, 272.0));
+        let b = page_screen_point(&app, (447.0, 290.0));
 
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
         press_shift(&harness, true);
         harness.drag_at(a);
         harness.run_steps(1);
@@ -5305,24 +5325,22 @@ mod kittest_tests {
             "Shift must constrain the draft to 0/45/90 degrees from the start, got dx={dx} dy={dy}"
         );
 
-        // Release Shift and commit through a second harness (fresh harnesses
-        // start with no pointer down; Escape first cancels the stale draft).
+        // Commit through another harness with Shift held THROUGH the drop:
+        // the commit frame takes the endpoint under the live modifiers, so
+        // releasing Shift before the drop would commit the raw cursor point
+        // (the round-2 lesson). The stale mid-flight draft continues here;
+        // its start is the same promotion point a fresh drag would pick,
+        // because both hovers target the same mid page point.
         let mut harness = shell_harness(&mut app);
         harness.run_steps(1);
-        harness.key_press(egui::Key::Escape);
-        harness.run_steps(1);
         press_shift(&harness, true);
-        let a2 = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let mid2 = canvas_click_point(&harness, egui::vec2(75.0, 78.0));
-        let b2 = canvas_click_point(&harness, egui::vec2(122.0, 96.0));
-        harness.drag_at(a2);
+        harness.drag_at(a);
         harness.run_steps(1);
-        harness.hover_at(mid2);
+        harness.hover_at(mid);
         harness.run_steps(1);
-        harness.hover_at(b2);
+        harness.hover_at(b);
         harness.run_steps(1);
-        press_shift(&harness, false);
-        harness.drop_at(b2);
+        harness.drop_at(b);
         harness.run_steps(2);
         drop(harness);
 
@@ -5361,29 +5379,37 @@ mod kittest_tests {
                 // pt distance).
                 page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 2.0);
             }
-            // A committed line whose end vertex sits at (100, 100) on the
-            // page: the draft below passes 3 pt from it.
+            // A committed line whose end vertex sits at (450, 300) on the
+            // page: the draft below passes 5 pt from it. The line lives in
+            // the page region the shell's canvas viewport shows (the left
+            // panel covers the first ~310 page points).
             let doc = app.active_doc_mut().expect("document open");
             doc.add_markup(Markup::new(
                 0,
                 MarkupKind::Line,
                 crate::domain::MarkupGeometry::Segment {
-                    a: Pt::new(60.0, 60.0),
-                    b: Pt::new(100.0, 100.0),
+                    a: Pt::new(410.0, 260.0),
+                    b: Pt::new(450.0, 300.0),
                 },
                 "Alice",
             ));
         }
 
+        // Aim the pointer at true page coordinates via the live view
+        // transform (read between harnesses; see page_screen_point).
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
-        // Drag from (30, 60) to (104, 97): the endpoint lands 5 pt from the
-        // committed vertex (100, 100), inside the 8 px snap radius, but NOT
-        // exactly on it. A draft that follows the raw cursor would commit a
-        // value noticeably different from the exact vertex distance.
-        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let mid = canvas_click_point(&harness, egui::vec2(75.0, 80.0));
-        let b = canvas_click_point(&harness, egui::vec2(104.0, 97.0));
+        drop(harness);
+        // Drag from (360, 250) to (454, 297): the endpoint lands 5 pt from
+        // the committed vertex (450, 300), inside the 8 px snap radius, but
+        // NOT exactly on it. A draft that follows the raw cursor would commit
+        // a value noticeably different from the exact vertex distance.
+        let a = page_screen_point(&app, (360.0, 250.0));
+        let mid = page_screen_point(&app, (405.0, 272.0));
+        let b = page_screen_point(&app, (454.0, 297.0));
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -5404,13 +5430,13 @@ mod kittest_tests {
         };
         assert_eq!(
             mb,
-            Pt::new(100.0, 100.0),
+            Pt::new(450.0, 300.0),
             "the endpoint locked exactly onto the committed vertex, got {mb:?}"
         );
         // The committed measurement is the exact vertex-to-vertex value in
         // page units: the raw pt distance scaled by 2.0 (2 pt = 1 unit).
         let meas = measure.measurement.expect("measure markup measures");
-        let expected = f64::from(ma.distance(Pt::new(100.0, 100.0))) * 2.0;
+        let expected = f64::from(ma.distance(Pt::new(450.0, 300.0))) * 2.0;
         assert!(
             (meas.value - f64::from(expected)).abs() < 1e-6,
             "measurement must be the exact vertex-to-vertex value"
@@ -5435,25 +5461,32 @@ mod kittest_tests {
                 // pt distance).
                 page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 2.0);
             }
+            // A committed line whose end vertex sits at (450, 300) on the
+            // page (in the page region the canvas viewport shows).
             let doc = app.active_doc_mut().expect("document open");
             doc.add_markup(Markup::new(
                 0,
                 MarkupKind::Line,
                 crate::domain::MarkupGeometry::Segment {
-                    a: Pt::new(60.0, 60.0),
-                    b: Pt::new(100.0, 100.0),
+                    a: Pt::new(410.0, 260.0),
+                    b: Pt::new(450.0, 300.0),
                 },
                 "Alice",
             ));
         }
 
+        // Aim the pointer at true page coordinates via the live view
+        // transform (read between harnesses; see page_screen_point).
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
+        drop(harness);
         // Hold the drag mid-flight with the cursor 5 pt from the committed
         // vertex: the endpoint must be locked to it (ring painted at it).
-        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let mid = canvas_click_point(&harness, egui::vec2(75.0, 80.0));
-        let near = canvas_click_point(&harness, egui::vec2(104.0, 97.0));
+        let a = page_screen_point(&app, (360.0, 250.0));
+        let mid = page_screen_point(&app, (405.0, 272.0));
+        let near = page_screen_point(&app, (454.0, 297.0));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -5468,13 +5501,12 @@ mod kittest_tests {
             other => panic!("expected a mid-flight Segment draft, got {other:?}"),
         };
         assert_eq!(kind, MarkupKind::MeasureLength);
-        let _ = start;
         // The predicate behind the ring: the draft endpoint equals the exact
         // committed vertex while the cursor is only NEAR it. No draft, no ring
         // (spec R5) - with no draft this branch is never reached.
         assert_eq!(
             end,
-            Pt::new(100.0, 100.0),
+            Pt::new(450.0, 300.0),
             "the ring target (the snapped endpoint) is locked while the cursor is near"
         );
     }
@@ -5495,31 +5527,37 @@ mod kittest_tests {
                 // pt distance).
                 page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 2.0);
             }
-            // A committed vertex at (100, 100): 41 pt from the (72, 72)
-            // promotion point and clearly off every octant of it.
+            // A committed vertex at (450, 300) (in the page region the
+            // canvas viewport shows): 53 pt from the promotion point and
+            // off the octant point the raw cursor would be pulled to.
             let doc = app.active_doc_mut().expect("document open");
             doc.add_markup(Markup::new(
                 0,
                 MarkupKind::Line,
                 crate::domain::MarkupGeometry::Segment {
-                    a: Pt::new(60.0, 60.0),
-                    b: Pt::new(100.0, 100.0),
+                    a: Pt::new(410.0, 260.0),
+                    b: Pt::new(450.0, 300.0),
                 },
                 "Alice",
             ));
         }
 
+        // Aim the pointer at true page coordinates via the live view
+        // transform (read between harnesses; see page_screen_point).
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
+        drop(harness);
+        let a = page_screen_point(&app, (360.0, 250.0));
+        let mid = page_screen_point(&app, (410.0, 272.0));
+        let near = page_screen_point(&app, (454.0, 297.0));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
         press_shift(&harness, true);
-        // Drag from (30, 60): promotion lands at (72, 72) (42 pt past the 6
-        // pt click radius along the drag line); the cursor then sits 5 pt
-        // from the vertex (100, 100). Without snap precedence, Shift-ortho
-        // would pull the endpoint onto the 45-degree line from the start
-        // (i.e. (72+n, 72+n)) and MISS the vertex by ~23 pt.
-        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let mid = canvas_click_point(&harness, egui::vec2(72.0, 72.0));
-        let near = canvas_click_point(&harness, egui::vec2(104.0, 97.0));
+        // Drag from (360, 250): promotion lands at (410, 272) (the first
+        // hover past the 6 pt click radius); the cursor then sits 5 pt from
+        // the vertex (450, 300). Without snap precedence, Shift-ortho would
+        // pull the endpoint onto the 45-degree line from the start
+        // (about (445.8, 307.8)) and MISS the vertex by ~9 pt.
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -5535,7 +5573,7 @@ mod kittest_tests {
         assert_eq!(kind, MarkupKind::MeasureLength);
         assert_eq!(
             end,
-            Pt::new(100.0, 100.0),
+            Pt::new(450.0, 300.0),
             "snap must win over Shift-ortho: the endpoint is the exact vertex"
         );
     }
