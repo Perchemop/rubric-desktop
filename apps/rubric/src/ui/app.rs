@@ -2122,6 +2122,13 @@ impl RubricApp {
     /// the drawn reference segment. Pre-filled with the segment's length under
     /// the page's current scale, so confirming unchanged is a no-op; changing
     /// the value (or unit) recalibrates the page.
+    ///
+    /// v0.8.4 P1 (spec R1-R4): when the dialog was opened by the unscaled-page
+    /// measure prompt, it also offers "Measure without scale" (explicit
+    /// one-click acknowledgement, scale unchanged, measure tool stays armed)
+    /// and a "Don't ask again for this project" checkbox that persists
+    /// `Settings::prompt_scale_on_measure = false` in the project when the
+    /// dialog is committed by either button.
     pub(crate) fn draw_calibration_dialog(&mut self, ctx: &egui::Context) {
         let Some(state) = self.ui.calibration.as_mut() else {
             return;
@@ -2129,6 +2136,8 @@ impl RubricApp {
         let mut open = true;
         let mut cancelled = false;
         let mut apply = false;
+        let mut measure_without_scale = false;
+        let mut suppress = false;
         egui::Window::new("Calibrate Scale")
             .open(&mut open)
             .resizable(false)
@@ -2160,9 +2169,17 @@ impl RubricApp {
                      Ctrl+Z restores the previous one.",
                 );
                 ui.add_space(6.0);
+                // v0.8.4 P1: per-project suppression (R4). Accessible name
+                // comes from the preceding label text.
+                ui.label("Don't ask again for this project");
+                ui.checkbox(&mut suppress, "");
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if ui.button("Calibrate").clicked() {
                         apply = true;
+                    }
+                    if ui.button("Measure without scale").clicked() {
+                        measure_without_scale = true;
                     }
                     if ui.button("Cancel").clicked() {
                         cancelled = true;
@@ -2172,10 +2189,40 @@ impl RubricApp {
         if !open || cancelled {
             self.cancel_calibration();
         } else if apply {
+            if suppress {
+                self.suppress_scale_prompt();
+            }
             if let Some(dialog) = self.ui.calibration {
                 self.apply_calibration(dialog);
             }
+        } else if measure_without_scale {
+            // Explicit acknowledgement (R3): the dialog closes, the page
+            // scale is unchanged (no snapshot), and the measure tool stays
+            // armed. The status names the paper-scale reading explicitly so
+            // the 1:1 value is never silent.
+            if suppress {
+                self.suppress_scale_prompt();
+            }
+            self.ui.calibration = None;
+            self.draw = DrawState::Idle;
+            self.set_status(
+                StatusKind::Warning,
+                "Measuring at paper scale (1 pt = 1 pt) — measurements are in points",
+            );
         }
+    }
+
+    /// Persist the "Don't ask again for this project" choice (v0.8.4 P1,
+    /// spec R4) into the project's Settings. A committed settings change is
+    /// part of the same gesture as the dialog commit, so it rides that
+    /// commit's snapshot (the project is marked touched + dirty here; the
+    /// snapshot is the dialog write path's exactly-one).
+    fn suppress_scale_prompt(&mut self) {
+        if let Some(doc) = self.history.current_mut().active_mut() {
+            doc.touch();
+        }
+        self.history.current_mut().settings.prompt_scale_on_measure = false;
+        self.ui.dirty = true;
     }
 
     pub(crate) fn push_snapshot(&mut self, _reason: &str) {
