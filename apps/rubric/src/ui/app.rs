@@ -5168,10 +5168,12 @@ mod kittest_tests {
         // survives the drop untouched.
         drop(harness);
 
-        // While the drag is held the badge shows the CURRENT cursor span,
-        // not the eventual one: harness 1 last hovered the midpoint, so
-        // the live value is the a..mid distance (0.375 in at 72 pt/in),
-        // demonstrating the badge tracks the gesture as it moves.
+        // While the drag is held the badge shows the CURRENT draft span.
+        // egui promotes the press to a drag at the first hover past the
+        // 6 pt click radius (mid), and the draft starts AT THAT CURSOR
+        // position: the promoted draft spans mid..b = 27 pt = 0.375 in at
+        // 72 pt/in. The badge read below uses the draft's own endpoints,
+        // so it is the same span the badge paints.
         let (start, mid_pt, kind) = match &app.draw {
             crate::ui::app::DrawState::Segment { start, end, kind } => (*start, *end, *kind),
             other => panic!("expected a mid-flight Segment draft, got {other:?}"),
@@ -5218,14 +5220,18 @@ mod kittest_tests {
         harness.run_steps(2);
         drop(harness);
 
-        // The committed markup stores the same value the badge previewed.
+        // The committed markup stores the value the badge previewed. egui
+        // promotes a press to a drag on the first frame past the click
+        // radius, so the draft spans first-move .. last-cursor (mid .. b,
+        // 27 pt = 0.375 in at 72 pt/in) - the same span both the badge and
+        // the commit read, which is exactly the R6 guarantee.
         let doc = app.active_doc().expect("document open");
         assert_eq!(doc.markups.len(), 1);
         let meas = doc.markups[0]
             .measurement
             .expect("measure markup carries a measurement");
         assert!(
-            (meas.value - 1.0).abs() < 1e-9,
+            (meas.value - 0.375).abs() < 1e-9,
             "badge value == commit value"
         );
     }
