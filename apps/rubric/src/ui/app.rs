@@ -128,6 +128,10 @@ pub(crate) struct CalibrationDialog {
     /// Display unit for [`CalibrationDialog::real_units`]; pre-filled from the
     /// page's current scale.
     pub(crate) unit: MeasureUnit,
+    /// v0.8.4 P1 (R4): "Don't ask again for this project" checkbox. Session
+    /// state on the dialog (never serialised) so the tick survives the frames
+    /// between checking the box and clicking a commit button.
+    pub(crate) suppress: bool,
 }
 
 /// Session-only state for the takeoff condition dialog (T8).
@@ -350,6 +354,10 @@ pub(crate) struct UiState {
     /// the user finishes the two-click reference segment; drawn as a window by
     /// the app shell. UI-only, never serialized.
     pub(crate) calibration: Option<CalibrationDialog>,
+    /// The user acknowledged measuring at paper scale this tool session
+    /// (v0.8.4 P1, spec R3): the unscaled-page prompt does not fire again
+    /// until the measure tool is re-selected. UI-only, never serialized.
+    pub(crate) measure_prompt_ack: bool,
     /// Open takeoff condition dialog (T8). Set by Quantities panel or Inspector.
     /// UI-only, never serialized.
     pub(crate) takeoff_dialog: Option<TakeoffDialogState>,
@@ -466,6 +474,7 @@ impl Default for UiState {
             resize_changed: false,
             show_release_notes: false,
             calibration: None,
+            measure_prompt_ack: false,
             takeoff_dialog: None,
             pending_style_preset: None,
             tool_chest_save_name: String::new(),
@@ -2122,6 +2131,13 @@ impl RubricApp {
     /// the drawn reference segment. Pre-filled with the segment's length under
     /// the page's current scale, so confirming unchanged is a no-op; changing
     /// the value (or unit) recalibrates the page.
+    ///
+    /// v0.8.4 P1 (spec R1-R4): when the dialog was opened by the unscaled-page
+    /// measure prompt, it also offers "Measure without scale" (explicit
+    /// one-click acknowledgement, scale unchanged, measure tool stays armed)
+    /// and a "Don't ask again for this project" checkbox that persists
+    /// `Settings::prompt_scale_on_measure = false` in the project when the
+    /// dialog is committed by either button.
     pub(crate) fn draw_calibration_dialog(&mut self, ctx: &egui::Context) {
         let Some(state) = self.ui.calibration.as_mut() else {
             return;
@@ -2129,6 +2145,7 @@ impl RubricApp {
         let mut open = true;
         let mut cancelled = false;
         let mut apply = false;
+        let mut measure_without_scale = false;
         egui::Window::new("Calibrate Scale")
             .open(&mut open)
             .resizable(false)
@@ -2160,9 +2177,19 @@ impl RubricApp {
                      Ctrl+Z restores the previous one.",
                 );
                 ui.add_space(6.0);
+                // v0.8.4 P1: per-project suppression (R4). The flag lives in
+                // the dialog state so the checked box survives the frames
+                // between checking and clicking a commit button; the label
+                // text is part of the checkbox itself, so the AccessKit node
+                // is named (kittest and screen readers query it directly).
+                ui.checkbox(&mut state.suppress, "Don't ask again for this project");
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if ui.button("Calibrate").clicked() {
                         apply = true;
+                    }
+                    if ui.button("Measure without scale").clicked() {
+                        measure_without_scale = true;
                     }
                     if ui.button("Cancel").clicked() {
                         cancelled = true;
@@ -2172,10 +2199,40 @@ impl RubricApp {
         if !open || cancelled {
             self.cancel_calibration();
         } else if apply {
+            if self.ui.calibration.is_some_and(|d| d.suppress) {
+                self.suppress_scale_prompt();
+            }
             if let Some(dialog) = self.ui.calibration {
                 self.apply_calibration(dialog);
             }
+        } else if measure_without_scale {
+            // Explicit acknowledgement (R3): the dialog closes, the page
+            // scale is unchanged (no snapshot), and the measure tool stays
+            // armed. The status names the paper-scale reading explicitly so
+            // the 1:1 value is never silent. The acknowledgement also arms
+            // the canvas gate so the repeated measure gesture proceeds.
+            if self.ui.calibration.is_some_and(|d| d.suppress) {
+                self.suppress_scale_prompt();
+            }
+            self.ui.calibration = None;
+            self.ui.measure_prompt_ack = true;
+            self.draw = DrawState::Idle;
+            self.set_status(
+                StatusKind::Warning,
+                "Measuring at paper scale (1 pt = 1 pt) — measurements are in points",
+            );
         }
+    }
+
+    /// Persist the "Don't ask again for this project" choice (v0.8.4 P1,
+    /// spec R4) into the project's Settings. The choice rides the same
+    /// commit gesture as the dialog: the Calibrate path snapshots it via
+    /// `apply_calibration`; the acknowledge path has no snapshot by design
+    /// (nothing measured changed), the dirty flag still triggers a save.
+    fn suppress_scale_prompt(&mut self) {
+        self.history.current_mut().touch();
+        self.history.current_mut().settings.prompt_scale_on_measure = false;
+        self.ui.dirty = true;
     }
 
     pub(crate) fn push_snapshot(&mut self, _reason: &str) {
@@ -4209,6 +4266,12 @@ mod kittest_tests {
             // unrelated side-panel widgets (layer name, scale, opacity) that
             // the shell only labels on hover, so disable it here.
             .with_accessibility_check(false)
+            // The pre-existing calibration status ("Scale calibrated ...",
+            // painted by the v0.4 apply path since before v0.8.4) renders in
+            // the status bar during scale commits; the bundled fonts lack
+            // that glyph, so allow tofu instead of panicking (same policy as
+            // the user-guide harness below).
+            .allow_missing_glyphs()
             .build_ui(|ui| {
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
@@ -4828,6 +4891,241 @@ mod kittest_tests {
                 .is_none(),
             "no export button when the chosen file failed to load"
         );
+    }
+
+    /// Screen position of a page point on the headless canvas. The page
+    /// paints at `page_origin + p` inside the canvas widget, so the real
+    /// on-screen target is the canvas node's rect origin plus that offset
+    /// (panel widths differ per shell, so they are read, not assumed).
+    fn canvas_click_point<State>(
+        harness: &egui_kittest::Harness<'_, State>,
+        page: egui::Vec2,
+    ) -> egui::Pos2 {
+        let canvas = harness
+            .get_by_label("Canvas — page preview and markup drawing area")
+            .rect();
+        egui::Pos2::new(canvas.min.x + 40.0 + page.x, canvas.min.y + 40.0 + page.y)
+    }
+
+    /// v0.8.4 P1 (spec R1/AC1): the first measure drag on an unscaled page
+    /// opens the calibration dialog (with the new acknowledgement button),
+    /// discards the gesture (no markup, no snapshot), and the measure tool
+    /// stays armed.
+    #[test]
+    fn first_measure_on_unscaled_page_opens_calibration_prompt() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        app.select_tool(Tool::MeasureLength);
+        let snapshots_before = app.history.can_undo();
+        let markups_before = app.active_doc().map(|d| d.markups.len()).unwrap_or(0);
+
+        // Drag a measure segment on the (paper-scaled) page. Click targets
+        // read the real canvas rect from the built harness.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
+
+        harness.drag_at(a);
+        harness.run_steps(1);
+        harness.hover_at(b);
+        harness.run_steps(1);
+        harness.drop_at(b);
+        harness.run_steps(2);
+
+        // The prompt is up: the existing dialog with the new button.
+        assert!(
+            harness
+                .query_all(By::new().label("Measure without scale"))
+                .next()
+                .is_some(),
+            "the calibration prompt offers Measure without scale"
+        );
+        drop(harness);
+        assert!(app.ui.calibration.is_some(), "prompt dialog is open");
+        assert_eq!(
+            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
+            markups_before,
+            "the intercepted gesture added no markup"
+        );
+        assert_eq!(
+            app.history.can_undo(),
+            snapshots_before,
+            "the intercepted gesture pushed no undo snapshot"
+        );
+        assert_eq!(
+            app.ui.active_tool,
+            Tool::MeasureLength,
+            "the measure tool stays armed"
+        );
+    }
+
+    /// v0.8.4 P1 (spec R3/AC3): "Measure without scale" closes the dialog
+    /// without changing the page scale, keeps the measure tool armed, and
+    /// names the paper-scale reading in the status (never a silent 1:1).
+    #[test]
+    fn measure_without_scale_acknowledges_and_closes_without_snapshot() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        app.select_tool(Tool::MeasureLength);
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
+        harness.drag_at(a);
+        harness.run_steps(1);
+        harness.hover_at(b);
+        harness.run_steps(1);
+        harness.drop_at(b);
+        harness.run_steps(2);
+
+        harness.get_by_label("Measure without scale").click();
+        harness.run_steps(2);
+        drop(harness);
+
+        assert!(
+            app.ui.calibration.is_none(),
+            "acknowledge closes the dialog"
+        );
+        let doc = app.active_doc().expect("document open");
+        let page = doc.pages.first().expect("page exists");
+        assert_eq!(page.scale, crate::domain::Scale::PAPER, "scale unchanged");
+        assert_eq!(app.ui.active_tool, Tool::MeasureLength, "tool stays armed");
+        assert_eq!(
+            app.ui.status, "Measuring at paper scale (1 pt = 1 pt) — measurements are in points",
+            "the acknowledgement is explicit, not silent"
+        );
+        assert!(
+            !app.history.can_undo(),
+            "the acknowledgement pushed no snapshot"
+        );
+    }
+
+    /// v0.8.4 P1 (spec R2/AC2): committing the prompt through Calibrate
+    /// writes the new scale via the existing apply_calibration path (one
+    /// snapshot, measurements recomputed) and the measure tool stays armed.
+    #[test]
+    fn calibrating_through_the_prompt_writes_scale_and_keeps_tool_armed() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        app.select_tool(Tool::MeasureLength);
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
+        harness.drag_at(a);
+        harness.run_steps(1);
+        harness.hover_at(b);
+        harness.run_steps(1);
+        harness.drop_at(b);
+        harness.run_steps(2);
+
+        // 72 pt of reference = 72 units in the dialog's pre-filled Point
+        // unit: committing writes a 1:1 scale through apply_calibration.
+        harness
+            .get_by_label("Don't ask again for this project")
+            .click();
+        harness.run_steps(1);
+        harness.get_by_label("Calibrate").click();
+        harness.run_steps(2);
+        drop(harness);
+
+        assert!(app.ui.calibration.is_none(), "commit closes the dialog");
+        let doc = app.active_doc().expect("document open");
+        let page = doc.pages.first().expect("page exists");
+        assert_eq!(
+            page.scale.unit,
+            crate::domain::MeasureUnit::Point,
+            "the dialog's pre-filled Point unit is what gets written"
+        );
+        assert!(
+            (page.scale.units_per_point - 1.0).abs() < 1e-9,
+            "72 pt = 72 units written as 1:1 through apply_calibration"
+        );
+        assert!(
+            app.ui.status.starts_with("Scale calibrated"),
+            "apply_calibration reported the commit: {:?}",
+            app.ui.status
+        );
+        assert_eq!(
+            app.ui.active_tool,
+            Tool::MeasureLength,
+            "the interrupted measurement can be repeated immediately"
+        );
+        assert_eq!(
+            app.history.current().settings.prompt_scale_on_measure,
+            false,
+            "Don't ask again persists in the project Settings (R4)"
+        );
+        assert!(app.history.can_undo(), "exactly one snapshot was pushed");
+        assert!(!app.history.can_redo(), "the redo branch was not forked");
+    }
+
+    /// v0.8.4 P1 (spec R5/AC5): a measure gesture on a calibrated page never
+    /// opens the prompt; the draft starts exactly as before.
+    #[test]
+    fn measure_on_calibrated_page_never_prompts() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        app.select_tool(Tool::MeasureLength);
+        if let Some(doc) = app.active_doc_mut() {
+            if let Some(page) = doc.pages.get_mut(0) {
+                page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Foot, 12.0);
+            }
+        }
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        // The commit needs an on-page pointer-up: the page preview is much
+        // smaller than the canvas in this headless viewport, so both drag
+        // ends stay near the page origin (offsets within ~200 pt of it).
+        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
+        let b = canvas_click_point(&harness, egui::vec2(120.0, 60.0));
+        // canvas rect only: `harness` mutably borrows `app`, so the page
+        // scale cannot be read here (it is printed in the post-drop diag).
+        eprintln!(
+            "calibrated-page drag targets: a={a:?} b={b:?} canvas={:?}",
+            harness
+                .query_by_label("Canvas — page preview and markup drawing area")
+                .map(|n| n.rect()),
+        );
+        harness.drag_at(a);
+        harness.run_steps(1);
+        // egui only reports a drag once the pointer leaves the click radius
+        // (max_click_dist = 6 pt), and a Segment draft starts at the cursor
+        // when dragged() first fires: one jump straight to b would start and
+        // end the draft on the same point, and the commit drops it as
+        // degenerate. Move through a midpoint so the draft spans a distance.
+        let mid = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
+        harness.hover_at(mid);
+        harness.run_steps(1);
+        harness.hover_at(b);
+        harness.run_steps(1);
+        harness.drop_at(b);
+        harness.run_steps(2);
+
+        assert!(
+            harness
+                .query_all(By::new().label("Measure without scale"))
+                .next()
+                .is_none(),
+            "no prompt on a calibrated page"
+        );
+        drop(harness);
+        assert!(app.ui.calibration.is_none());
+        let doc = app.active_doc().expect("document open");
+        eprintln!(
+            "calibrated-page diag: page.scale={:?} status={:?} draw={:?} tool={:?} marquee={:?} markups={}",
+            doc.pages.first().map(|p| p.scale),
+            app.ui.status,
+            app.draw,
+            app.ui.active_tool,
+            app.ui.marquee_start,
+            doc.markups.len(),
+        );
+        assert_eq!(doc.markups.len(), 1, "the measure draft committed as usual");
     }
 }
 

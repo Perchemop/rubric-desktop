@@ -36,6 +36,12 @@ fn default_schema_version() -> u32 {
     CURRENT_SCHEMA_VERSION
 }
 
+/// Serde default for [`Settings::prompt_scale_on_measure`]: the unscaled-page
+/// measure prompt (v0.8.4 P1) is on until the project suppresses it.
+fn default_true() -> bool {
+    true
+}
+
 /// Human-readable label for an auto-save interval, e.g. `"2 minutes"`.
 ///
 /// Exact minutes use the singular/plural minute form; anything else is shown in
@@ -81,6 +87,11 @@ pub struct Settings {
     /// Whether to show the auto-save prompt on next close (reset after prompt).
     #[serde(default)]
     pub show_auto_save_prompt: bool,
+    /// Whether the first measure gesture on an unscaled (`Scale::PAPER`) page
+    /// opens the calibration dialog before the measurement is committed
+    /// (v0.8.4 P1). Stored per project; older files default to true.
+    #[serde(default = "default_true")]
+    pub prompt_scale_on_measure: bool,
 }
 
 /// Maximum number of entries retained in [`RecentList`].
@@ -157,6 +168,7 @@ impl Default for Settings {
             bates: BatesConfig::default(),
             auto_save_profile: None,
             show_auto_save_prompt: false,
+            prompt_scale_on_measure: true,
         }
     }
 }
@@ -1112,6 +1124,34 @@ mod tests {
         let back: Settings = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back, settings);
         assert_eq!(back.precision, 5);
+    }
+
+    #[test]
+    fn settings_without_prompt_scale_on_measure_field_defaults_to_prompting() {
+        // A project saved before v0.8.4 P1 has no `prompt_scale_on_measure`;
+        // it must load with the unscaled-page measure prompt ENABLED (AC4).
+        let json = r#"{
+            "author": "Reviewer",
+            "auto_save": false,
+            "auto_save_interval_secs": 60,
+            "ui_scale": 1.0,
+            "show_grid": false,
+            "show_measurements": true
+        }"#;
+        let settings: Settings = serde_json::from_str(json).expect("deserialize");
+        assert!(settings.prompt_scale_on_measure);
+    }
+
+    #[test]
+    fn settings_prompt_scale_on_measure_suppression_roundtrips() {
+        // "Don't ask again for this project" persists in the project Settings
+        // and survives save/load (R4).
+        let mut settings = Settings::default();
+        settings.prompt_scale_on_measure = false;
+        let json = serde_json::to_string(&settings).expect("serialize");
+        assert!(json.contains("prompt_scale_on_measure"));
+        let back: Settings = serde_json::from_str(&json).expect("deserialize");
+        assert!(!back.prompt_scale_on_measure);
     }
 
     #[test]
