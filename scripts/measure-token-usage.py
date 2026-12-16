@@ -45,19 +45,23 @@ PROJECT_SESSIONS = {
     "session_vole_1797326074498_8724599955e793b2",
     "session_dragon_1797329945343_51cecfc2faa06388",
     "session_humpback_1797331201619_f8c76f59ddd0ca97",
+    "session_guppy_1797364589320_66d943a53826f276",
+    "session_nautilus_1797367488796_0fc3d2f1c9de6a77",
+    "session_hatchling_1797367500789_3cba76194ca1862a",
 }
 
 DEFAULT_SESSIONS_DIR = os.path.expanduser("~/.jcode/sessions")
 
 # Release publication boundaries (GitHub releases, UTC). v0.8.0 -> v0.8.1
-# -> v0.8.2 -> v0.8.3. The 0.8.3 end bound is a placeholder until the release
-# is published: fill in the v0.8.3 publish time (GitHub release timestamp,
-# UTC) and run `measure-token-usage.py 0.8.3` for the release notes token
-# block.
+# -> v0.8.2 -> v0.8.3 -> v0.8.4. The 0.8.4 end bound is a placeholder until
+# the release is published: fill in the v0.8.4 publish time (GitHub release
+# timestamp, UTC) and run `measure-token-usage.py 0.8.4` for the release
+# notes token block.
 RELEASE_WINDOWS = {
     "0.8.1": ("2026-12-13T12:00:07Z", "2026-12-14T11:55:03Z"),
     "0.8.2": ("2026-12-14T11:55:03Z", "2026-12-15T10:01:10Z"),
     "0.8.3": ("2026-12-15T10:01:10Z", "2026-12-15T12:18:42Z"),
+    "0.8.4": ("2026-12-15T12:18:42Z", "2026-12-15T12:18:42Z"),  # TODO(release): end = v0.8.4 publish time
 }
 
 

@@ -35,6 +35,11 @@ v0.8.1 publish 2026-12-14T11:55:03Z → v0.8.2 publish 2026-12-15T10:01:10Z).
 The 0.8.3 release window is recorded in
 `scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.3"]`,
 v0.8.2 publish 2026-12-15T10:01:10Z → v0.8.3 publish 2026-12-15T12:18:42Z).
+The 0.8.4 release window is staged in
+`scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.4"]`, start
+2026-12-15T12:18:42Z); its end bound is a placeholder until the v0.8.4
+publish time exists — fill it in at release before running
+`measure-token-usage.py 0.8.4`.
 
 ## Releases
 
