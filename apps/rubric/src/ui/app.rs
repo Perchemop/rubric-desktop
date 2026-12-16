@@ -5259,10 +5259,7 @@ mod kittest_tests {
         let origin = app.ui.page_origin;
         let pan = app.ui.pan;
         let zoom = app.ui.zoom;
-        egui::Pos2::new(
-            origin.x + pan.x + zoom * p.0,
-            origin.y + pan.y + zoom * p.1,
-        )
+        egui::Pos2::new(origin.x + pan.x + zoom * p.0, origin.y + pan.y + zoom * p.1)
     }
 
     /// v0.8.5 P1 (spec R1/AC2): holding Shift while dragging a measure-length
