@@ -4254,6 +4254,7 @@ mod kittest_tests {
     //! AccessKit tree, so screen-reader operability is exercised in CI.
 
     use super::*;
+    use crate::ui::canvas::draft_measure_label;
     use egui_kittest::kittest::{By, Queryable};
 
     /// Build a harness over the real app shell, exactly like eframe calls it
@@ -5126,6 +5127,113 @@ mod kittest_tests {
             doc.markups.len(),
         );
         assert_eq!(doc.markups.len(), 1, "the measure draft committed as usual");
+    }
+
+    /// v0.8.4 P2 (spec R6/AC6): a live measure-length draft shows its value
+    /// in a badge next to the cursor while the drag is in progress, formatted
+    /// with the page's unit like the committed markup's label. The badge is
+    /// painter-drawn (no AccessKit node), so the test asserts on the app
+    /// state the painter reads: the draft geometry and the exact label.
+    #[test]
+    fn live_measure_draft_shows_value_badge_while_dragging() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        app.select_tool(Tool::MeasureLength);
+        if let Some(doc) = app.active_doc_mut() {
+            if let Some(page) = doc.pages.get_mut(0) {
+                page.scale =
+                    crate::domain::Scale::new(crate::domain::MeasureUnit::Inch, 1.0 / 72.0);
+            }
+        }
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        // Press, then move through a midpoint frame so egui promotes the
+        // gesture to a drag and the Segment draft spans a real distance.
+        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
+        let mid = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
+        let b = canvas_click_point(&harness, egui::vec2(102.0, 60.0));
+        harness.drag_at(a);
+        harness.run_steps(1);
+        harness.hover_at(mid);
+        harness.run_steps(1);
+        harness.hover_at(b);
+        harness.run_steps(1);
+
+        // While the drag is held the badge shows the CURRENT cursor span,
+        // not the eventual one; the painter draws exactly that label.
+        // Drop the harness WITHOUT releasing the button: the harness holds
+        // the mutable borrow of `app` for its whole lifetime, so app state
+        // is only readable between two harnesses. The mid-draft Segment
+        // survives the drop untouched.
+        drop(harness);
+
+        // While the drag is held the badge shows the CURRENT draft span.
+        // egui promotes the press to a drag at the first hover past the
+        // 6 pt click radius (mid), and the draft starts AT THAT CURSOR
+        // position: the promoted draft spans mid..b = 27 pt = 0.375 in at
+        // 72 pt/in. The badge read below uses the draft's own endpoints,
+        // so it is the same span the badge paints.
+        let (start, mid_pt, kind) = match &app.draw {
+            crate::ui::app::DrawState::Segment { start, end, kind } => (*start, *end, *kind),
+            other => panic!("expected a mid-flight Segment draft, got {other:?}"),
+        };
+        let page_scale = app
+            .active_doc()
+            .and_then(|d| d.pages.first())
+            .map(|p| p.scale)
+            .expect("page exists");
+        let precision = app.history.current().settings.precision;
+        let live = draft_measure_label(
+            kind.measure_kind()
+                .expect("MeasureLength drafts carry a measure kind"),
+            &crate::domain::MarkupGeometry::Segment {
+                a: start,
+                b: mid_pt,
+            },
+            page_scale,
+            precision,
+        )
+        .expect("a spanning segment measures");
+        assert_eq!(live, "0.375 in", "the badge tracks the mid-flight span");
+
+        // A second harness replays the full drag (a fresh harness starts
+        // with no pointer down, so a bare drop_at would be a no-op): it
+        // first cancels the stale mid-flight draft with Escape (the same
+        // key a user presses to abort a gesture), then presses at a, moves
+        // through the midpoint frame, and drops at b. The commit lands on
+        // the frame after the pointer event.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(1);
+        let a2 = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
+        let mid2 = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
+        let b2 = canvas_click_point(&harness, egui::vec2(102.0, 60.0));
+        harness.drag_at(a2);
+        harness.run_steps(1);
+        harness.hover_at(mid2);
+        harness.run_steps(1);
+        harness.hover_at(b2);
+        harness.run_steps(1);
+        harness.drop_at(b2);
+        harness.run_steps(2);
+        drop(harness);
+
+        // The committed markup stores the value the badge previewed. egui
+        // promotes a press to a drag on the first frame past the click
+        // radius, so the draft spans first-move .. last-cursor (mid .. b,
+        // 27 pt = 0.375 in at 72 pt/in) - the same span both the badge and
+        // the commit read, which is exactly the R6 guarantee.
+        let doc = app.active_doc().expect("document open");
+        assert_eq!(doc.markups.len(), 1);
+        let meas = doc.markups[0]
+            .measurement
+            .expect("measure markup carries a measurement");
+        assert!(
+            (meas.value - 0.375).abs() < 1e-9,
+            "badge value == commit value"
+        );
     }
 }
 

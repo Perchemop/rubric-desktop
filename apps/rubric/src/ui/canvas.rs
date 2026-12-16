@@ -314,6 +314,164 @@ fn constrain_bounds_to_square(start: Pt, end: Pt) -> Pt {
     Pt::new(start.x + dx.signum() * s, start.y + dy.signum() * s)
 }
 
+/// v0.8.4 P2 (spec R6): the live measurement label for an in-progress
+/// measure draft, identical to what [`crate::domain::Markup::recompute_measurement`]
+/// will store at commit time: radius is half the segment, area scales by
+/// units_per_point squared, angle is raw degrees. Returning `None` hides
+/// the badge (degenerate two-point geometry, sub-3-point area, and the
+/// pre-vertex angle all measure nothing yet).
+pub(crate) fn draft_measure_label(
+    kind: MeasureKind,
+    geometry: &MarkupGeometry,
+    scale: crate::domain::Scale,
+    precision: u8,
+) -> Option<String> {
+    let raw = match (geometry, kind) {
+        (MarkupGeometry::Segment { a, b }, MeasureKind::Angle) => {
+            // A two-point segment is not an angle: the vertex click comes
+            // later in the gesture, so nothing is measured yet (spec R6).
+            let _ = (a, b);
+            None
+        }
+        (MarkupGeometry::Segment { a, b }, _) => Some(f64::from(a.distance(*b))),
+        (MarkupGeometry::Path { points, closed }, MeasureKind::Perimeter) => {
+            let len = if *closed {
+                crate::domain::closed_path_length(points)
+            } else {
+                crate::domain::path_length(points)
+            };
+            Some(f64::from(len))
+        }
+        // An open path stores no area at commit time (shoelace over a line
+        // is meaningless), so none is previewed either.
+        (MarkupGeometry::Path { points, closed }, MeasureKind::Area) if *closed => {
+            Some(f64::from(crate::domain::polygon_area(points)))
+        }
+        (MarkupGeometry::Angle { a, vertex, b }, MeasureKind::Angle) => {
+            Some(f64::from(crate::domain::angle_degrees(*a, *vertex, *b)))
+        }
+        _ => None,
+    }?;
+    let raw = match kind {
+        MeasureKind::Radius => raw / 2.0,
+        _ => raw,
+    };
+    let value = match kind {
+        MeasureKind::Angle => raw,
+        MeasureKind::Area => raw * (scale.units_per_point * scale.units_per_point),
+        _ => scale.points_to_units(raw),
+    };
+    Some(crate::domain::format_value_precise(
+        kind, scale.unit, value, precision,
+    ))
+}
+
+#[cfg(test)]
+mod draft_measure_label_tests {
+    use super::*;
+    use crate::domain::{MeasureUnit, Scale};
+
+    #[test]
+    fn segment_draft_label_matches_commit_measurement() {
+        // 72 pt at 1 pt = 1/72 in (i.e. 1 in of drawing per 72 pt) reads
+        // exactly 1.000 in.
+        let geom = MarkupGeometry::Segment {
+            a: Pt::new(0.0, 0.0),
+            b: Pt::new(72.0, 0.0),
+        };
+        let label = draft_measure_label(
+            MeasureKind::Length,
+            &geom,
+            Scale::new(MeasureUnit::Inch, 1.0 / 72.0),
+            3,
+        )
+        .expect("a spanning segment measures");
+        assert_eq!(label, "1.000 in");
+    }
+
+    #[test]
+    fn radius_draft_label_is_half_the_segment() {
+        // 72 pt diameter -> 36 pt radius = 0.5 in at 72 pt-per-unit.
+        let geom = MarkupGeometry::Segment {
+            a: Pt::new(0.0, 0.0),
+            b: Pt::new(72.0, 0.0),
+        };
+        let label = draft_measure_label(
+            MeasureKind::Radius,
+            &geom,
+            Scale::new(MeasureUnit::Inch, 1.0 / 72.0),
+            3,
+        )
+        .expect("radius measures from the segment");
+        assert_eq!(label, "0.500 in");
+    }
+
+    #[test]
+    fn perimeter_draft_includes_cursor_and_closing_edge() {
+        // 30x40 right triangle: perimeter 120 pt closed, 70 pt open;
+        // area 600 pt2 on a 1:1 scale comes straight from the page points.
+        let pts = vec![Pt::new(0.0, 0.0), Pt::new(30.0, 0.0), Pt::new(30.0, 40.0)];
+        let open = MarkupGeometry::Path {
+            points: pts.clone(),
+            closed: false,
+        };
+        let closed = MarkupGeometry::Path {
+            points: pts,
+            closed: true,
+        };
+        let scale = Scale::new(MeasureUnit::Point, 1.0);
+        assert_eq!(
+            draft_measure_label(MeasureKind::Perimeter, &open, scale, 3).as_deref(),
+            Some("70.000 pt"),
+            "open perimeter draws its segments only"
+        );
+        assert_eq!(
+            draft_measure_label(MeasureKind::Perimeter, &closed, scale, 3).as_deref(),
+            Some("120.000 pt"),
+            "closed perimeter adds the closing edge"
+        );
+        assert_eq!(
+            draft_measure_label(MeasureKind::Area, &closed, scale, 3).as_deref(),
+            Some("600.000 pt\u{b2}"),
+        );
+        assert_eq!(
+            draft_measure_label(MeasureKind::Area, &open, scale, 3),
+            None,
+            "an open path stores no area at commit time"
+        );
+    }
+
+    #[test]
+    fn angle_draft_label_is_degrees_after_vertex() {
+        let geom = MarkupGeometry::Angle {
+            a: Pt::new(-10.0, 0.0),
+            vertex: Pt::new(0.0, 0.0),
+            b: Pt::new(0.0, -10.0),
+        };
+        let label = draft_measure_label(
+            MeasureKind::Angle,
+            &geom,
+            Scale::new(MeasureUnit::Point, 1.0),
+            3,
+        )
+        .expect("angle with vertex measures");
+        assert_eq!(label, "90.00\u{b0}");
+        assert_eq!(
+            draft_measure_label(
+                MeasureKind::Angle,
+                &MarkupGeometry::Segment {
+                    a: Pt::new(0.0, 0.0),
+                    b: Pt::new(1.0, 0.0),
+                },
+                Scale::new(MeasureUnit::Point, 1.0),
+                3,
+            ),
+            None,
+            "no vertex, no angle badge"
+        );
+    }
+}
+
 /// Shortest reference segment (page points) accepted for drag calibration
 /// (v0.4 gap #4). A shorter gesture carries no meaningful ratio and is
 /// cancelled instead of opening the calibration dialog.
@@ -1684,7 +1842,7 @@ pub(crate) fn draw_canvas(
                 egui::StrokeKind::Middle,
             );
         }
-        super::app::DrawState::Segment { start, end, .. } => {
+        super::app::DrawState::Segment { start, end, kind } => {
             let sa = to_screen_rotated(
                 *start,
                 ui_state.pan,
@@ -1704,6 +1862,19 @@ pub(crate) fn draw_canvas(
                 page.rotation,
             );
             painter.line_segment([sa, sb], egui::Stroke::new(1.5, preview_color));
+            // v0.8.4 P2: live value badge, same formatting the committed
+            // markup will carry (spec R6). Plain Line/Arrow drafts measure
+            // nothing, and degenerate spans stay unlabelled.
+            if let Some(mkind) = kind.measure_kind() {
+                if let Some(label) = draft_measure_label(
+                    mkind,
+                    &MarkupGeometry::Segment { a: *start, b: *end },
+                    page.scale,
+                    project.settings.precision,
+                ) {
+                    draw_measure_badge(&painter, sb + Vec2::new(8.0, 8.0), label);
+                }
+            }
         }
         super::app::DrawState::Ink { strokes, current } => {
             let stroke = egui::Stroke::new(2.0, preview_color);
@@ -1727,7 +1898,12 @@ pub(crate) fn draw_canvas(
                 }
             }
         }
-        super::app::DrawState::Path { points, closed, .. } => {
+        super::app::DrawState::Path {
+            points,
+            closed,
+            kind,
+            ..
+        } => {
             let stroke = egui::Stroke::new(1.5, preview_color);
             let mut pts: Vec<Pos2> = points
                 .iter()
@@ -1767,11 +1943,93 @@ pub(crate) fn draw_canvas(
                 }
                 pts.push(sc);
             }
+            // Badge anchor: the running end (cursor when present, else the
+            // last committed point), captured BEFORE the paint branches
+            // consume `pts` (Pos2 is Copy, so this is free).
+            let badge_anchor = pts.last().copied();
             if pts.len() >= 2 {
                 if *closed && pts.len() >= 3 {
                     painter.add(egui::Shape::closed_line(pts, stroke));
                 } else {
                     painter.add(egui::Shape::line(pts, stroke));
+                }
+            }
+            // v0.8.4 P2: running perimeter/area over the committed points
+            // plus the cursor (spec R6), formatted exactly like the commit.
+            // An open area path measures nothing until it closes.
+            let kind = *kind;
+            if let Some(mkind) = kind.measure_kind() {
+                let mut measured = points.clone();
+                if let Some(cursor) = page_pos {
+                    measured.push(cursor);
+                }
+                let geometry = MarkupGeometry::Path {
+                    points: measured,
+                    closed: *closed,
+                };
+                if let Some(label) =
+                    draft_measure_label(mkind, &geometry, page.scale, project.settings.precision)
+                {
+                    // The badge trails the running end like the calibration
+                    // draft's badge does.
+                    if let Some(anchor) = badge_anchor {
+                        draw_measure_badge(&painter, anchor + Vec2::new(8.0, 8.0), label);
+                    }
+                }
+            }
+        }
+        // v0.8.4 P2 (spec R6): after the vertex is set, the third ray
+        // tracks the cursor and the badge shows the live angle, formatted
+        // like the committed markup (two decimals, always degrees). Placed
+        // before the general preview arm so the general one only renders
+        // the pre-vertex rubber band.
+        super::app::DrawState::Angle {
+            a,
+            vertex: Some(vertex),
+            kind,
+        } if kind.measure_kind() == Some(MeasureKind::Angle) => {
+            let stroke = egui::Stroke::new(1.5, preview_color);
+            let sa = to_screen_rotated(
+                *a,
+                ui_state.pan,
+                ui_state.zoom,
+                origin,
+                page.width,
+                page.height,
+                page.rotation,
+            );
+            let sv = to_screen_rotated(
+                *vertex,
+                ui_state.pan,
+                ui_state.zoom,
+                origin,
+                page.width,
+                page.height,
+                page.rotation,
+            );
+            painter.line_segment([sv, sa], stroke);
+            if let Some(cursor) = page_pos {
+                let sc = to_screen_rotated(
+                    cursor,
+                    ui_state.pan,
+                    ui_state.zoom,
+                    origin,
+                    page.width,
+                    page.height,
+                    page.rotation,
+                );
+                painter.line_segment([sv, sc], stroke);
+                if let Some(label) = draft_measure_label(
+                    MeasureKind::Angle,
+                    &MarkupGeometry::Angle {
+                        a: *a,
+                        vertex: *vertex,
+                        b: cursor,
+                    },
+                    page.scale,
+                    project.settings.precision,
+                ) {
+                    draw_measure_badge(&painter, sv + Vec2::new(8.0, 8.0), label);
                 }
             }
         }
