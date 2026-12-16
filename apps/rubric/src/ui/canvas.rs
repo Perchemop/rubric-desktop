@@ -1890,7 +1890,12 @@ pub(crate) fn draw_canvas(
                 }
             }
         }
-        super::app::DrawState::Path { points, closed, .. } => {
+        super::app::DrawState::Path {
+            points,
+            closed,
+            kind,
+            ..
+        } => {
             let stroke = egui::Stroke::new(1.5, preview_color);
             let mut pts: Vec<Pos2> = points
                 .iter()

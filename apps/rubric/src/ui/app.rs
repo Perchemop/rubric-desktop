@@ -5162,24 +5162,28 @@ mod kittest_tests {
 
         // While the drag is held: the draft is a Segment whose length reads
         // 1.000 in at 72 pt-per-unit; the painter draws exactly that label.
-        assert!(
-            matches!(app.draw, crate::ui::app::DrawState::Segment { .. }),
-            "the drag is mid-flight as a Segment draft"
-        );
-        if let crate::ui::app::DrawState::Segment { start, end, kind } = &app.draw {
-            let label = draft_measure_label(
-                kind.measure_kind()
-                    .expect("MeasureLength drafts carry a measure kind"),
-                &crate::domain::MarkupGeometry::Segment { a: *start, b: *end },
-                app.active_doc()
-                    .and_then(|d| d.pages.first())
-                    .map(|p| p.scale)
-                    .expect("page exists"),
-                app.history.current().settings.precision,
-            )
-            .expect("a spanning segment measures");
-            assert_eq!(label, "1.000 in", "the live badge reads the dragged span");
-        }
+        // The draft and its inputs are copied out first because `harness`
+        // holds the mutable borrow of `app` until it is dropped below.
+        let held = match &app.draw {
+            crate::ui::app::DrawState::Segment { start, end, kind } => Some((*start, *end, *kind)),
+            _ => None,
+        };
+        let (start, end, kind) = held.expect("the drag is mid-flight as a Segment draft");
+        let page_scale = app
+            .active_doc()
+            .and_then(|d| d.pages.first())
+            .map(|p| p.scale)
+            .expect("page exists");
+        let precision = app.history.current().settings.precision;
+        let label = draft_measure_label(
+            kind.measure_kind()
+                .expect("MeasureLength drafts carry a measure kind"),
+            &crate::domain::MarkupGeometry::Segment { a: start, b: end },
+            page_scale,
+            precision,
+        )
+        .expect("a spanning segment measures");
+        assert_eq!(label, "1.000 in", "the live badge reads the dragged span");
         harness.drop_at(b);
         harness.run_steps(2);
         drop(harness);
