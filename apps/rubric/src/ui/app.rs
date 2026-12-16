@@ -4886,17 +4886,14 @@ mod kittest_tests {
     /// paints at `page_origin + p` inside the canvas widget, so the real
     /// on-screen target is the canvas node's rect origin plus that offset
     /// (panel widths differ per shell, so they are read, not assumed).
-    fn canvas_click_point(
-        harness: &egui_kittest::Harness<'_, RubricApp>,
+    fn canvas_click_point<State>(
+        harness: &egui_kittest::Harness<'_, State>,
         page: egui::Vec2,
     ) -> egui::Pos2 {
         let canvas = harness
             .get_by_label("Canvas — page preview and markup drawing area")
             .rect();
-        egui::Pos2::new(
-            canvas.min.x + 40.0 + page.x,
-            canvas.min.y + 40.0 + page.y,
-        )
+        egui::Pos2::new(canvas.min.x + 40.0 + page.x, canvas.min.y + 40.0 + page.y)
     }
 
     /// v0.8.4 P1 (spec R1/AC1): the first measure drag on an unscaled page
