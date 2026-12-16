@@ -5195,10 +5195,26 @@ mod kittest_tests {
         .expect("a spanning segment measures");
         assert_eq!(live, "0.375 in", "the badge tracks the mid-flight span");
 
-        // A second harness commits the gesture the normal way (pointer up
-        // over the page at b): the committed markup carries the full span.
+        // A second harness replays the full drag (a fresh harness starts
+        // with no pointer down, so a bare drop_at would be a no-op): it
+        // first cancels the stale mid-flight draft with Escape (the same
+        // key a user presses to abort a gesture), then presses at a, moves
+        // through the midpoint frame, and drops at b. The commit lands on
+        // the frame after the pointer event.
         let mut harness = shell_harness(&mut app);
-        harness.drop_at(b);
+        harness.run_steps(1);
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(1);
+        let a2 = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
+        let mid2 = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
+        let b2 = canvas_click_point(&harness, egui::vec2(102.0, 60.0));
+        harness.drag_at(a2);
+        harness.run_steps(1);
+        harness.hover_at(mid2);
+        harness.run_steps(1);
+        harness.hover_at(b2);
+        harness.run_steps(1);
+        harness.drop_at(b2);
         harness.run_steps(2);
         drop(harness);
 
