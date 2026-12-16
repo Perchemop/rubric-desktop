@@ -46,7 +46,8 @@ pub use commands::{
 pub use diff::{diff_documents, diff_projects, DiffResult, MarkupChange, MarkupSummaryRow};
 pub use document::{Document, Layer, LayerError, Page};
 pub use geom::{
-    angle_degrees, path_length, polygon_area, rotate_rect_cw, rotated_page_size, Pt, Rect,
+    angle_degrees, closed_path_length, path_length, polygon_area, rotate_rect_cw,
+    rotated_page_size, Pt, Rect,
 };
 pub use grid::{nice_step, ruler_ticks, Grid};
 pub use markup::{Corner, Markup, MarkupKind, ReviewStatus, ToolGroup};

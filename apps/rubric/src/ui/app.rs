@@ -4254,6 +4254,7 @@ mod kittest_tests {
     //! AccessKit tree, so screen-reader operability is exercised in CI.
 
     use super::*;
+    use crate::ui::canvas::draft_measure_label;
     use egui_kittest::kittest::{By, Queryable};
 
     /// Build a harness over the real app shell, exactly like eframe calls it
@@ -5126,6 +5127,74 @@ mod kittest_tests {
             doc.markups.len(),
         );
         assert_eq!(doc.markups.len(), 1, "the measure draft committed as usual");
+    }
+
+    /// v0.8.4 P2 (spec R6/AC6): a live measure-length draft shows its value
+    /// in a badge next to the cursor while the drag is in progress, formatted
+    /// with the page's unit like the committed markup's label. The badge is
+    /// painter-drawn (no AccessKit node), so the test asserts on the app
+    /// state the painter reads: the draft geometry and the exact label.
+    #[test]
+    fn live_measure_draft_shows_value_badge_while_dragging() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        app.select_tool(Tool::MeasureLength);
+        if let Some(doc) = app.active_doc_mut() {
+            if let Some(page) = doc.pages.get_mut(0) {
+                page.scale =
+                    crate::domain::Scale::new(crate::domain::MeasureUnit::Inch, 1.0 / 72.0);
+            }
+        }
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        // Press, then move through a midpoint frame so egui promotes the
+        // gesture to a drag and the Segment draft spans a real distance.
+        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
+        let mid = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
+        let b = canvas_click_point(&harness, egui::vec2(102.0, 60.0));
+        harness.drag_at(a);
+        harness.run_steps(1);
+        harness.hover_at(mid);
+        harness.run_steps(1);
+        harness.hover_at(b);
+        harness.run_steps(1);
+
+        // While the drag is held: the draft is a Segment whose length reads
+        // 1.000 in at 72 pt-per-unit; the painter draws exactly that label.
+        assert!(
+            matches!(app.draw, crate::ui::app::DrawState::Segment { .. }),
+            "the drag is mid-flight as a Segment draft"
+        );
+        if let crate::ui::app::DrawState::Segment { start, end, kind } = &app.draw {
+            let label = draft_measure_label(
+                kind
+                    .measure_kind()
+                    .expect("MeasureLength drafts carry a measure kind"),
+                &crate::domain::MarkupGeometry::Segment {
+                    a: *start,
+                    b: *end,
+                },
+                app.active_doc()
+                    .and_then(|d| d.pages.first())
+                    .map(|p| p.scale)
+                    .expect("page exists"),
+                app.history.current().settings.precision,
+            )
+            .expect("a spanning segment measures");
+            assert_eq!(label, "1.000 in", "the live badge reads the dragged span");
+        }
+        harness.drop_at(b);
+        harness.run_steps(2);
+        drop(harness);
+
+        // The committed markup stores the same value the badge previewed.
+        let doc = app.active_doc().expect("document open");
+        assert_eq!(doc.markups.len(), 1);
+        let meas = doc.markups[0]
+            .measurement
+            .expect("measure markup carries a measurement");
+        assert!((meas.value - 1.0).abs() < 1e-9, "badge value == commit value");
     }
 }
 
