@@ -109,6 +109,7 @@ fn intercept_unscaled_measure(
             .points_to_units(NOMINAL_SEGMENT_POINTS)
             .max(f64::EPSILON),
         unit: page.scale.unit,
+        suppress: false,
     });
     ui_state.set_status(
         super::app::StatusKind::Warning,
@@ -2328,6 +2329,7 @@ pub(crate) fn draw_canvas(
                                 segment_points: f64::from(len),
                                 real_units: measured.max(f64::EPSILON),
                                 unit: page.scale.unit,
+                                suppress: false,
                             });
                             *draw_state = super::app::DrawState::Idle;
                             ui_state.set_status(
@@ -3149,6 +3151,7 @@ mod tests {
             segment_points: 72.0,
             real_units: 72.0,
             unit: MeasureUnit::Point,
+            suppress: false,
         });
         assert!(!measure_prompt_needed(&project, &page, &ui_state));
     }

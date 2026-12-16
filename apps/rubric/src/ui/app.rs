@@ -2142,7 +2142,6 @@ impl RubricApp {
         let mut cancelled = false;
         let mut apply = false;
         let mut measure_without_scale = false;
-        let mut suppress = false;
         egui::Window::new("Calibrate Scale")
             .open(&mut open)
             .resizable(false)
@@ -2174,10 +2173,12 @@ impl RubricApp {
                      Ctrl+Z restores the previous one.",
                 );
                 ui.add_space(6.0);
-                // v0.8.4 P1: per-project suppression (R4). The label text is
-                // part of the checkbox itself, so the AccessKit node is named
-                // (kittest and screen readers query it directly).
-                ui.checkbox(&mut suppress, "Don't ask again for this project");
+                // v0.8.4 P1: per-project suppression (R4). The flag lives in
+                // the dialog state so the checked box survives the frames
+                // between checking and clicking a commit button; the label
+                // text is part of the checkbox itself, so the AccessKit node
+                // is named (kittest and screen readers query it directly).
+                ui.checkbox(&mut state.suppress, "Don't ask again for this project");
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if ui.button("Calibrate").clicked() {
@@ -2194,7 +2195,7 @@ impl RubricApp {
         if !open || cancelled {
             self.cancel_calibration();
         } else if apply {
-            if suppress {
+            if self.ui.calibration.is_some_and(|d| d.suppress) {
                 self.suppress_scale_prompt();
             }
             if let Some(dialog) = self.ui.calibration {
@@ -2206,7 +2207,7 @@ impl RubricApp {
             // armed. The status names the paper-scale reading explicitly so
             // the 1:1 value is never silent. The acknowledgement also arms
             // the canvas gate so the repeated measure gesture proceeds.
-            if suppress {
+            if self.ui.calibration.is_some_and(|d| d.suppress) {
                 self.suppress_scale_prompt();
             }
             self.ui.calibration = None;
@@ -5017,7 +5018,8 @@ mod kittest_tests {
         harness.drop_at(b);
         harness.run_steps(2);
 
-        // 72 pt of reference = 1 inch of real distance.
+        // 72 pt of reference = 72 units in the dialog's pre-filled Point
+        // unit: committing writes a 1:1 scale through apply_calibration.
         harness
             .get_by_label("Don't ask again for this project")
             .click();
@@ -5029,10 +5031,19 @@ mod kittest_tests {
         assert!(app.ui.calibration.is_none(), "commit closes the dialog");
         let doc = app.active_doc().expect("document open");
         let page = doc.pages.first().expect("page exists");
-        assert_eq!(page.scale.unit, crate::domain::MeasureUnit::Inch);
+        assert_eq!(
+            page.scale.unit,
+            crate::domain::MeasureUnit::Point,
+            "the dialog's pre-filled Point unit is what gets written"
+        );
         assert!(
-            (page.scale.units_per_point - 1.0 / 72.0).abs() < 1e-9,
-            "72 pt = 1 in calibration written"
+            (page.scale.units_per_point - 1.0).abs() < 1e-9,
+            "72 pt = 72 units written as 1:1 through apply_calibration"
+        );
+        assert!(
+            app.ui.status.starts_with("Scale calibrated"),
+            "apply_calibration reported the commit: {:?}",
+            app.ui.status
         );
         assert_eq!(
             app.ui.active_tool,
@@ -5065,6 +5076,13 @@ mod kittest_tests {
         harness.run_steps(2);
         let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
         let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
+        eprintln!(
+            "calibrated-page drag targets: a={a:?} b={b:?} canvas={:?} page.scale={:?}",
+            harness
+                .query_by_label("Canvas — page preview and markup drawing area")
+                .map(|n| n.rect()),
+            app.active_doc().and_then(|d| d.pages.first()).map(|p| p.scale),
+        );
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -5083,11 +5101,13 @@ mod kittest_tests {
         assert!(app.ui.calibration.is_none());
         let doc = app.active_doc().expect("document open");
         eprintln!(
-            "calibrated-page diag: page.scale={:?} status={:?} draw={:?} tool={:?}",
+            "calibrated-page diag: page.scale={:?} status={:?} draw={:?} tool={:?} marquee={:?} markups={}",
             doc.pages.first().map(|p| p.scale),
             app.ui.status,
             app.draw,
             app.ui.active_tool,
+            app.ui.marquee_start,
+            doc.markups.len(),
         );
         assert_eq!(doc.markups.len(), 1, "the measure draft committed as usual");
     }
