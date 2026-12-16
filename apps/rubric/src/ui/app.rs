@@ -5078,8 +5078,11 @@ mod kittest_tests {
 
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
-        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
+        // The commit needs an on-page pointer-up: the page preview is much
+        // smaller than the canvas in this headless viewport, so both drag
+        // ends stay near the page origin (offsets within ~200 pt of it).
+        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
+        let b = canvas_click_point(&harness, egui::vec2(120.0, 60.0));
         // canvas rect only: `harness` mutably borrows `app`, so the page
         // scale cannot be read here (it is printed in the post-drop diag).
         eprintln!(
