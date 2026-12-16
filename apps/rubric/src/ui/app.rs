@@ -4261,6 +4261,12 @@ mod kittest_tests {
             // unrelated side-panel widgets (layer name, scale, opacity) that
             // the shell only labels on hover, so disable it here.
             .with_accessibility_check(false)
+            // The pre-existing calibration status ("Scale calibrated ...",
+            // painted by the v0.4 apply path since before v0.8.4) renders in
+            // the status bar during scale commits; the bundled fonts lack
+            // that glyph, so allow tofu instead of panicking (same policy as
+            // the user-guide harness below).
+            .allow_missing_glyphs()
             .build_ui(|ui| {
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
@@ -5076,6 +5082,13 @@ mod kittest_tests {
         drop(harness);
         assert!(app.ui.calibration.is_none());
         let doc = app.active_doc().expect("document open");
+        eprintln!(
+            "calibrated-page diag: page.scale={:?} status={:?} draw={:?} tool={:?}",
+            doc.pages.first().map(|p| p.scale),
+            app.ui.status,
+            app.draw,
+            app.ui.active_tool,
+        );
         assert_eq!(doc.markups.len(), 1, "the measure draft committed as usual");
     }
 }
