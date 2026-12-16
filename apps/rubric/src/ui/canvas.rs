@@ -1935,10 +1935,11 @@ pub(crate) fn draw_canvas(
                 }
                 pts.push(sc);
             }
+            // Badge anchor: the running end (cursor when present, else the
+            // last committed point), captured BEFORE the paint branches
+            // consume `pts` (Pos2 is Copy, so this is free).
+            let badge_anchor = pts.last().copied();
             if pts.len() >= 2 {
-                // Anchor for the badge below, captured before the shape
-                // constructors consume `pts` (Pos2 is Copy, so this is free).
-                let anchor = pts.last().copied();
                 if *closed && pts.len() >= 3 {
                     painter.add(egui::Shape::closed_line(pts, stroke));
                 } else {
@@ -1961,10 +1962,9 @@ pub(crate) fn draw_canvas(
                 if let Some(label) =
                     draft_measure_label(mkind, &geometry, page.scale, project.settings.precision)
                 {
-                    // Anchor on the running end (cursor when present, else
-                    // the last committed point); the badge trails it like
-                    // the calibration draft's badge does.
-                    if let Some(anchor) = anchor {
+                    // The badge trails the running end like the calibration
+                    // draft's badge does.
+                    if let Some(anchor) = badge_anchor {
                         draw_measure_badge(&painter, anchor + Vec2::new(8.0, 8.0), label);
                     }
                 }
