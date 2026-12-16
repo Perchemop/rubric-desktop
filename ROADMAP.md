@@ -364,6 +364,28 @@ from the ranked gap list are annotated there, not in the 57-feature table.
 
 ---
 
+### v0.8.4 — unscaled-page measure prompt, live measure badge, %DATE% stamps
+
+One-feature release train (spec `docs/specs/v0.8.4-release.spec.md`); items
+from the ranked gap list are annotated there, not in the 57-feature table.
+
+- [ ] **P1**: unscaled-page measure prompt — first measure gesture on a
+      paper-scale page opens the existing calibration dialog with a
+      "Measure without scale" acknowledgement and a per-project
+      "don't ask again" setting (gap #14)
+- [ ] **P2**: live measure value badge — draft value near the cursor for
+      Segment/Path/Angle measure drafts, reusing the calibrate badge
+      painter (gap #13 part 1)
+- [x] **P3**: %DATE% tokens in custom stamps — render-time expansion of the
+      literal token to the stamp's UTC creation date; stored text, validation
+      and serialisation untouched (gap #12 part 2) — PR #350 merged
+- [ ] **P4**: a11y pass over the new P1/P2 widgets (checkbox and dialog
+      controls AccessKit-named; painter badges carry no a11y burden)
+- [ ] **P5**: docs slice (this PR); **P6**: release step (version bump, tag
+      `v0.8.4`, measured tokens) at release time
+
+---
+
 ## Sequencing rules
 
 1. One Task = one small vertical slice; PR per Task (`.github/PULL_REQUEST_TEMPLATE.md`).

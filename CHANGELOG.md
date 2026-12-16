@@ -35,11 +35,38 @@ Released 2026-12-15 (tag v0.8.2, run 49511932583). Compare Project dialog
 
 ## [Unreleased]
 
+### v0.8.4
+
+v0.8.4 work in progress (spec: docs/specs/v0.8.4-release.spec.md). Makes
+measurements trustworthy on unscaled pages, gives measure drafts a live value
+badge, and lets custom review stamps carry a %DATE% token that renders as the
+stamp's creation date.
+
+#### Added
+
+- **P1 — unscaled-page measure prompt (pending)**: the first measure gesture
+  on a page that is still at the default paper scale opens the existing
+  calibration dialog with a "Measure without scale" acknowledgement button
+  and a per-project "Don't ask again for this project" setting
+  (`Settings::prompt_scale_on_measure`, default on) — gap #14; the reading is
+  never silent.
+- **P2 — live measure value badge (pending)**: while a measure draft is in
+  progress, a badge near the cursor shows the live value in the page's
+  display unit (length, perimeter, area, or angle) — gap #13 part 1.
+- **P3 — %DATE% tokens in custom stamps (PR #350)**: a custom stamp's text
+  may contain the literal token `%DATE%`, which renders as the stamp's
+  creation date (UTC, YYYY-MM-DD) on the canvas and in exported pages. The
+  stored text keeps the token, so old project files load unchanged
+  (backwards compatible by construction) and the 32-character validation
+  limit still applies to the raw text including the token — gap #12 part 2.
+
+### v0.8.3
+
 v0.8.3 work in progress (spec: docs/specs/v0.8.3-release.spec.md). Wires the
 Compare Project diff CSV export into the dialog, hardens the Markups List
 export, and adds custom text stamps.
 
-### Added
+#### Added
 
 - **P1 — compare dialog CSV export button (PR #342)**: the Compare Project
   dialog gains an **Export diff CSV...** button, enabled whenever a diff
@@ -56,14 +83,14 @@ export, and adds custom text stamps.
   presets, drawn in the preset's amber; serialization stays
   backwards-compatible with 0.8.2 project files.
 
-### Changed
+#### Changed
 
 - **P2 — Markups List export hardening (pending)**: the panel's filtered-view
   CSV export moves to the shared atomic `data/export.rs` writer pattern; the
   status message will stop showing the full path (NFR2 fix). Columns are
   unchanged: `Page,Kind,Author,Subject,Status,Measurement,Comments`.
 
-### Fixed
+#### Fixed
 
 - **P4 — a11y**: a11y is folded into each implementation slice; every new
   widget ships AccessKit-labelled (P1's kittest covers the button through the
