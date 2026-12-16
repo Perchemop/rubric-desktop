@@ -5259,11 +5259,16 @@ mod kittest_tests {
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
         app.select_tool(Tool::MeasureLength);
-        // Calibrated page so the gesture is not intercepted by the v0.8.4
-        // unscaled prompt (that interception is its own tested behaviour).
+        // A non-paper page scale keeps the v0.8.4 unscaled-measure prompt
+        // out of the way (that interception is its own tested behaviour);
+        // see the scale assignment below for why 2.0.
         if let Some(doc) = app.active_doc_mut() {
             if let Some(page) = doc.pages.get_mut(0) {
-                page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 1.0);
+                // Point/1.0 EQUALS Scale::PAPER, so the v0.8.4 unscaled
+                // prompt would discard the measure gesture before any draft
+                // starts; upp 2.0 avoids interception (value = 2x the raw
+                // pt distance).
+                page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 2.0);
             }
         }
 
@@ -5350,7 +5355,11 @@ mod kittest_tests {
         app.select_tool(Tool::MeasureLength);
         if let Some(doc) = app.active_doc_mut() {
             if let Some(page) = doc.pages.get_mut(0) {
-                page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 1.0);
+                // Point/1.0 EQUALS Scale::PAPER, so the v0.8.4 unscaled
+                // prompt would discard the measure gesture before any draft
+                // starts; upp 2.0 avoids interception (value = 2x the raw
+                // pt distance).
+                page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 2.0);
             }
             // A committed line whose end vertex sits at (100, 100) on the
             // page: the draft below passes 3 pt from it.
@@ -5398,10 +5407,10 @@ mod kittest_tests {
             Pt::new(100.0, 100.0),
             "the endpoint locked exactly onto the committed vertex, got {mb:?}"
         );
-        // The committed measurement is the exact vertex-to-vertex value: 40
-        // pt at 1 pt = 1 unit.
+        // The committed measurement is the exact vertex-to-vertex value in
+        // page units: the raw pt distance scaled by 2.0 (2 pt = 1 unit).
         let meas = measure.measurement.expect("measure markup measures");
-        let expected = ma.distance(Pt::new(100.0, 100.0));
+        let expected = f64::from(ma.distance(Pt::new(100.0, 100.0))) * 2.0;
         assert!(
             (meas.value - f64::from(expected)).abs() < 1e-6,
             "measurement must be the exact vertex-to-vertex value"
@@ -5420,7 +5429,11 @@ mod kittest_tests {
         app.select_tool(Tool::MeasureLength);
         if let Some(doc) = app.active_doc_mut() {
             if let Some(page) = doc.pages.get_mut(0) {
-                page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 1.0);
+                // Point/1.0 EQUALS Scale::PAPER, so the v0.8.4 unscaled
+                // prompt would discard the measure gesture before any draft
+                // starts; upp 2.0 avoids interception (value = 2x the raw
+                // pt distance).
+                page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 2.0);
             }
             let doc = app.active_doc_mut().expect("document open");
             doc.add_markup(Markup::new(
@@ -5476,7 +5489,11 @@ mod kittest_tests {
         app.select_tool(Tool::MeasureLength);
         if let Some(doc) = app.active_doc_mut() {
             if let Some(page) = doc.pages.get_mut(0) {
-                page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 1.0);
+                // Point/1.0 EQUALS Scale::PAPER, so the v0.8.4 unscaled
+                // prompt would discard the measure gesture before any draft
+                // starts; upp 2.0 avoids interception (value = 2x the raw
+                // pt distance).
+                page.scale = crate::domain::Scale::new(crate::domain::MeasureUnit::Point, 2.0);
             }
             // A committed vertex at (100, 100): 41 pt from the (72, 72)
             // promotion point and clearly off every octant of it.

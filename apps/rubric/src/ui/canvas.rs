@@ -3853,11 +3853,11 @@ mod tests {
         let a = Pt::new(96.0, 100.0);
         let b = Pt::new(103.0, 100.0);
 
-        // Nearest of two in-range vertices wins.
+        // Nearest of two in-range vertices wins: b is 3 pt away, a is 4 pt.
         assert_eq!(
             snap_to_vertex(cursor, vec![a, b], 8.0),
-            Some(a),
-            "the nearest vertex (4 pt) beats the farther one (3+4 pt)"
+            Some(b),
+            "the nearest vertex (3 pt) beats the farther one (4 pt)"
         );
 
         // Exactly on the radius boundary still snaps (<=).
@@ -3885,6 +3885,9 @@ mod tests {
     fn measure_snap_target_uses_same_page_vertices_only() {
         let mut project = Project::new("t");
         let doc = project.active_mut().expect("fresh project has a document");
+        // A real second page: add_markup clamps out-of-range page indices
+        // onto the last page, so the fixture must add the page first.
+        doc.add_page(crate::domain::Page::a4(1));
         doc.add_markup(Markup::new(
             0,
             MarkupKind::Line,
