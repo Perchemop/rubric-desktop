@@ -353,12 +353,7 @@ pub(crate) fn draft_measure_label(
         MeasureKind::Area => raw * (scale.units_per_point * scale.units_per_point),
         _ => scale.points_to_units(raw),
     };
-    Some(crate::domain::format_value_precise(
-        kind,
-        scale.unit,
-        value,
-        precision,
-    ))
+    Some(crate::domain::format_value_precise(kind, scale.unit, value, precision))
 }
 
 #[cfg(test)]
@@ -1863,10 +1858,7 @@ pub(crate) fn draw_canvas(
             if let Some(mkind) = kind.measure_kind() {
                 if let Some(label) = draft_measure_label(
                     mkind,
-                    &MarkupGeometry::Segment {
-                        a: *start,
-                        b: *end,
-                    },
+                    &MarkupGeometry::Segment { a: *start, b: *end },
                     page.scale,
                     project.settings.precision,
                 ) {
@@ -1956,12 +1948,9 @@ pub(crate) fn draw_canvas(
                     points: measured,
                     closed: *closed,
                 };
-                if let Some(label) = draft_measure_label(
-                    mkind,
-                    &geometry,
-                    page.scale,
-                    project.settings.precision,
-                ) {
+                if let Some(label) =
+                    draft_measure_label(mkind, &geometry, page.scale, project.settings.precision)
+                {
                     // Anchor on the running end (cursor when present, else
                     // the last committed point); the badge trails it like
                     // the calibration draft's badge does.

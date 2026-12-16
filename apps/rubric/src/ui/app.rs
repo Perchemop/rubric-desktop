@@ -5168,13 +5168,8 @@ mod kittest_tests {
         );
         if let crate::ui::app::DrawState::Segment { start, end, kind } = &app.draw {
             let label = draft_measure_label(
-                kind
-                    .measure_kind()
-                    .expect("MeasureLength drafts carry a measure kind"),
-                &crate::domain::MarkupGeometry::Segment {
-                    a: *start,
-                    b: *end,
-                },
+                kind.measure_kind().expect("MeasureLength drafts carry a measure kind"),
+                &crate::domain::MarkupGeometry::Segment { a: *start, b: *end },
                 app.active_doc()
                     .and_then(|d| d.pages.first())
                     .map(|p| p.scale)
@@ -5194,7 +5189,10 @@ mod kittest_tests {
         let meas = doc.markups[0]
             .measurement
             .expect("measure markup carries a measurement");
-        assert!((meas.value - 1.0).abs() < 1e-9, "badge value == commit value");
+        assert!(
+            (meas.value - 1.0).abs() < 1e-9,
+            "badge value == commit value"
+        );
     }
 }
 
