@@ -67,12 +67,18 @@ fn creation_allowed(project: &Project, ui_state: &mut super::app::UiState) -> bo
 /// Whether the unscaled-page measure prompt (v0.8.4 P1) must intercept a
 /// starting measure gesture on this page: the tool is a measure tool, the
 /// page still carries the paper default scale (`Scale::PAPER`, i.e. 1 pt =
-/// 1 pt), the project has not suppressed the prompt, and the calibration
+/// 1 pt), the project has not suppressed the prompt, the user has not just
+/// acknowledged a paper-scale measurement this session, and the calibration
 /// dialog is not already open (it owns the flow, as for `Tool::Calibrate`).
-fn measure_prompt_needed(project: &Project, page: &crate::domain::Page, ui_state: &UiState) -> bool {
+fn measure_prompt_needed(
+    project: &Project,
+    page: &crate::domain::Page,
+    ui_state: &super::app::UiState,
+) -> bool {
     ui_state.active_tool.is_measure_tool()
         && page.scale == crate::domain::Scale::PAPER
         && project.settings.prompt_scale_on_measure
+        && !ui_state.measure_prompt_ack
         && ui_state.calibration.is_none()
 }
 
@@ -83,7 +89,6 @@ fn measure_prompt_needed(project: &Project, page: &crate::domain::Page, ui_state
 /// length under the page's *current* scale). The measure tool stays armed
 /// so the interrupted measurement can be repeated after the dialog closes.
 fn intercept_unscaled_measure(
-    project: &Project,
     page: &crate::domain::Page,
     ui_state: &mut super::app::UiState,
     draw_state: &mut super::app::DrawState,
@@ -842,10 +847,13 @@ pub(crate) fn draw_canvas(
 
     // Switching tools abandons whatever draft was in progress: a multi-point
     // path/angle must not survive (and later commit) under a different tool.
-    // Discarded without a snapshot, since nothing was committed.
+    // Discarded without a snapshot, since nothing was committed. A tool
+    // switch also re-arms the unscaled-page measure prompt (v0.8.4 P1): an
+    // acknowledgement belongs to one measuring session with one tool.
     if ui_state.active_tool != ui_state.last_tool {
         *draw_state = super::app::DrawState::Idle;
         ui_state.last_tool = ui_state.active_tool;
+        ui_state.measure_prompt_ack = false;
     }
 
     // The area around the page follows the application theme; the page itself
@@ -2032,8 +2040,8 @@ pub(crate) fn draw_canvas(
                 // v0.8.4 P1: on an unscaled page the first measure gesture is
                 // intercepted before any click-placed markup or multi-point
                 // draft starts (spec R1); the dialog takes the flow instead.
-                if measure_prompt_needed(project, page, ui_state) {
-                    intercept_unscaled_measure(project, page, ui_state, draw_state);
+                if measure_prompt_needed(project, &page, ui_state) {
+                    intercept_unscaled_measure(&page, ui_state, draw_state);
                     return mutated;
                 }
                 // Drawing Mode (audit B1/B5): an armed preset that captured
@@ -2538,8 +2546,8 @@ pub(crate) fn draw_canvas(
                         // v0.8.4 P1: on an unscaled page the first measure
                         // gesture is intercepted before any draft starts
                         // (spec R1); the dialog takes the flow instead.
-                        if measure_prompt_needed(project, page, ui_state) {
-                            intercept_unscaled_measure(project, page, ui_state, draw_state);
+                        if measure_prompt_needed(project, &page, ui_state) {
+                            intercept_unscaled_measure(&page, ui_state, draw_state);
                             return mutated;
                         }
                         match kind {
@@ -3080,6 +3088,8 @@ pub(crate) fn draw_canvas(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::MeasureUnit;
+    use crate::ui::app::DrawState;
     use crate::ui::app::UiState;
 
     #[test]
@@ -3111,7 +3121,11 @@ mod tests {
         // Measure tool on a calibrated (non-PAPER) page: never fires (AC5).
         let mut calibrated_page = crate::domain::Page::a4(0);
         calibrated_page.scale = crate::domain::Scale::new(MeasureUnit::Foot, 12.0);
-        assert!(!measure_prompt_needed(&project, &calibrated_page, &ui_state));
+        assert!(!measure_prompt_needed(
+            &project,
+            &calibrated_page,
+            &ui_state
+        ));
     }
 
     #[test]
@@ -3132,6 +3146,23 @@ mod tests {
     }
 
     #[test]
+    fn measure_prompt_suppressed_after_explicit_acknowledgement() {
+        // spec R3: once the user acknowledges "Measure without scale", the
+        // measurement proceeds at paper scale instead of looping the prompt
+        // (the session-only ack; R4 is the persisted per-project variant).
+        let project = Project::new("t");
+        let page = crate::domain::Page::a4(0);
+        let mut ui_state = UiState::default();
+        ui_state.active_tool = Tool::MeasureLength;
+        assert!(measure_prompt_needed(&project, &page, &ui_state));
+        ui_state.measure_prompt_ack = true;
+        assert!(
+            !measure_prompt_needed(&project, &page, &ui_state),
+            "the acknowledged session measures without prompting again"
+        );
+    }
+
+    #[test]
     fn intercept_discards_gesture_opens_dialog_and_keeps_tool_armed() {
         // spec R1/AC1: the intercepted gesture leaves no draft, pushes no
         // snapshot state, opens the calibration dialog pre-filled from the
@@ -3140,19 +3171,24 @@ mod tests {
         let page = crate::domain::Page::a4(0);
         let mut ui_state = UiState::default();
         ui_state.active_tool = Tool::MeasureLength;
-        let mut draw_state = super::app::DrawState::Segment {
+        let mut draw_state = DrawState::Segment {
             start: Pt::new(10.0, 10.0),
             end: Pt::new(200.0, 10.0),
             kind: MarkupKind::MeasureLength,
         };
-        intercept_unscaled_measure(&project, &page, &mut ui_state, &mut draw_state);
+        intercept_unscaled_measure(&page, &mut ui_state, &mut draw_state);
 
-        assert!(matches!(draw_state, super::app::DrawState::Idle));
+        assert!(matches!(draw_state, DrawState::Idle));
         assert!(ui_state.draw_cancelled, "held drag must not re-draft");
-        assert_eq!(ui_state.active_tool, Tool::MeasureLength, "tool stays armed");
+        assert_eq!(
+            ui_state.active_tool,
+            Tool::MeasureLength,
+            "tool stays armed"
+        );
         let dialog = ui_state.calibration.expect("dialog opens");
         assert_eq!(dialog.page, ui_state.current_page);
-        assert!((dialog.real_units - 72.0).abs() < 1e-9,
+        assert!(
+            (dialog.real_units - 72.0).abs() < 1e-9,
             "pre-filled from the paper scale (72 pt reads 72 units)"
         );
         assert_eq!(dialog.unit, MeasureUnit::Point);

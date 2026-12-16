@@ -350,6 +350,10 @@ pub(crate) struct UiState {
     /// the user finishes the two-click reference segment; drawn as a window by
     /// the app shell. UI-only, never serialized.
     pub(crate) calibration: Option<CalibrationDialog>,
+    /// The user acknowledged measuring at paper scale this tool session
+    /// (v0.8.4 P1, spec R3): the unscaled-page prompt does not fire again
+    /// until the measure tool is re-selected. UI-only, never serialized.
+    pub(crate) measure_prompt_ack: bool,
     /// Open takeoff condition dialog (T8). Set by Quantities panel or Inspector.
     /// UI-only, never serialized.
     pub(crate) takeoff_dialog: Option<TakeoffDialogState>,
@@ -466,6 +470,7 @@ impl Default for UiState {
             resize_changed: false,
             show_release_notes: false,
             calibration: None,
+            measure_prompt_ack: false,
             takeoff_dialog: None,
             pending_style_preset: None,
             tool_chest_save_name: String::new(),
@@ -2199,11 +2204,13 @@ impl RubricApp {
             // Explicit acknowledgement (R3): the dialog closes, the page
             // scale is unchanged (no snapshot), and the measure tool stays
             // armed. The status names the paper-scale reading explicitly so
-            // the 1:1 value is never silent.
+            // the 1:1 value is never silent. The acknowledgement also arms
+            // the canvas gate so the repeated measure gesture proceeds.
             if suppress {
                 self.suppress_scale_prompt();
             }
             self.ui.calibration = None;
+            self.ui.measure_prompt_ack = true;
             self.draw = DrawState::Idle;
             self.set_status(
                 StatusKind::Warning,
@@ -4958,14 +4965,16 @@ mod kittest_tests {
         harness.run_steps(2);
         drop(harness);
 
-        assert!(app.ui.calibration.is_none(), "acknowledge closes the dialog");
+        assert!(
+            app.ui.calibration.is_none(),
+            "acknowledge closes the dialog"
+        );
         let doc = app.active_doc().expect("document open");
         let page = doc.pages.first().expect("page exists");
         assert_eq!(page.scale, crate::domain::Scale::PAPER, "scale unchanged");
         assert_eq!(app.ui.active_tool, Tool::MeasureLength, "tool stays armed");
         assert_eq!(
-            app.ui.status,
-            "Measuring at paper scale (1 pt = 1 pt) — measurements are in points",
+            app.ui.status, "Measuring at paper scale (1 pt = 1 pt) — measurements are in points",
             "the acknowledgement is explicit, not silent"
         );
         assert!(
@@ -5012,14 +5021,12 @@ mod kittest_tests {
             "72 pt = 1 in calibration written"
         );
         assert_eq!(
-            app.ui.active_tool, Tool::MeasureLength,
+            app.ui.active_tool,
+            Tool::MeasureLength,
             "the interrupted measurement can be repeated immediately"
         );
         assert_eq!(
-            app.history
-                .current()
-                .settings
-                .prompt_scale_on_measure,
+            app.history.current().settings.prompt_scale_on_measure,
             false,
             "Don't ask again persists in the project Settings (R4)"
         );
@@ -5061,11 +5068,7 @@ mod kittest_tests {
         drop(harness);
         assert!(app.ui.calibration.is_none());
         let doc = app.active_doc().expect("document open");
-        assert_eq!(
-            doc.markups.len(),
-            1,
-            "the measure draft committed as usual"
-        );
+        assert_eq!(doc.markups.len(), 1, "the measure draft committed as usual");
     }
 }
 
