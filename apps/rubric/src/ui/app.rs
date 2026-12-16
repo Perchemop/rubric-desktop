@@ -5243,7 +5243,7 @@ mod kittest_tests {
     /// Queue Shift as a held modifier: kittest queues one event per frame, so
     /// the modifiers event must be followed by the pointer events it applies
     /// to (the harness applies queued events in order per step).
-    fn press_shift(harness: &egui_kittest::Harness<'_, RubricApp>, down: bool) {
+    fn press_shift<State>(harness: &egui_kittest::Harness<'_, State>, down: bool) {
         let mut mods = egui::Modifiers::default();
         mods.shift = down;
         harness.event(egui::Event::ModifiersChanged(mods));
@@ -5358,7 +5358,7 @@ mod kittest_tests {
             doc.add_markup(Markup::new(
                 0,
                 MarkupKind::Line,
-                MarkupGeometry::Segment {
+                crate::domain::MarkupGeometry::Segment {
                     a: Pt::new(60.0, 60.0),
                     b: Pt::new(100.0, 100.0),
                 },
@@ -5426,7 +5426,7 @@ mod kittest_tests {
             doc.add_markup(Markup::new(
                 0,
                 MarkupKind::Line,
-                MarkupGeometry::Segment {
+                crate::domain::MarkupGeometry::Segment {
                     a: Pt::new(60.0, 60.0),
                     b: Pt::new(100.0, 100.0),
                 },
@@ -5484,7 +5484,7 @@ mod kittest_tests {
             doc.add_markup(Markup::new(
                 0,
                 MarkupKind::Line,
-                MarkupGeometry::Segment {
+                crate::domain::MarkupGeometry::Segment {
                     a: Pt::new(60.0, 60.0),
                     b: Pt::new(100.0, 100.0),
                 },
@@ -5537,7 +5537,7 @@ mod kittest_tests {
             doc.add_markup(Markup::new(
                 0,
                 MarkupKind::Line,
-                MarkupGeometry::Segment {
+                crate::domain::MarkupGeometry::Segment {
                     a: Pt::new(60.0, 60.0),
                     b: Pt::new(100.0, 100.0),
                 },
