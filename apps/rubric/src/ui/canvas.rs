@@ -3892,7 +3892,7 @@ mod tests {
             0,
             MarkupKind::Line,
             MarkupGeometry::Segment {
-                a: Pt::new(100.0, 100.0),
+                a: Pt::new(90.0, 100.0),
                 b: Pt::new(200.0, 100.0),
             },
             "t",
@@ -3909,11 +3909,13 @@ mod tests {
 
         // At zoom 1 the 8 px radius is 8 pt of page distance.
         assert_eq!(
-            measure_snap_target(&project, 0, 1.0, Pt::new(104.0, 100.0)),
-            Some(Pt::new(100.0, 100.0)),
+            measure_snap_target(&project, 0, 1.0, Pt::new(94.0, 100.0)),
+            Some(Pt::new(90.0, 100.0)),
             "the page-0 vertex snaps"
         );
-        // The page-1 vertex is 5 pt away but is invisible to page 0.
+        // The page-1 vertex is 5 pt away but is invisible to page 0, and the
+        // nearest page-0 vertex (90, 100) is 18 pt away: nothing on THIS page
+        // is in range, so the lookup must stay silent.
         assert_eq!(
             measure_snap_target(&project, 0, 1.0, Pt::new(108.0, 100.0)),
             None,
@@ -3926,8 +3928,8 @@ mod tests {
             "at 2x zoom the 8 px radius is only 4 pt of page distance"
         );
         assert_eq!(
-            measure_snap_target(&project, 0, 2.0, Pt::new(103.0, 100.0)),
-            Some(Pt::new(100.0, 100.0)),
+            measure_snap_target(&project, 0, 2.0, Pt::new(93.0, 100.0)),
+            Some(Pt::new(90.0, 100.0)),
         );
     }
 
