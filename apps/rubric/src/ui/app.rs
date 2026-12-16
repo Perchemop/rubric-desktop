@@ -5162,13 +5162,15 @@ mod kittest_tests {
 
         // While the drag is held: the draft is a Segment whose length reads
         // 1.000 in at 72 pt-per-unit; the painter draws exactly that label.
-        // The draft and its inputs are copied out first because `harness`
-        // holds the mutable borrow of `app` until it is dropped below.
-        let held = match &app.draw {
-            crate::ui::app::DrawState::Segment { start, end, kind } => Some((*start, *end, *kind)),
-            _ => None,
+        // Drop the harness WITHOUT releasing the button: the harness holds
+        // the mutable borrow of `app` for its whole lifetime, so app state
+        // is only readable between two harnesses. The mid-draft Segment
+        // survives the drop untouched.
+        drop(harness);
+        let (start, end, kind) = match &app.draw {
+            crate::ui::app::DrawState::Segment { start, end, kind } => (*start, *end, *kind),
+            other => panic!("expected a mid-flight Segment draft, got {other:?}"),
         };
-        let (start, end, kind) = held.expect("the drag is mid-flight as a Segment draft");
         let page_scale = app
             .active_doc()
             .and_then(|d| d.pages.first())
@@ -5184,6 +5186,10 @@ mod kittest_tests {
         )
         .expect("a spanning segment measures");
         assert_eq!(label, "1.000 in", "the live badge reads the dragged span");
+
+        // A second harness commits the gesture the normal way (pointer up
+        // over the page).
+        let mut harness = shell_harness(&mut app);
         harness.drop_at(b);
         harness.run_steps(2);
         drop(harness);
