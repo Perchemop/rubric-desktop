@@ -3083,6 +3083,82 @@ mod tests {
     use crate::ui::app::UiState;
 
     #[test]
+    fn measure_prompt_fires_only_for_measure_tools_on_paper_pages_unsuppressed() {
+        // v0.8.4 P1 gate (spec R1/R5): the prompt needs a measure tool AND a
+        // Scale::PAPER page AND an unsuppressed project setting. Any other
+        // combination starts the gesture exactly as before.
+        let project = Project::new("t");
+        let page = crate::domain::Page::a4(0);
+        let mut ui_state = UiState::default();
+
+        // Measure tool + paper page + default (prompting) project: fires.
+        ui_state.active_tool = Tool::MeasureLength;
+        assert!(measure_prompt_needed(&project, &page, &ui_state));
+
+        // Non-measure tool on the same page: never fires (NFR3).
+        let mut draw_ui_state = UiState::default();
+        draw_ui_state.active_tool = Tool::Rectangle;
+        assert!(!measure_prompt_needed(&project, &page, &draw_ui_state));
+        draw_ui_state.active_tool = Tool::Select;
+        assert!(!measure_prompt_needed(&project, &page, &draw_ui_state));
+
+        // Measure tool with the prompt suppressed in project settings: no
+        // dialog, the measurement proceeds at paper scale (R4/R5).
+        let mut suppressed = Project::new("t");
+        suppressed.settings.prompt_scale_on_measure = false;
+        assert!(!measure_prompt_needed(&suppressed, &page, &ui_state));
+
+        // Measure tool on a calibrated (non-PAPER) page: never fires (AC5).
+        let mut calibrated_page = crate::domain::Page::a4(0);
+        calibrated_page.scale = crate::domain::Scale::new(MeasureUnit::Foot, 12.0);
+        assert!(!measure_prompt_needed(&project, &calibrated_page, &ui_state));
+    }
+
+    #[test]
+    fn measure_prompt_skipped_while_dialog_already_open() {
+        // The open dialog owns the flow (same rule as Tool::Calibrate), so a
+        // second gesture must not reopen or reset it.
+        let project = Project::new("t");
+        let page = crate::domain::Page::a4(0);
+        let mut ui_state = UiState::default();
+        ui_state.active_tool = Tool::MeasureArea;
+        ui_state.calibration = Some(crate::ui::app::CalibrationDialog {
+            page: 0,
+            segment_points: 72.0,
+            real_units: 72.0,
+            unit: MeasureUnit::Point,
+        });
+        assert!(!measure_prompt_needed(&project, &page, &ui_state));
+    }
+
+    #[test]
+    fn intercept_discards_gesture_opens_dialog_and_keeps_tool_armed() {
+        // spec R1/AC1: the intercepted gesture leaves no draft, pushes no
+        // snapshot state, opens the calibration dialog pre-filled from the
+        // paper scale, and the measure tool stays armed for the retry.
+        let project = Project::new("t");
+        let page = crate::domain::Page::a4(0);
+        let mut ui_state = UiState::default();
+        ui_state.active_tool = Tool::MeasureLength;
+        let mut draw_state = super::app::DrawState::Segment {
+            start: Pt::new(10.0, 10.0),
+            end: Pt::new(200.0, 10.0),
+            kind: MarkupKind::MeasureLength,
+        };
+        intercept_unscaled_measure(&project, &page, &mut ui_state, &mut draw_state);
+
+        assert!(matches!(draw_state, super::app::DrawState::Idle));
+        assert!(ui_state.draw_cancelled, "held drag must not re-draft");
+        assert_eq!(ui_state.active_tool, Tool::MeasureLength, "tool stays armed");
+        let dialog = ui_state.calibration.expect("dialog opens");
+        assert_eq!(dialog.page, ui_state.current_page);
+        assert!((dialog.real_units - 72.0).abs() < 1e-9,
+            "pre-filled from the paper scale (72 pt reads 72 units)"
+        );
+        assert_eq!(dialog.unit, MeasureUnit::Point);
+    }
+
+    #[test]
     fn hit_tolerance_scales_with_zoom() {
         assert!((hit_tolerance_page(1.0) - 6.0).abs() < 1e-6);
         assert!((hit_tolerance_page(2.0) - 3.0).abs() < 1e-6);
