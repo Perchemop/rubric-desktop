@@ -5168,7 +5168,8 @@ mod kittest_tests {
         );
         if let crate::ui::app::DrawState::Segment { start, end, kind } = &app.draw {
             let label = draft_measure_label(
-                kind.measure_kind().expect("MeasureLength drafts carry a measure kind"),
+                kind.measure_kind()
+                    .expect("MeasureLength drafts carry a measure kind"),
                 &crate::domain::MarkupGeometry::Segment { a: *start, b: *end },
                 app.active_doc()
                     .and_then(|d| d.pages.first())

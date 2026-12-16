@@ -353,7 +353,9 @@ pub(crate) fn draft_measure_label(
         MeasureKind::Area => raw * (scale.units_per_point * scale.units_per_point),
         _ => scale.points_to_units(raw),
     };
-    Some(crate::domain::format_value_precise(kind, scale.unit, value, precision))
+    Some(crate::domain::format_value_precise(
+        kind, scale.unit, value, precision,
+    ))
 }
 
 #[cfg(test)]
