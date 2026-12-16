@@ -4901,12 +4901,13 @@ mod kittest_tests {
         let snapshots_before = app.history.can_undo();
         let markups_before = app.active_doc().map(|d| d.markups.len()).unwrap_or(0);
 
+        // Drag a measure segment on the (paper-scaled) page. Click targets
+        // are computed before the harness borrows the app mutably.
+        let a = canvas_click_point(&app, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&app, egui::vec2(320.0, 220.0));
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
 
-        // Drag a measure segment on the (paper-scaled) page.
-        let a = canvas_click_point(&app, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&app, egui::vec2(320.0, 220.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -4950,10 +4951,10 @@ mod kittest_tests {
         let mut app = RubricApp::new_headless(&ctx, None);
         app.select_tool(Tool::MeasureLength);
 
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
         let a = canvas_click_point(&app, egui::vec2(120.0, 220.0));
         let b = canvas_click_point(&app, egui::vec2(320.0, 220.0));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -4992,10 +4993,10 @@ mod kittest_tests {
         let mut app = RubricApp::new_headless(&ctx, None);
         app.select_tool(Tool::MeasureLength);
 
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
         let a = canvas_click_point(&app, egui::vec2(120.0, 220.0));
         let b = canvas_click_point(&app, egui::vec2(320.0, 220.0));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -5047,10 +5048,10 @@ mod kittest_tests {
             }
         }
 
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
         let a = canvas_click_point(&app, egui::vec2(120.0, 220.0));
         let b = canvas_click_point(&app, egui::vec2(320.0, 220.0));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);

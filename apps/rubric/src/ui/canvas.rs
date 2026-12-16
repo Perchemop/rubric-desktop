@@ -3167,7 +3167,6 @@ mod tests {
         // spec R1/AC1: the intercepted gesture leaves no draft, pushes no
         // snapshot state, opens the calibration dialog pre-filled from the
         // paper scale, and the measure tool stays armed for the retry.
-        let project = Project::new("t");
         let page = crate::domain::Page::a4(0);
         let mut ui_state = UiState::default();
         ui_state.active_tool = Tool::MeasureLength;
