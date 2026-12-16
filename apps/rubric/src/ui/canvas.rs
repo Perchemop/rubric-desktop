@@ -64,6 +64,53 @@ fn creation_allowed(project: &Project, ui_state: &mut super::app::UiState) -> bo
     allowed
 }
 
+/// Whether the unscaled-page measure prompt (v0.8.4 P1) must intercept a
+/// starting measure gesture on this page: the tool is a measure tool, the
+/// page still carries the paper default scale (`Scale::PAPER`, i.e. 1 pt =
+/// 1 pt), the project has not suppressed the prompt, and the calibration
+/// dialog is not already open (it owns the flow, as for `Tool::Calibrate`).
+fn measure_prompt_needed(project: &Project, page: &crate::domain::Page, ui_state: &UiState) -> bool {
+    ui_state.active_tool.is_measure_tool()
+        && page.scale == crate::domain::Scale::PAPER
+        && project.settings.prompt_scale_on_measure
+        && ui_state.calibration.is_none()
+}
+
+/// Intercept the first measure gesture on an unscaled page (v0.8.4 P1,
+/// spec R1): discard the gesture (no markup, no snapshot) and open the
+/// existing calibration dialog pre-filled from a nominal reference segment,
+/// the same pre-fill a deliberate `Tool::Calibrate` open uses (segment
+/// length under the page's *current* scale). The measure tool stays armed
+/// so the interrupted measurement can be repeated after the dialog closes.
+fn intercept_unscaled_measure(
+    project: &Project,
+    page: &crate::domain::Page,
+    ui_state: &mut super::app::UiState,
+    draw_state: &mut super::app::DrawState,
+) {
+    // 72 pt = one inch: a nominal reference the user adjusts in the dialog
+    // (pre-filled as 72 units under the page's paper scale, exactly what a
+    // deliberate Calibrate drag of one inch would show).
+    const NOMINAL_SEGMENT_POINTS: f64 = 72.0;
+    *draw_state = super::app::DrawState::Idle;
+    // The pointer is usually still down at drag-start; block the still-held
+    // drag from spawning a fresh draft the same way an Esc cancel does.
+    ui_state.draw_cancelled = true;
+    ui_state.calibration = Some(super::app::CalibrationDialog {
+        page: ui_state.current_page,
+        segment_points: NOMINAL_SEGMENT_POINTS,
+        real_units: page
+            .scale
+            .points_to_units(NOMINAL_SEGMENT_POINTS)
+            .max(f64::EPSILON),
+        unit: page.scale.unit,
+    });
+    ui_state.set_status(
+        super::app::StatusKind::Warning,
+        "Page is not calibrated — set the scale or measure without it",
+    );
+}
+
 /// Build glyph-tight text-anchor geometry for `start`..`end` on `line`.
 ///
 /// A click (start == end) anchors the single glyph under the point (falling
@@ -1982,6 +2029,13 @@ pub(crate) fn draw_canvas(
                     }
                 }
             } else if let Some(kind) = ui_state.active_tool.to_kind() {
+                // v0.8.4 P1: on an unscaled page the first measure gesture is
+                // intercepted before any click-placed markup or multi-point
+                // draft starts (spec R1); the dialog takes the flow instead.
+                if measure_prompt_needed(project, page, ui_state) {
+                    intercept_unscaled_measure(project, page, ui_state, draw_state);
+                    return mutated;
+                }
                 // Drawing Mode (audit B1/B5): an armed preset that captured
                 // geometry places an exact duplicate of the original markup at
                 // the click point, going through the normal
@@ -2481,6 +2535,13 @@ pub(crate) fn draw_canvas(
             {
                 if let Some(pp) = page_pos {
                     if let Some(kind) = ui_state.active_tool.to_kind() {
+                        // v0.8.4 P1: on an unscaled page the first measure
+                        // gesture is intercepted before any draft starts
+                        // (spec R1); the dialog takes the flow instead.
+                        if measure_prompt_needed(project, page, ui_state) {
+                            intercept_unscaled_measure(project, page, ui_state, draw_state);
+                            return mutated;
+                        }
                         match kind {
                             MarkupKind::Ink => {
                                 *draw_state = super::app::DrawState::Ink {
