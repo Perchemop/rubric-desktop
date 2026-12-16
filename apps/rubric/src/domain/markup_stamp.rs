@@ -72,6 +72,22 @@ pub fn validate_custom_stamp_text(text: &str) -> Result<String, StampValidationE
     Ok(trimmed.to_string())
 }
 
+/// Token a custom stamp text may carry for render-time date expansion
+/// (v0.8.4 spec R7).
+pub const DATE_TOKEN: &str = "%DATE%";
+
+/// Expand `%DATE%` tokens to the stamp markup's creation date (v0.8.4 spec
+/// R7 / NFR5).
+///
+/// Pure and deterministic: the same stored text and creation date always
+/// produce the same drawn string, so every renderer (canvas screen draw,
+/// export, future surfaces) can call this single helper. The stored text
+/// itself is never rewritten: callers keep the literal `%DATE%` token and
+/// expand only at paint time.
+pub fn expand_stamp_date(text: &str, created: chrono::DateTime<chrono::Utc>) -> String {
+    text.replace(DATE_TOKEN, &created.format("%Y-%m-%d").to_string())
+}
+
 /// What a stamp markup draws (spec R6-R8): one of the five built-in presets
 /// or reviewer-supplied text.
 ///
@@ -377,5 +393,110 @@ mod tests {
             let back: StampPreset = serde_json::from_str(json).expect("v0.8.2 stamp string");
             assert_eq!(back, expected);
         }
+    }
+
+    // =========================================================================
+    // v0.8.4 P3: %DATE% render-time expansion (spec R7, AC7-AC8)
+    // =========================================================================
+
+    fn fixed_created() -> chrono::DateTime<chrono::Utc> {
+        "2026-12-16T23:45:00Z".parse().expect("fixed created date")
+    }
+
+    #[test]
+    fn custom_stamp_with_date_token_draws_creation_date() {
+        // AC7: "CHECKED %DATE%" created 2026-12-16 draws "CHECKED 2026-12-16".
+        assert_eq!(
+            expand_stamp_date("CHECKED %DATE%", fixed_created()),
+            "CHECKED 2026-12-16"
+        );
+        // The UTC date is used regardless of the time of day (error-handling
+        // table: same-day renders are identical).
+        let morning = "2026-12-16T00:30:00Z".parse().expect("morning stamp");
+        assert_eq!(
+            expand_stamp_date("CHECKED %DATE%", morning),
+            "CHECKED 2026-12-16"
+        );
+    }
+
+    #[test]
+    fn custom_stamp_with_multiple_date_tokens_expands_every_occurrence() {
+        // Spec section 7 P3 checklist: multiple tokens all expand.
+        assert_eq!(
+            expand_stamp_date("%DATE% / %DATE%", fixed_created()),
+            "2026-12-16 / 2026-12-16"
+        );
+        // A bare token alone still expands.
+        assert_eq!(expand_stamp_date("%DATE%", fixed_created()), "2026-12-16");
+    }
+
+    #[test]
+    fn custom_stamp_without_date_token_is_drawn_unchanged() {
+        // Text without the token passes through byte-for-byte; partial
+        // overlaps like "%DATA%" or a lowercase token are not expanded.
+        assert_eq!(expand_stamp_date("AS NOTED", fixed_created()), "AS NOTED");
+        assert_eq!(expand_stamp_date("", fixed_created()), "");
+        assert_eq!(expand_stamp_date("%DATA%", fixed_created()), "%DATA%");
+        assert_eq!(expand_stamp_date("%date%", fixed_created()), "%date%");
+    }
+
+    #[test]
+    fn custom_stamp_validation_limit_counts_the_token() {
+        // AC7 / error-handling table: the 32-character limit applies to the
+        // raw stored text including the token ("X%DATE%" at 33 raw chars is
+        // rejected at creation exactly like any other long text).
+        let mut at_limit = String::from("X");
+        at_limit.push_str(DATE_TOKEN); // "X%DATE%" = 7 chars
+        while at_limit.chars().count() < CUSTOM_STAMP_MAX_CHARS {
+            at_limit.push('y');
+        }
+        assert_eq!(at_limit.chars().count(), CUSTOM_STAMP_MAX_CHARS);
+        assert!(validate_custom_stamp_text(&at_limit).is_ok());
+
+        let over = format!("{at_limit}z"); // 33 raw chars including the token
+        assert_eq!(
+            validate_custom_stamp_text(&over),
+            Err(StampValidationError::TooLong {
+                len: CUSTOM_STAMP_MAX_CHARS + 1
+            })
+        );
+    }
+
+    #[test]
+    fn v083_project_json_roundtrips_date_token_intact() {
+        // AC8: a v0.8.3 project whose stored text already contains the literal
+        // characters %DATE% loads unchanged (stored text is never rewritten,
+        // so expansion happens at paint time and old files stay byte-stable).
+        let mut m = crate::domain::Markup::new(
+            0,
+            crate::domain::MarkupKind::Stamp,
+            crate::domain::MarkupGeometry::Bounds(crate::domain::Rect::new(0.0, 0.0, 40.0, 24.0)),
+            "t",
+        );
+        m.stamp = Some(StampPreset::Approved);
+        m.custom_stamp = Some("CHECKED %DATE%".to_string());
+        let json = serde_json::to_string(&m).expect("serialize markup");
+        assert!(json.contains("CHECKED %DATE%"), "token stays literal on disk");
+        let back: crate::domain::Markup = serde_json::from_str(&json).expect("deserialize markup");
+        assert_eq!(back.custom_stamp.as_deref(), Some("CHECKED %DATE%"));
+
+        // A hand-written v0.8.3 markup JSON with the token (as the feature
+        // predates v0.8.4) also deserialises with the token intact.
+        let v083 = format!(
+            "{{\"id\":\"{}\",\"page\":0,\"kind\":\"stamp\",\"geometry\":{{\"bounds\":{{\"x\":0.0,\"y\":0.0,\"w\":40.0,\"h\":24.0}}}},\"style\":{},\"author\":\"t\",\"subject\":\"Stamp\",\"stamp\":\"approved\",\"custom_stamp\":\"CHECKED %DATE%\",\"created\":\"2026-12-15T12:00:00Z\",\"modified\":\"2026-12-15T12:00:00Z\"}}",
+            uuid::Uuid::new_v4(),
+            serde_json::to_string(&crate::domain::MarkupKind::Stamp.default_style())
+                .expect("style json")
+        );
+        let back: crate::domain::Markup = serde_json::from_str(&v083).expect("v0.8.3 markup");
+        assert_eq!(back.custom_stamp.as_deref(), Some("CHECKED %DATE%"));
+        // ...and now renders the creation date (AC8).
+        assert_eq!(
+            expand_stamp_date(
+                back.custom_stamp.as_deref().expect("custom stamp"),
+                back.created
+            ),
+            "CHECKED 2026-12-15"
+        );
     }
 }

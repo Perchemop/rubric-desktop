@@ -651,14 +651,22 @@ fn draw_markup(
                 page.rotation,
             );
             if sr.width() >= 12.0 && sr.height() >= 12.0 {
-                // A custom-text stamp draws its stored text (spec R8);
+                // A custom-text stamp draws its stored text (spec R8) with the
+                // %DATE% token expanded to the markup's creation date at paint
+                // time (v0.8.4 spec R7; the stored text stays literal);
                 // otherwise the preset's word or glyph.
-                let (drawn, color) = match &content {
-                    Some(StampContent::Custom { text }) => (
+                let custom_text = match &content {
+                    Some(StampContent::Custom { text }) => Some(
+                        crate::domain::markup_stamp::expand_stamp_date(text, m.created),
+                    ),
+                    _ => None,
+                };
+                let (drawn, color) = match &custom_text {
+                    Some(text) => (
                         text.as_str(),
                         to_color32(crate::domain::markup_stamp::CUSTOM_STAMP_COLOR),
                     ),
-                    _ => (preset.glyph(), to_color32(preset.color())),
+                    None => (preset.glyph(), to_color32(preset.color())),
                 };
                 match preset {
                     StampPreset::Check if content.is_none() => {
