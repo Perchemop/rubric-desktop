@@ -5093,6 +5093,14 @@ mod kittest_tests {
         );
         harness.drag_at(a);
         harness.run_steps(1);
+        // egui only reports a drag once the pointer leaves the click radius
+        // (max_click_dist = 6 pt), and a Segment draft starts at the cursor
+        // when dragged() first fires: one jump straight to b would start and
+        // end the draft on the same point, and the commit drops it as
+        // degenerate. Move through a midpoint so the draft spans a distance.
+        let mid = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
+        harness.hover_at(mid);
+        harness.run_steps(1);
         harness.hover_at(b);
         harness.run_steps(1);
         harness.drop_at(b);
