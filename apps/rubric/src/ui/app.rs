@@ -4882,11 +4882,21 @@ mod kittest_tests {
         );
     }
 
-    /// Screen position of a page point on the headless canvas: the shell's
-    /// default zoom/pan (1.0 / ZERO) puts page point `p` at
-    /// `page_origin + p` (rotation 0, v0.8.4 P1 kittest driver).
-    fn canvas_click_point(app: &RubricApp, page: egui::Vec2) -> egui::Pos2 {
-        egui::Pos2::new(app.ui.page_origin.x + page.x, app.ui.page_origin.y + page.y)
+    /// Screen position of a page point on the headless canvas. The page
+    /// paints at `page_origin + p` inside the canvas widget, so the real
+    /// on-screen target is the canvas node's rect origin plus that offset
+    /// (panel widths differ per shell, so they are read, not assumed).
+    fn canvas_click_point(
+        harness: &egui_kittest::Harness<'_, RubricApp>,
+        page: egui::Vec2,
+    ) -> egui::Pos2 {
+        let canvas = harness
+            .get_by_label("Canvas — page preview and markup drawing area")
+            .rect();
+        egui::Pos2::new(
+            canvas.min.x + 40.0 + page.x,
+            canvas.min.y + 40.0 + page.y,
+        )
     }
 
     /// v0.8.4 P1 (spec R1/AC1): the first measure drag on an unscaled page
@@ -4902,11 +4912,11 @@ mod kittest_tests {
         let markups_before = app.active_doc().map(|d| d.markups.len()).unwrap_or(0);
 
         // Drag a measure segment on the (paper-scaled) page. Click targets
-        // are computed before the harness borrows the app mutably.
-        let a = canvas_click_point(&app, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&app, egui::vec2(320.0, 220.0));
+        // read the real canvas rect from the built harness.
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
 
         harness.drag_at(a);
         harness.run_steps(1);
@@ -4951,10 +4961,10 @@ mod kittest_tests {
         let mut app = RubricApp::new_headless(&ctx, None);
         app.select_tool(Tool::MeasureLength);
 
-        let a = canvas_click_point(&app, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&app, egui::vec2(320.0, 220.0));
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -4993,10 +5003,10 @@ mod kittest_tests {
         let mut app = RubricApp::new_headless(&ctx, None);
         app.select_tool(Tool::MeasureLength);
 
-        let a = canvas_click_point(&app, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&app, egui::vec2(320.0, 220.0));
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -5048,10 +5058,10 @@ mod kittest_tests {
             }
         }
 
-        let a = canvas_click_point(&app, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&app, egui::vec2(320.0, 220.0));
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);
