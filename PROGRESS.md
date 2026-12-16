@@ -1,3 +1,75 @@
+## v0.8.4 Released — Unscaled-page measure prompt, live measure badge, %DATE% stamps — 2026-12-16
+
+One-feature train over the merged spec (PR #349, guppy): close gap #14
+(silent 1:1 on unscaled pages), ship gap-13 part 1 (live measure value
+badge), and gap-12 part 2 (%DATE% tokens in custom stamps).
+
+### Shipped
+- **Spec (PR #349, 007b68e)**: docs/specs/v0.8.4-release.spec.md. Worker:
+  guppy.
+- **P1 unscaled-page measure prompt (PR #352, 17d9416)**:
+  `Settings::prompt_scale_on_measure` (serde default true, per-project),
+  first measure gesture on a `Scale::PAPER` page intercepted, gesture
+  discarded without snapshot, existing calibration dialog reused verbatim
+  ("Measure without scale" button + "Don't ask again" checkbox, suppression
+  via `apply_calibration` path, tool stays armed). 7 kittests + 3 unit
+  tests. Worker: nautilus (own worktree). 10 CI rounds: canvas-relative vs
+  screen coords for kittest drags, missing a11y names, a reintroduced
+  U+2192, a per-frame "don't ask again" flag (real bug, moved to session
+  state on `CalibrationDialog`), and egui drag promotion needing a midpoint
+  frame. Recorded deviation: 72 pt nominal pre-fill (coordinator-approved).
+- **P2 live measure value badge (PR #354, b114f2e)**: one pure helper
+  `draft_measure_label` mirroring `recompute_measurement` exactly (no angle
+  from two-point segments, area only on closed paths, radius halved, area
+  scaled by upp squared), three draft-preview arms reusing
+  `draw_measure_badge` verbatim, painter-drawn (no a11y node per spec), no
+  new deps, +370/-3. 9 CI rounds: fmt hunks (killed by running
+  `rustfmt --check` locally before every push), pattern-binding + borrow
+  errors, helper-contract alignments, and the promoted-drag span (draft
+  starts at the first hover past egui's 6 pt click radius, so badge and
+  commit both read mid..b = 0.375 in; test constant fixed, production
+  untouched). Worker: nautilus.
+- **P3 %DATE% stamp tokens (PR #350, 63657fb)**: `expand_stamp_date` (one
+  pure helper, UTC YYYY-MM-DD via chrono), wired into the canvas stamp draw
+  arm so screen and export both expand; stored text stays literal, 32-char
+  validation counts the token, v0.8.3 files roundtrip. 5 behavior tests.
+  Worker: hatchling.
+- **P4 a11y**: folded into each slice (AccessKit names on all new widgets;
+  ASCII "->" only; badge painter-drawn carries no a11y burden).
+- **P5 docs (PR #351, 776522a)**: CHANGELOG v0.8.4 section, USER_GUIDE
+  scale-prompt + %DATE% paragraphs, R-S-005 trace, ROADMAP v0.8.4, gap
+  analysis 12/13/14. Worker: hatchling.
+- **P6 prep (PR #355, cbe4585)**: `RELEASE_WINDOWS["0.8.4"]` staged (start =
+  v0.8.3 publish 12:18:42Z, end placeholder), PROJECT_SESSIONS += guppy +
+  nautilus + hatchling, version bump 0.8.3 -> 0.8.4.
+
+### Release
+- Pre-tag gates on the full release diff (776522a..cbe4585): official
+  vibecheck scanner 0 leads; ponytail clean (no new deps, no U+2192, no
+  absolute home paths, no prod unwraps, one pure helper per slice).
+- Main CI 49767619891 + Security 49771547030 green at cbe4585.
+- Tag v0.8.4 pushed at cbe4585 (form `git push origin <sha>:refs/tags/v0.8.4`).
+- Release workflow 49773997297 published first-run: 2026-12-16T10:34:30Z,
+  11 assets, not a prerelease.
+
+### Token ledger (guide §12.1)
+- Measured in PR #356 (b356043): **per_release 303,407,533**,
+  **cumulative 523,509,049** (window 2026-12-15T12:18:42Z ->
+  2026-12-16T10:34:30Z; sessions: dromedary + guppy + nautilus + hatchling).
+  docs/tokens.md row added; release notes edited in place with the measured
+  block.
+- Process notes: (1) coordinator cleanup swept a freshly created worker
+  worktree (rubric-impl-b) minutes after creation - worker lost no code (not
+  yet pushed) and re-created it; new rule: worktrees belong to their worker
+  until the PR merges, sweeps only prune MERGED worktrees. (2)
+  `rustfmt --check` locally before every push ends the fmt whack-a-mole.
+  (3) egui drag promotion: the first hover past the 6 pt click radius
+  defines the draft start (badges and kittest pacing both depend on it).
+  (4) kittest harnesses hold `&mut app` for their lifetime; read state
+  between harnesses.
+
+---
+
 ## v0.8.3 Released — Compare CSV wiring, list-export hardening, custom text stamps — 2026-12-15
 
 One-feature train over the merged spec (PR #341): wire the v0.8.2 R6
