@@ -25,6 +25,18 @@ pub(crate) fn draw_measure_badge(painter: &Painter, anchor: Pos2, label: String)
     painter.galley(anchor, galley, Color32::WHITE);
 }
 
+/// v0.8.5 P1 (spec R2): ring marker painted at the snapped draft endpoint
+/// while it is locked to a committed markup vertex. Painter-only on the same
+/// layer as [`draw_measure_badge`] (the v0.8.4 badge layer), so it carries no
+/// AccessKit burden by design; the accent colour matches the draft preview.
+pub(crate) fn draw_snap_ring(painter: &Painter, center: Pos2) {
+    painter.circle_stroke(
+        center,
+        6.0,
+        egui::Stroke::new(2.0, crate::ui::theme::ACCENT),
+    );
+}
+
 /// Canvas grid (spec F-405). Guides only: drawn under the markups and skipped
 /// entirely when the pitch would be too fine to resolve, so a far zoom never
 /// produces an unreadable wash.
