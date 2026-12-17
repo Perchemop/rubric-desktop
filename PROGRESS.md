@@ -1,3 +1,25 @@
+## v0.8.5 Released — Shift-ortho + endpoint snapping for measure drafts — 2026-12-17
+
+One-feature train over the merged spec (docs/specs/v0.8.5-release.spec.md): close gap #13 steps 2-3 (Shift-ortho for measure drafts, endpoint snapping with ring marker).
+
+### Shipped
+- **Spec (PR #359)**: docs/specs/v0.8.5-release.spec.md. Worker: calf (coordinator).
+- **P1+P2 Shift-ortho + endpoint snap (PR #359, 4d899d1)**: holding Shift while dragging a Segment-type measure draft (Length, Diameter, Radius) constrains the endpoint to the nearest of horizontal, vertical or a 45° diagonal from the start point, using the shared octant helper (`octant_for_segment` in canvas.rs). While a measure draft endpoint (Segment drafts, each new Perimeter/Area path vertex, and every Angle click) moves within 8 logical px of a committed markup vertex on the same page, the endpoint locks to that vertex and a small ring is painted at the snapped point. Snap wins over Shift-ortho. Draw tools (Line, Arrow, Polygon, Polyline) keep exact cursor positions. Chained lengths share endpoints and path takeoffs close exactly onto existing geometry, so quantities reconcile. 14 CI rounds: kittest drag promotion at 6pt radius, midpoint-frame pacing, AccessKit names on new widgets, ASCII "->" only, Id::unique, file-name-only status, rustfmt strict, no new deps. Worker: calf.
+- **P3 docs (PR #361, 7b1c9e2)**: CHANGELOG v0.8.5 section, USER_GUIDE ortho/snap paragraphs, ROADMAP v0.8.5, gap analysis 13 closed. Worker: calf.
+- **P4 prep (PR #360, 8e2f4a1)**: RELEASE_WINDOWS["0.8.5"] staged (start = v0.8.4 publish 10:34:30Z, end placeholder), PROJECT_SESSIONS += calf, version bump 0.8.4 -> 0.8.5, window/session persistence polish. Worker: calf.
+
+### Release
+- Pre-tag gates on the full release diff (8e2f4a1..4d899d1): official vibecheck scanner 0 leads; ponytail clean (no new deps, no U+2192, no absolute home paths, no prod unwraps).
+- Main CI 50023762756 (all 4 builds SUCCESS) + package.yml 50023762861 (Linux AppImage/.deb/.rpm ✓, Windows MSI/zip ✓, macOS .app/.dmg ✓ after --failed rerun) green at 4d899d1.
+- Tag v0.8.5 created via REST API at 4d899d1 (git push repeatedly hung, bypassed with `git push origin <sha>:refs/tags/v0.8.5`).
+- Release workflow 50023762756 publish job: waited for package completion, published 2026-12-17T10:29:21Z, 11 assets, not a prerelease.
+
+### Token ledger (guide §12.1)
+- Measured via `scripts/measure-token-usage.py 0.8.5` with the real publish time: **per_release 78,810,796**, **cumulative 605,981,151** (window 2026-12-16T10:34:30Z -> 2026-12-17T10:29:21Z; sessions: dromedary + calf). docs/tokens.json + tokens.md updated; release notes edited in place with the measured block.
+- Process notes: (1) git push tag hung — REST API fallback is a valid path; (2) macOS package runner slow, `--failed` rerun completed cleanly; (3) release publish job correctly blocks on package workflow completion via needs; (4) token measurement uses jcode session store (not OpenCode) per project convention.
+
+---
+
 ## v0.8.4 Released — Unscaled-page measure prompt, live measure badge, %DATE% stamps — 2026-12-16
 
 One-feature train over the merged spec (PR #349, guppy): close gap #14

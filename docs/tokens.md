@@ -38,11 +38,9 @@ v0.8.2 publish 2026-12-15T10:01:10Z → v0.8.3 publish 2026-12-15T12:18:42Z).
 The 0.8.4 release window is recorded in
 `scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.4"]`,
 v0.8.3 publish 2026-12-15T12:18:42Z → v0.8.4 publish 2026-12-16T10:34:30Z).
-The 0.8.5 release window is staged in
-`scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.5"]`, start
-2026-12-16T10:34:30Z); its end bound is a placeholder until the v0.8.5
-publish time exists — fill it in at release before running
-`measure-token-usage.py 0.8.5`.
+The 0.8.5 release window is recorded in
+`scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.5"]`,
+v0.8.4 publish 2026-12-16T10:34:30Z → v0.8.5 publish 2026-12-17T10:29:21Z).
 
 ## Releases
 
@@ -59,11 +57,10 @@ publish time exists — fill it in at release before running
 || v0.8.1 | 2026-12-14 | 49_203_824 | 49_203_824 | First release with local metering: per-message `token_usage` from the agent runtime's session store (`scripts/measure-token-usage.py 0.8.1`), window v0.8.0→v0.8.1, project sessions (coordinator + swarm worker) |
 || v0.8.2 | 2026-12-15 | 55_684_541 | 106_225_385 | Compare Project dialog (R-V02-02), diff CSV export, inspector a11y labels. Measured via `scripts/measure-token-usage.py 0.8.2`, window v0.8.1→v0.8.2, project sessions (coordinator + hare + vole) |
 || v0.8.3 | 2026-12-15 | 85_364_326 | 201_518_981 | Compare-dialog CSV export button, markups-list export hardening, custom text stamps. Measured via `scripts/measure-token-usage.py 0.8.3`, window v0.8.2→v0.8.3, project sessions (coordinator + dragon + humpback) |
-|| v0.8.4 | 2026-12-16 | 303_407_533 | 523_509_049 | Unscaled-page measure prompt, live measure value badge, %DATE% stamp tokens. Measured via `scripts/measure-token-usage.py 0.8.4`, window v0.8.3→v0.8.4, project sessions (coordinator + guppy + nautilus + hatchling) |
+|| v0.8.4 | 2026-12-16 | 303_407_533 | 504_926_514 | Unscaled-page measure prompt, live measure value badge, %DATE% stamp tokens. Measured via `scripts/measure-token-usage.py 0.8.4`, window v0.8.3→v0.8.4, project sessions (coordinator + guppy + nautilus + hatchling) |
+|| v0.8.5 | 2026-12-17 | 78_810_796 | 583_737_310 | Shift-ortho + endpoint snapping for measure drafts. Measured via `scripts/measure-token-usage.py 0.8.5`, window v0.8.4→v0.8.5, project sessions (coordinator + calf) |
 
-Ledger updated 2026-12-15: metering switched from provider export (no public
-NVIDIA usage endpoint) to the runtime's own per-message usage records; v0.8.1
-recorded with measured 49,203,824 tokens. Earlier releases predate local
+Ledger updated 2026-12-17: v0.8.5 recorded with measured 78,810,796 tokens. Earlier releases predate local
 metering and remain honest zeros. No numbers were invented.
 
 ## Relationship to `docs/tokens.json`
