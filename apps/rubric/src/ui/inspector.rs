@@ -7,15 +7,20 @@ use eframe::egui::{self, ComboBox, Ui};
 use crate::domain::action::EditorAction;
 use crate::domain::{
     markup_geometry::MarkupGeometry,
-    markup_stamp::validate_custom_stamp_text,
+    markup_stamp::{validate_custom_stamp_text, validate_image_stamp, ImageStampError},
     style::{palette, Color, DashPattern, FillMode},
     takeoff::{ConditionKind, TakeoffCondition},
     units::{MeasureKind, MeasureUnit, MAX_PRECISION},
     BatesCorner, LayerError, MarkupKind, Project, ReviewStatus, Scale, StampPreset,
-    MAX_BATES_DIGITS, MAX_BATES_START, MIN_BATES_DIGITS,
+    CUSTOM_STAMP_COLOR, IMAGE_STAMP_DEFAULT_H, IMAGE_STAMP_DEFAULT_W, MAX_BATES_DIGITS,
+    MAX_BATES_START, MIN_BATES_DIGITS,
 };
 use crate::ui::app::{InspectorMode, StatusKind, UiState};
 use crate::ui::icon_button::{eye_button, lock_button, triangle_button, TriangleDir};
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use image::GenericImageView;
+use rfd::FileDialog;
+use std::path::Path;
 
 /// egui temp key for the custom stamp tool draft (v0.8.3 R6). The draft is a
 /// per-tool text buffer, not a durable preference, so it lives in egui's
@@ -48,6 +53,26 @@ fn domain_to_color32(c: Color) -> egui::Color32 {
 /// Whether two scales describe the same mapping, within float tolerance.
 fn same_scale(a: Scale, b: Scale) -> bool {
     a.unit == b.unit && (a.units_per_point - b.units_per_point).abs() < 1e-9
+}
+
+/// Decode a base64 data URL (data:mime;base64,...) into an egui Image.
+/// Returns None if the data URL is invalid or the image cannot be decoded.
+fn decode_data_url_to_image(data_url: &str) -> Option<eframe::egui::Image<'static>> {
+    // Expected format: "data:<mime>;base64,<base64_data>"
+    let prefix_end = data_url.find(',')?;
+    let base64_part = &data_url[prefix_end + 1..];
+    let bytes = BASE64_STANDARD.decode(base64_part).ok()?;
+
+    // Decode image from bytes
+    let img = image::load_from_memory(&bytes).ok()?;
+
+    // Convert to egui ColorImage
+    let size = [img.width() as usize, img.height() as usize];
+    let pixels = img.to_rgba8().into_raw();
+    let color_img = eframe::egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
+
+    // Create egui Image from ColorImage
+    Some(eframe::egui::Image::from(color_img))
 }
 
 pub(crate) fn draw_inspector(
@@ -826,6 +851,79 @@ pub(crate) fn draw_inspector(
                             if m.custom_stamp.is_some() {
                                 ui.small("Custom text replaces the preset's word or glyph");
                             }
+
+                            // Image stamp (v0.8.6 P1): file picker for PNG/SVG images.
+                            ui.label("Image stamp");
+                            if ui.button("Load image…").clicked() {
+                                if let Some(path) = FileDialog::new()
+                                    .add_filter("Images", &["png", "svg"])
+                                    .pick_file()
+                                {
+                                    let bytes = std::fs::read(&path);
+                                    let mime = if path.extension().and_then(|s| s.to_str())
+                                        == Some("svg")
+                                    {
+                                        "image/svg+xml"
+                                    } else {
+                                        "image/png"
+                                    };
+                                    let name = path
+                                        .file_stem()
+                                        .and_then(|s| s.to_str())
+                                        .unwrap_or("image")
+                                        .to_string();
+                                    match validate_image_stamp(
+                                        &bytes.unwrap_or_default(),
+                                        mime,
+                                        &name,
+                                    ) {
+                                        Ok((data_url, mime, _w, _h, name)) => {
+                                            m.stamp = Some(StampPreset::Image {
+                                                data: data_url,
+                                                mime,
+                                                default_w: IMAGE_STAMP_DEFAULT_W,
+                                                default_h: IMAGE_STAMP_DEFAULT_H,
+                                                name,
+                                            });
+                                            m.custom_stamp = None;
+                                            m.style = m.style.with_stroke(CUSTOM_STAMP_COLOR);
+                                            edited = true;
+                                            committed = true;
+                                            ui_state.set_status(
+                                                StatusKind::Success,
+                                                "Image stamp loaded",
+                                            );
+                                        }
+                                        Err(reason) => {
+                                            ui_state.set_status(
+                                                StatusKind::Error,
+                                                format!("Image stamp rejected: {reason}"),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                            // Show current image stamp name if present
+                            if let Some(StampPreset::Image { data, name, .. }) = &m.stamp {
+                                ui.small(format!("Current: {}", name));
+                                // Thumbnail preview
+                                if let Some(img) = decode_data_url_to_image(data) {
+                                    let img_size = img.size();
+                                    let max_w = 120.0;
+                                    let max_h = 80.0;
+                                    let scale = (max_w / img_size[0] as f32)
+                                        .min(max_h / img_size[1] as f32)
+                                        .min(1.0);
+                                    let draw_w = img_size[0] as f32 * scale;
+                                    let draw_h = img_size[1] as f32 * scale;
+                                    ui.add_space(4.0);
+                                    let (rect, _) = ui.allocate_exact_size(
+                                        egui::vec2(draw_w, draw_h),
+                                        egui::Sense::hover(),
+                                    );
+                                    ui.painter().image(img, rect, egui::Color32::WHITE);
+                                }
+                            }
                         }
 
                         // Layer assignment.
@@ -1456,6 +1554,64 @@ pub(crate) fn draw_inspector(
                         format!("Custom stamp rejected: {reason}"),
                     );
                 }
+            }
+        }
+
+        // Image stamp (v0.8.6 P1): file picker for PNG/SVG images for the tool.
+        ui.label("Image stamp");
+        if ui.button("Load image…").clicked() {
+            if let Some(path) = FileDialog::new()
+                .add_filter("Images", &["png", "svg"])
+                .pick_file()
+            {
+                let bytes = std::fs::read(&path);
+                let mime = if path.extension().and_then(|s| s.to_str()) == Some("svg") {
+                    "image/svg+xml"
+                } else {
+                    "image/png"
+                };
+                let name = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("image")
+                    .to_string();
+                match validate_image_stamp(&bytes.unwrap_or_default(), mime, &name) {
+                    Ok((data_url, mime, _w, _h, name)) => {
+                        ui_state.active_stamp = StampPreset::Image {
+                            data: data_url,
+                            mime,
+                            default_w: IMAGE_STAMP_DEFAULT_W,
+                            default_h: IMAGE_STAMP_DEFAULT_H,
+                            name,
+                        };
+                        ui_state.set_status(StatusKind::Success, "Image stamp loaded for tool");
+                    }
+                    Err(reason) => {
+                        ui_state.set_status(
+                            StatusKind::Error,
+                            format!("Image stamp rejected: {reason}"),
+                        );
+                    }
+                }
+            }
+        }
+        // Show current image stamp name if present
+        if let StampPreset::Image { data, name, .. } = &ui_state.active_stamp {
+            ui.small(format!("Current: {}", name));
+            // Thumbnail preview
+            if let Some(img) = decode_data_url_to_image(data) {
+                let img_size = img.size();
+                let max_w = 120.0;
+                let max_h = 80.0;
+                let scale = (max_w / img_size[0] as f32)
+                    .min(max_h / img_size[1] as f32)
+                    .min(1.0);
+                let draw_w = img_size[0] as f32 * scale;
+                let draw_h = img_size[1] as f32 * scale;
+                ui.add_space(4.0);
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(draw_w, draw_h), egui::Sense::hover());
+                ui.painter().image(img, rect, egui::Color32::WHITE);
             }
         }
     }

@@ -405,16 +405,43 @@ impl Markup {
         self
     }
 
-    /// What this markup's stamp draws (v0.8.3 spec R6-R8).
+    /// What this markup's stamp draws (v0.8.3 spec R6-R8; v0.8.6 adds image).
     ///
     /// Custom text wins over the built-in preset when both are set (the
     /// custom-text stamp keeps its `stamp` marker); otherwise the preset's
-    /// word or glyph is drawn. `None` when no stamp is attached at all.
+    /// word or glyph is drawn. Image stamps (where `stamp` is `StampPreset::Image`)
+    /// return the Image variant. `None` when no stamp is attached at all.
     pub fn stamp_content(&self) -> Option<StampContent> {
         if let Some(text) = &self.custom_stamp {
             return Some(StampContent::Custom { text: text.clone() });
         }
-        self.stamp.map(StampContent::from_preset)
+        self.stamp.as_ref().map(|preset| {
+            if preset.is_image() {
+                StampContent::Image {
+                    preset: preset.clone(),
+                }
+                .expect("image preset is valid")
+            } else {
+                StampContent::from_preset(preset.clone())
+            }
+        })
+    }
+
+    /// Returns true if this markup is an image stamp (StampPreset::Image).
+    pub fn is_image_stamp(&self) -> bool {
+        self.kind == MarkupKind::Stamp
+            && self
+                .stamp
+                .as_ref()
+                .is_some_and(|p| p.is_image())
+    }
+
+    /// Returns the intrinsic aspect ratio (width / height) of the image stamp
+    /// preset, if this markup is an image stamp with a valid aspect ratio.
+    pub fn stamp_preset_aspect_ratio(&self) -> Option<f32> {
+        self.stamp
+            .as_ref()
+            .and_then(|p| p.image_aspect_ratio())
     }
 
     /// Tight bounding box in page points.
@@ -647,16 +674,35 @@ impl Markup {
     /// Only `Bounds` geometry is resized; every other geometry kind returns
     /// `false` unchanged. The corner opposite `corner` stays fixed and `pt`
     /// becomes the new position of `corner`. Width/height are clamped to 1 pt
-    /// so the markup can never collapse to zero size. Returns `true` when the
-    /// geometry changed (v0.4 gap #5: resize grips).
-    pub fn resize_bounds(&mut self, corner: Corner, pt: Pt) -> bool {
+    /// so the markup can never collapse to zero size.
+    ///
+    /// For image stamps (`MarkupKind::Stamp` with `StampPreset::Image`), the
+    /// aspect ratio is locked by default. Holding Shift while dragging unlocks
+    /// the aspect ratio, allowing free resize. The `shift` parameter controls
+    /// this behaviour. Returns `true` when the geometry changed.
+    /// (v0.4 gap #5: resize grips; v0.8.6: image stamp aspect-lock).
+    pub fn resize_bounds(&mut self, corner: Corner, pt: Pt, shift: bool) -> bool {
         let MarkupGeometry::Bounds(r) = &mut self.geometry else {
             return false;
         };
+
+        // Check if this is an image stamp that needs aspect-lock
+        let is_image_stamp = self.kind == MarkupKind::Stamp && self.is_image_stamp();
+
         let old_right = r.right();
         let old_bottom = r.bottom();
         let old_left = r.x;
         let old_top = r.y;
+
+        // Store original dimensions for aspect-lock calculation
+        let orig_w = r.w;
+        let orig_h = r.h;
+        let aspect_ratio = if is_image_stamp && !shift {
+            self.stamp_preset_aspect_ratio()
+        } else {
+            None
+        };
+
         match corner {
             Corner::TopLeft => {
                 r.x = pt.x.min(old_right - 1.0);
@@ -679,6 +725,37 @@ impl Markup {
                 r.h = (pt.y.max(old_top + 1.0) - old_top).max(1.0);
             }
         }
+
+        // Apply aspect-lock for image stamps when Shift is NOT held
+        if let Some(ar) = aspect_ratio {
+            // Determine which dimension changed more and constrain the other
+            let dw = (r.w - orig_w).abs();
+            let dh = (r.h - orig_h).abs();
+            if dw > dh {
+                // Width changed more, constrain height
+                r.h = (r.w / ar).max(1.0);
+            } else {
+                // Height changed more, constrain width
+                r.w = (r.h * ar).max(1.0);
+            }
+            // Reposition the fixed corner if needed
+            match corner {
+                Corner::TopLeft => {
+                    r.x = old_right - r.w;
+                    r.y = old_bottom - r.h;
+                }
+                Corner::TopRight => {
+                    r.y = old_bottom - r.h;
+                }
+                Corner::BottomLeft => {
+                    r.x = old_right - r.w;
+                }
+                Corner::BottomRight => {
+                    // Bottom-right is already correct (opposite corner fixed)
+                }
+            }
+        }
+
         true
     }
 
@@ -1668,7 +1745,7 @@ mod tests {
         let id = m.id;
 
         // Bottom-right: drag to (90, 70) → grows right and down.
-        assert!(m.resize_bounds(Corner::BottomRight, Pt::new(90.0, 70.0)));
+        assert!(m.resize_bounds(Corner::BottomRight, Pt::new(90.0, 70.0), false));
         assert_eq!(
             m.geometry.bounds(),
             Rect::new(10.0, 20.0, 80.0, 50.0),
@@ -1676,7 +1753,7 @@ mod tests {
         );
 
         // Top-left: drag to (20, 30) → shrinks from top-left.
-        assert!(m.resize_bounds(Corner::TopLeft, Pt::new(20.0, 30.0)));
+        assert!(m.resize_bounds(Corner::TopLeft, Pt::new(20.0, 30.0), false));
         assert_eq!(
             m.geometry.bounds(),
             Rect::new(20.0, 30.0, 70.0, 40.0),
@@ -1684,7 +1761,7 @@ mod tests {
         );
 
         // Top-right: drag to (100, 25) → grows right, shrinks top; bottom stays at 70.
-        assert!(m.resize_bounds(Corner::TopRight, Pt::new(100.0, 25.0)));
+        assert!(m.resize_bounds(Corner::TopRight, Pt::new(100.0, 25.0), false));
         assert_eq!(
             m.geometry.bounds(),
             Rect::new(20.0, 25.0, 80.0, 45.0),
@@ -1692,7 +1769,7 @@ mod tests {
         );
 
         // Bottom-left: drag to (5, 60) → grows left, grows down.
-        assert!(m.resize_bounds(Corner::BottomLeft, Pt::new(5.0, 60.0)));
+        assert!(m.resize_bounds(Corner::BottomLeft, Pt::new(5.0, 60.0), false));
         assert_eq!(
             m.geometry.bounds(),
             Rect::new(5.0, 25.0, 95.0, 35.0),
@@ -1710,10 +1787,10 @@ mod tests {
             "t",
         );
         // Drag bottom-right all the way to top-left → clamps at 1x1.
-        m.resize_bounds(Corner::BottomRight, Pt::new(9.0, 9.0));
+        m.resize_bounds(Corner::BottomRight, Pt::new(9.0, 9.0), false);
         assert_eq!(m.geometry.bounds(), Rect::new(10.0, 10.0, 1.0, 1.0));
         // Drag top-left all the way to bottom-right → clamps at 1x1.
-        m.resize_bounds(Corner::TopLeft, Pt::new(10.9, 10.9));
+        m.resize_bounds(Corner::TopLeft, Pt::new(10.9, 10.9), false);
         assert_eq!(m.geometry.bounds(), Rect::new(10.0, 10.0, 1.0, 1.0));
     }
 
@@ -1728,7 +1805,7 @@ mod tests {
             },
             "t",
         );
-        assert!(!m.resize_bounds(Corner::BottomRight, Pt::new(50.0, 50.0)));
+        assert!(!m.resize_bounds(Corner::BottomRight, Pt::new(50.0, 50.0), false));
         assert_eq!(
             m.geometry.bounds(),
             Rect::new(0.0, 0.0, 10.0, 10.0),
@@ -1736,6 +1813,56 @@ mod tests {
         );
         // Lock is enforced by the caller (canvas checks is_markup_editable),
         // not by resize_bounds itself.
+    }
+
+    #[test]
+    fn resize_bounds_image_stamp_aspect_lock() {
+        // Image stamp with 120x80 default (aspect 1.5)
+        let mut m = Markup::new(
+            0,
+            MarkupKind::Stamp,
+            MarkupGeometry::Bounds(Rect::new(10.0, 10.0, 120.0, 80.0)),
+            "t",
+        ).with_stamp(StampPreset::Image {
+            data: "data:image/png;base64,abc".to_string(),
+            mime: "image/png".to_string(),
+            default_w: 120.0,
+            default_h: 80.0,
+            name: "test".to_string(),
+        });
+
+        // Resize bottom-right WITHOUT shift (aspect-locked)
+        // Drag to (150, 100) -> width grows 30, height grows 20; aspect locked to 1.5
+        // Width changed more (30 > 20), so height constrained to width/1.5 = 100
+        m.resize_bounds(Corner::BottomRight, Pt::new(150.0, 100.0), false);
+        let b = m.geometry.bounds();
+        // width = 140, height = 140/1.5 = 93.33...
+        assert!((b.w - 140.0).abs() < 0.1, "width should be 140, got {}", b.w);
+        assert!((b.h - (140.0 / 1.5)).abs() < 0.1, "height should be locked to aspect ratio");
+
+        // Resize bottom-right WITH shift (free resize)
+        m.resize_bounds(Corner::BottomRight, Pt::new(200.0, 200.0), true);
+        let b = m.geometry.bounds();
+        // Should allow free resize to ~190x190
+        assert!((b.w - 190.0).abs() < 2.0, "width should be ~190 with shift, got {}", b.w);
+        assert!((b.h - 190.0).abs() < 2.0, "height should be ~190 with shift, got {}", b.h);
+    }
+
+    #[test]
+    fn resize_bounds_non_image_stamp_no_aspect_lock() {
+        // Regular stamp (Approved) - no aspect lock
+        let mut m = Markup::new(
+            0,
+            MarkupKind::Stamp,
+            MarkupGeometry::Bounds(Rect::new(10.0, 10.0, 60.0, 40.0)),
+            "t",
+        ).with_stamp(StampPreset::Approved);
+
+        // Resize without shift - should work freely (no aspect ratio)
+        m.resize_bounds(Corner::BottomRight, Pt::new(150.0, 100.0), false);
+        let b = m.geometry.bounds();
+        assert_eq!(b.w, 140.0);
+        assert_eq!(b.h, 90.0);
     }
 
     #[test]

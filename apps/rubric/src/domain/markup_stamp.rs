@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::style::{palette, Color};
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 
 /// Maximum length of a custom stamp text (spec R6).
 pub const CUSTOM_STAMP_MAX_CHARS: usize = 32;
@@ -14,6 +15,18 @@ pub const CUSTOM_STAMP_MAX_CHARS: usize = 32;
 /// Colour a custom-text stamp draws with: the amber the built-in presets use
 /// for in-progress marks (spec R8).
 pub const CUSTOM_STAMP_COLOR: Color = palette::AMBER;
+
+/// Maximum file size for an image stamp (512 KB).
+pub const IMAGE_STAMP_MAX_BYTES: usize = 512 * 1024;
+
+/// Default width for image stamps in points.
+pub const IMAGE_STAMP_DEFAULT_W: f32 = 120.0;
+
+/// Default height for image stamps in points.
+pub const IMAGE_STAMP_DEFAULT_H: f32 = 80.0;
+
+/// Supported MIME types for image stamps.
+pub const IMAGE_STAMP_MIME_TYPES: &[&str] = &["image/png", "image/svg+xml"];
 
 /// Why custom stamp text was rejected (spec R6 / AC6).
 ///
@@ -49,6 +62,41 @@ impl std::fmt::Display for StampValidationError {
     }
 }
 
+/// Why an image stamp was rejected (v0.8.6 spec R1, AC4).
+///
+/// Returned by [`validate_image_stamp`]; the picker shows the message inline
+/// and never panics.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageStampError {
+    /// The file is empty.
+    Empty,
+    /// The file exceeds [`IMAGE_STAMP_MAX_BYTES`] bytes.
+    TooLarge { len: usize },
+    /// The MIME type is not PNG or SVG.
+    UnsupportedMime { mime: String },
+    /// The file could not be read.
+    IoError,
+}
+
+impl std::fmt::Display for ImageStampError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ImageStampError::Empty => write!(f, "image file must not be empty"),
+            ImageStampError::TooLarge { len } => write!(
+                f,
+                "image file is {len} bytes (maximum {IMAGE_STAMP_MAX_BYTES} bytes)"
+            ),
+            ImageStampError::UnsupportedMime { mime } => write!(
+                f,
+                "unsupported image format: {mime} (only PNG and SVG are allowed)"
+            ),
+            ImageStampError::IoError => write!(f, "failed to read image file"),
+        }
+    }
+}
+
+impl std::error::Error for ImageStampError {}
+
 /// Trim and validate custom stamp text (spec R6).
 ///
 /// Accepts 1..=[`CUSTOM_STAMP_MAX_CHARS`] characters after trimming, with no
@@ -72,6 +120,81 @@ pub fn validate_custom_stamp_text(text: &str) -> Result<String, StampValidationE
     Ok(trimmed.to_string())
 }
 
+/// Validate and encode an image file as a base64 data URL for use as an image
+/// stamp (v0.8.6 spec R1, AC4).
+///
+/// Accepts PNG or SVG files up to [`IMAGE_STAMP_MAX_BYTES`] bytes. Returns a
+/// tuple of (base64_data_url, mime_type, width, height, name) suitable for
+/// constructing a `StampPreset::Image` variant, or the reason the picker must
+/// reject it inline.
+///
+/// Note: Width/height are the image's intrinsic dimensions in pixels; the
+/// default stamp bounds use [`IMAGE_STAMP_DEFAULT_W`] x
+/// [`IMAGE_STAMP_DEFAULT_H`] points on the canvas.
+pub fn validate_image_stamp(
+    bytes: &[u8],
+    mime: &str,
+    name: &str,
+) -> Result<(String, String, u32, u32, String), ImageStampError> {
+    if bytes.is_empty() {
+        return Err(ImageStampError::Empty);
+    }
+    if bytes.len() > IMAGE_STAMP_MAX_BYTES {
+        return Err(ImageStampError::TooLarge { len: bytes.len() });
+    }
+    if !IMAGE_STAMP_MIME_TYPES.contains(&mime) {
+        return Err(ImageStampError::UnsupportedMime {
+            mime: mime.to_string(),
+        });
+    }
+
+    // Decode to get intrinsic dimensions (best effort; fall back to defaults)
+    let (width, height) = match mime {
+        "image/png" => {
+            use std::io::Cursor;
+            image::io::Reader::new(Cursor::new(bytes))
+                .with_guessed_format()
+                .map_err(|_| ImageStampError::IoError)?
+                .decode()
+                .map_err(|_| ImageStampError::IoError)?
+                .dimensions()
+        }
+        "image/svg+xml" => {
+            // For SVG, try to parse width/height attributes
+            use std::str::from_utf8;
+            let svg_text = from_utf8(bytes).map_err(|_| ImageStampError::IoError)?;
+            // Simple heuristic: look for width/height attributes
+            let mut w = IMAGE_STAMP_DEFAULT_W as u32;
+            let mut h = IMAGE_STAMP_DEFAULT_H as u32;
+            for attr in ["width", "height"] {
+                if let Some(pos) = svg_text.find(attr) {
+                    let after = &svg_text[pos + attr.len()..];
+                    if let Some(eq_pos) = after.find('=') {
+                        let val_start = eq_pos + 1;
+                        let val_str = &after[val_start..];
+                        let end = val_str
+                            .find(|c: char| !c.is_ascii_digit() && c != '.')
+                            .unwrap_or(val_str.len());
+                        if let Ok(parsed) = val_str[..end].parse::<f32>() {
+                            if attr == "width" {
+                                w = parsed as u32;
+                            } else {
+                                h = parsed as u32;
+                            }
+                        }
+                    }
+                }
+            }
+            (w, h)
+        }
+        _ => (IMAGE_STAMP_DEFAULT_W as u32, IMAGE_STAMP_DEFAULT_H as u32),
+    };
+
+    let base64 = BASE64_STANDARD.encode(bytes);
+    let data_url = format!("data:{};base64,{}", mime, base64);
+    Ok((data_url, mime.to_string(), width, height, name.to_string()))
+}
+
 /// Token a custom stamp text may carry for render-time date expansion
 /// (v0.8.4 spec R7).
 pub const DATE_TOKEN: &str = "%DATE%";
@@ -88,8 +211,8 @@ pub fn expand_stamp_date(text: &str, created: chrono::DateTime<chrono::Utc>) -> 
     text.replace(DATE_TOKEN, &created.format("%Y-%m-%d").to_string())
 }
 
-/// What a stamp markup draws (spec R6-R8): one of the five built-in presets
-/// or reviewer-supplied text.
+/// What a stamp markup draws (spec R6-R8): one of the five built-in presets,
+/// reviewer-supplied text, or an image (v0.8.6).
 ///
 /// The stored representation on [`super::markup::Markup`] keeps the two parts
 /// in separate fields (`stamp: Option<StampPreset>` plus the custom text), so
@@ -103,6 +226,9 @@ pub enum StampContent {
     Preset { preset: StampPreset },
     /// Reviewer-supplied text, validated by [`StampContent::custom`].
     Custom { text: String },
+    /// User-loaded image stamp (v0.8.6), holding the Image variant of
+    /// StampPreset with its base64 data and metadata.
+    Image { preset: StampPreset },
 }
 
 impl StampContent {
@@ -118,19 +244,46 @@ impl StampContent {
         })
     }
 
+    /// Wrap an image stamp preset (v0.8.6).
+    ///
+    /// The preset must be a `StampPreset::Image` variant.
+    pub fn image(preset: StampPreset) -> Result<Self, ImageStampError> {
+        if !preset.is_image() {
+            return Err(ImageStampError::UnsupportedMime {
+                mime: "not an image preset".to_string(),
+            });
+        }
+        Ok(Self::Image { preset })
+    }
+
     /// Content a renderer draws, centred in the stamp bounds.
     pub fn drawn_text(&self) -> &str {
         match self {
             StampContent::Preset { preset } => preset.glyph(),
             StampContent::Custom { text } => text,
+            StampContent::Image { preset } => "", // image data in preset
         }
     }
 
-    /// Colour the drawn content uses (spec R8: custom stamps are amber).
+    /// Colour the drawn content uses (spec R8: custom/image stamps are amber).
     pub fn color(&self) -> Color {
         match self {
             StampContent::Preset { preset } => preset.color(),
             StampContent::Custom { .. } => CUSTOM_STAMP_COLOR,
+            StampContent::Image { preset } => preset.color(),
+        }
+    }
+
+    /// Returns true if this content is an image stamp.
+    pub fn is_image(&self) -> bool {
+        matches!(self, StampContent::Image { .. })
+    }
+
+    /// Returns the image preset for Image variants.
+    pub fn image_preset(&self) -> Option<&StampPreset> {
+        match self {
+            StampContent::Image { preset } => Some(preset),
+            _ => None,
         }
     }
 }
@@ -142,7 +295,10 @@ impl StampContent {
 /// amber. This mirrors the visual convention of check/cross marks and does
 /// not try to give every preset a unique hue (contrast
 /// [`crate::domain::ReviewStatus`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// The Image variant (v0.8.6) holds a base64-encoded data URL plus metadata
+/// for user-loaded images. It is not Copy because it owns heap data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StampPreset {
     /// Signed-off status mark; draws its word.
@@ -155,10 +311,27 @@ pub enum StampPreset {
     Check,
     /// Negative utility mark; draws a cross glyph.
     Cross,
+    /// User-loaded image stamp (v0.8.6): base64 data URL, MIME type,
+    /// default width/height in points, and a display name.
+    Image {
+        /// Base64-encoded data URL (data:mime;base64,...) of the image.
+        data: String,
+        /// MIME type (image/png or image/svg+xml).
+        mime: String,
+        /// Default width in points for initial placement.
+        default_w: f32,
+        /// Default height in points for initial placement.
+        default_h: f32,
+        /// Display name (file name without extension).
+        name: String,
+    },
 }
 
 impl StampPreset {
     /// All presets in display order (stamp picker).
+    ///
+    /// Note: Image presets are user-created and not included in this static array.
+    /// The inspector builds the full list dynamically.
     pub const ALL: [StampPreset; 5] = [
         StampPreset::Approved,
         StampPreset::Rejected,
@@ -172,38 +345,103 @@ impl StampPreset {
     /// Always a word, even for [`StampPreset::Check`] and
     /// [`StampPreset::Cross`], so UI controls stay readable. Use
     /// [`StampPreset::glyph`] for the content a renderer draws.
-    pub fn label(self) -> &'static str {
+    pub fn label(&self) -> &str {
         match self {
             StampPreset::Approved => "APPROVED",
             StampPreset::Rejected => "REJECTED",
             StampPreset::Draft => "DRAFT",
             StampPreset::Check => "CHECK",
             StampPreset::Cross => "CROSS",
+            StampPreset::Image { name, .. } => name.as_str(),
         }
     }
 
     /// Content a renderer draws for this preset.
     ///
     /// Status marks draw their word; check/cross draw a glyph. Renderers should
-    /// centre this within the stamp's bounds.
-    pub fn glyph(self) -> &'static str {
+    /// centre this within the stamp's bounds. For Image, returns an empty string
+    /// since the image data is in the data field.
+    pub fn glyph(&self) -> &str {
         match self {
             StampPreset::Approved => "APPROVED",
             StampPreset::Rejected => "REJECTED",
             StampPreset::Draft => "DRAFT",
             StampPreset::Check => "✓",
             StampPreset::Cross => "✗",
+            StampPreset::Image { .. } => "",
         }
     }
 
     /// Stamp colour, grouped by meaning (not pairwise-distinct).
-    pub fn color(self) -> Color {
+    /// Image stamps use the custom stamp colour (amber).
+    pub fn color(&self) -> Color {
         match self {
             StampPreset::Approved => palette::GREEN,
             StampPreset::Rejected => palette::RED,
             StampPreset::Draft => palette::AMBER,
             StampPreset::Check => palette::GREEN,
             StampPreset::Cross => palette::RED,
+            StampPreset::Image { .. } => CUSTOM_STAMP_COLOR,
+        }
+    }
+
+    /// Returns true if this preset is an Image variant.
+    pub fn is_image(&self) -> bool {
+        matches!(self, StampPreset::Image { .. })
+    }
+
+    /// Returns the base64 data URL for Image variants.
+    pub fn image_data(&self) -> Option<&str> {
+        match self {
+            StampPreset::Image { data, .. } => Some(data.as_str()),
+            _ => None,
+        }
+    }
+
+    /// Returns the MIME type for Image variants.
+    pub fn image_mime(&self) -> Option<&str> {
+        match self {
+            StampPreset::Image { mime, .. } => Some(mime.as_str()),
+            _ => None,
+        }
+    }
+
+    /// Returns the default width for Image variants.
+    pub fn image_default_w(&self) -> Option<f32> {
+        match self {
+            StampPreset::Image { default_w, .. } => Some(*default_w),
+            _ => None,
+        }
+    }
+
+    /// Returns the default height for Image variants.
+    pub fn image_default_h(&self) -> Option<f32> {
+        match self {
+            StampPreset::Image { default_h, .. } => Some(*default_h),
+            _ => None,
+        }
+    }
+
+    /// Returns the display name for Image variants.
+    pub fn image_name(&self) -> Option<&str> {
+        match self {
+            StampPreset::Image { name, .. } => Some(name.as_str()),
+            _ => None,
+        }
+    }
+
+    /// Returns the intrinsic aspect ratio (width / height) for Image variants.
+    /// Returns None for non-image presets.
+    pub fn image_aspect_ratio(&self) -> Option<f32> {
+        match self {
+            StampPreset::Image { default_w, default_h, .. } => {
+                if *default_h > 0.0 {
+                    Some(default_w / default_h)
+                } else {
+                    None
+                }
+            }
+            _ => None,
         }
     }
 }
@@ -271,6 +509,26 @@ mod tests {
             let back: StampPreset = serde_json::from_str(json).expect("deserialize");
             assert_eq!(back, preset);
         }
+    }
+
+    #[test]
+    fn image_stamp_preset_serde_uses_snake_case() {
+        let img = StampPreset::Image {
+            data: "data:image/png;base64,abc".to_string(),
+            mime: "image/png".to_string(),
+            default_w: 120.0,
+            default_h: 80.0,
+            name: "test_image".to_string(),
+        };
+        let json = serde_json::to_string(&img).expect("serialize image preset");
+        assert!(json.contains("\"type\":\"image\""));
+        assert!(json.contains("\"data\":\"data:image/png;base64,abc\""));
+        assert!(json.contains("\"mime\":\"image/png\""));
+        assert!(json.contains("\"default_w\":120.0"));
+        assert!(json.contains("\"default_h\":80.0"));
+        assert!(json.contains("\"name\":\"test_image\""));
+        let back: StampPreset = serde_json::from_str(&json).expect("deserialize image preset");
+        assert_eq!(back, img);
     }
 
     // =========================================================================
@@ -501,5 +759,110 @@ mod tests {
             ),
             "CHECKED 2026-12-15"
         );
+    }
+
+    // =========================================================================
+    // v0.8.6 P1: image stamp validation (spec R1, AC4)
+    // =========================================================================
+
+    #[test]
+    fn validate_image_stamp_accepts_png() {
+        // Minimal 1x1 PNG (valid, tiny).
+        let png = base64::engine::general_purpose::STANDARD
+            .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+            .expect("valid base64");
+        let (data_url, mime, w, h, name) =
+            validate_image_stamp(&png, "image/png", "tiny.png").expect("valid png");
+        assert_eq!(mime, "image/png");
+        assert!(data_url.starts_with("data:image/png;base64,"));
+        assert_eq!(w, 1);
+        assert_eq!(h, 1);
+        assert_eq!(name, "tiny.png");
+    }
+
+    #[test]
+    fn validate_image_stamp_accepts_svg() {
+        let svg = b"<svg width=\"100\" height=\"50\"></svg>";
+        let (data_url, mime, w, h, name) =
+            validate_image_stamp(svg, "image/svg+xml", "box.svg").expect("valid svg");
+        assert_eq!(mime, "image/svg+xml");
+        assert!(data_url.starts_with("data:image/svg+xml;base64,"));
+        assert_eq!(w, 100);
+        assert_eq!(h, 50);
+        assert_eq!(name, "box.svg");
+    }
+
+    #[test]
+    fn validate_image_stamp_rejects_empty() {
+        assert_eq!(
+            validate_image_stamp(b"", "image/png", "empty.png"),
+            Err(ImageStampError::Empty)
+        );
+    }
+
+    #[test]
+    fn validate_image_stamp_rejects_too_large() {
+        let large = vec![0u8; IMAGE_STAMP_MAX_BYTES + 1];
+        assert_eq!(
+            validate_image_stamp(&large, "image/png", "large.png"),
+            Err(ImageStampError::TooLarge {
+                len: IMAGE_STAMP_MAX_BYTES + 1
+            })
+        );
+    }
+
+    #[test]
+    fn validate_image_stamp_rejects_unsupported_mime() {
+        let png = base64::engine::general_purpose::STANDARD
+            .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+            .expect("valid base64");
+        assert_eq!(
+            validate_image_stamp(&png, "image/jpeg", "photo.jpg"),
+            Err(ImageStampError::UnsupportedMime {
+                mime: "image/jpeg".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn image_stamp_preset_is_image() {
+        let png = base64::engine::general_purpose::STANDARD
+            .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+            .expect("valid base64");
+        let (data_url, mime, _, _, name) =
+            validate_image_stamp(&png, "image/png", "tiny.png").expect("valid png");
+        let preset = StampPreset::Image {
+            data: data_url,
+            mime,
+            default_w: IMAGE_STAMP_DEFAULT_W,
+            default_h: IMAGE_STAMP_DEFAULT_H,
+            name,
+        };
+        assert!(preset.is_image());
+        assert!(!StampPreset::Approved.is_image());
+    }
+
+    #[test]
+    fn image_stamp_preset_accessors() {
+        let png = base64::engine::general_purpose::STANDARD
+            .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+            .expect("valid base64");
+        let (data_url, mime, _, _, name) =
+            validate_image_stamp(&png, "image/png", "tiny.png").expect("valid png");
+        let preset = StampPreset::Image {
+            data: data_url.clone(),
+            mime: mime.clone(),
+            default_w: 150.0,
+            default_h: 100.0,
+            name: name.clone(),
+        };
+        assert_eq!(preset.image_data(), Some(data_url.as_str()));
+        assert_eq!(preset.image_mime(), Some(mime.as_str()));
+        assert_eq!(preset.image_default_w(), Some(150.0));
+        assert_eq!(preset.image_default_h(), Some(100.0));
+        assert_eq!(preset.image_name(), Some(name.as_str()));
+        assert_eq!(preset.label(), name.as_str());
+        assert_eq!(preset.glyph(), "");
+        assert_eq!(preset.color(), CUSTOM_STAMP_COLOR);
     }
 }

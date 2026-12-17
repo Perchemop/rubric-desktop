@@ -313,6 +313,8 @@ pub(crate) fn draw_minimap(
 /// per endpoint/vertex — dragging it reshapes the markup directly (v0.4 gap #5
 /// follow-up). Everything else keeps the bounding-box corner handles plus a
 /// centre grab dot; only `Bounds` geometry actually resizes from a corner.
+/// Image stamps (v0.8.6 P2) show corner handles for aspect-locked resize
+/// (Shift to unlock).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_selection(
     painter: &Painter,
@@ -328,6 +330,7 @@ pub(crate) fn draw_selection(
     let stroke = egui::Stroke::new(1.0, Color32::from_rgb(30, 144, 255));
     let points = m.draggable_points();
     if points.is_empty() {
+        // Image stamps (and other Bounds geometries) show corner handles + centre grab dot.
         let handle = |p: Pos2| painter.circle(p, 4.5 * zoom.max(0.7), Color32::WHITE, stroke);
         handle(b.left_top());
         handle(b.right_top());

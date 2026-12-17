@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Sense, Ui, Vec2};
+use image::DynamicImage;
 use uuid::Uuid;
 
 use crate::data::pdf::find_text_line_at_point_cached;
@@ -32,6 +34,26 @@ const PAGE_INK_MUTED: Color32 = Color32::from_rgb(110, 116, 132);
 const CARD_BG: Color32 = Color32::WHITE;
 /// Draft bounding-box stroke used for empty text markups.
 const DRAFT_BBOX: Color32 = Color32::from_rgba_premultiplied(30, 144, 255, 89);
+
+/// Decode a base64 data URL (data:mime;base64,...) into an egui Image.
+/// Returns None if the data URL is invalid or the image cannot be decoded.
+fn decode_data_url_to_image(data_url: &str) -> Option<eframe::egui::Image<'static>> {
+    // Expected format: "data:<mime>;base64,<base64_data>"
+    let prefix_end = data_url.find(',')?;
+    let base64_part = &data_url[prefix_end + 1..];
+    let bytes = BASE64_STANDARD.decode(base64_part).ok()?;
+
+    // Decode image from bytes
+    let img = image::load_from_memory(&bytes).ok()?;
+
+    // Convert to egui ColorImage
+    let size = [img.width() as usize, img.height() as usize];
+    let pixels = img.to_rgba8().into_raw();
+    let color_img = eframe::egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
+
+    // Create egui Image from ColorImage
+    Some(eframe::egui::Image::from(color_img))
+}
 
 use crate::ui::canvas_draw::{
     draw_bates_overlay, draw_grid, draw_measure_badge, draw_minimap, draw_rulers, draw_selection,
@@ -896,7 +918,7 @@ fn draw_markup(
         }
     }
 
-    // Stamp content (spec F-111; custom text v0.8.3 R8): centred,
+    // Stamp content (spec F-111; custom text v0.8.3 R8; image v0.8.6 P1): centred,
     // colour-matched, shrink-to-fit.
     if m.kind == MarkupKind::Stamp {
         let content = m.stamp_content();
@@ -914,6 +936,7 @@ fn draw_markup(
                 // A custom-text stamp draws its stored text (spec R8) with the
                 // %DATE% token expanded to the markup's creation date at paint
                 // time (v0.8.4 spec R7; the stored text stays literal);
+                // an image stamp (v0.8.6) draws the base64-encoded image;
                 // otherwise the preset's word or glyph.
                 let custom_text = match &content {
                     Some(StampContent::Custom { text }) => Some(
@@ -956,6 +979,28 @@ fn draw_markup(
                         let d = Pos2::new(c.x + s * 0.35, c.y - s * 0.35);
                         painter.add(egui::Shape::line(vec![a, b], stroke));
                         painter.add(egui::Shape::line(vec![c2, d], stroke));
+                    }
+                    StampPreset::Image { .. } if custom_text.is_none() => {
+                        // Image stamp (v0.8.6): decode base64 data URL and draw image.
+                        if let Some(StampContent::Image { preset: img_preset }) = &content {
+                            if let Some(data_url) = img_preset.image_data() {
+                                if let Some(img) = decode_data_url_to_image(data_url) {
+                                    let img_size = img.size();
+                                    let scale = (sr.width() / img_size[0] as f32)
+                                        .min(sr.height() / img_size[1] as f32)
+                                        .min(1.0);
+                                    let draw_w = img_size[0] as f32 * scale;
+                                    let draw_h = img_size[1] as f32 * scale;
+                                    let pos = Pos2::new(
+                                        sr.center().x - draw_w * 0.5,
+                                        sr.center().y - draw_h * 0.5,
+                                    );
+                                    let rect =
+                                        egui::Rect::from_min_size(pos, Vec2::new(draw_w, draw_h));
+                                    painter.image(img, rect, egui::Color32::WHITE);
+                                }
+                            }
+                        }
                     }
                     _ => {
                         let glyph = drawn;
@@ -3281,7 +3326,7 @@ pub(crate) fn draw_canvas(
                                     Corner::BottomRight => Pt::new(r.right(), r.bottom()),
                                 };
                                 let new_pt = Pt::new(old.x + dx, old.y + dy);
-                                if m.resize_bounds(corner, new_pt) {
+                                if m.resize_bounds(corner, new_pt, shift_held) {
                                     if m.kind.is_measure() {
                                         m.recompute_measurement(page.scale);
                                     }
