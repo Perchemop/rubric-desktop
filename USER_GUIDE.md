@@ -86,6 +86,21 @@ an explicit choice, never a fallback. Check **Don't ask again for this
 project** to suppress the prompt for this project only (stored with the
 project file, so each project decides for itself).
 
+**Draw precise takeoffs with Shift.** Hold `Shift` while dragging a
+length, diameter, or radius measurement and the endpoint snaps to the
+nearest of horizontal, vertical, or a 45° diagonal from the start point —
+the same behaviour the Line and Arrow tools have. Walls and straight runs
+become exact without zoom-hunting for the pixel.
+
+**Snap to existing geometry.** As a measure endpoint moves within 8 pixels
+of a committed markup vertex on the same page, it locks to that vertex and
+a small ring shows where. This works for length measurements, every vertex
+of a perimeter or area path, and angle clicks. Snap wins over the Shift
+constraint: chain room lengths wall-to-wall, or close an area exactly onto
+an existing rectangle, and the quantities reconcile instead of being a few
+pixels apart. Draw tools (Line, Arrow, Polygon, Polyline) are unaffected
+and always follow the cursor exactly.
+
 ---
 
 ## 4. Review workflow

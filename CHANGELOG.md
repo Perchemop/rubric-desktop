@@ -35,9 +35,32 @@ Released 2026-12-15 (tag v0.8.2, run 49511932583). Compare Project dialog
 
 ## [Unreleased]
 
+### v0.8.5
+
+v0.8.5 work in progress (spec: docs/specs/v0.8.5-release.spec.md). Makes
+measure input precise: Shift constrains measure drafts to the 0°/45°/90°
+octant family, and draft endpoints snap to existing markup vertices so
+takeoffs chain exactly (capability gap #13 steps 2-3).
+
+#### Added
+
+- **P1 — Shift-ortho for measure drafts (PR #359)**: holding Shift while
+dragging a Segment-type measure draft (Length, Diameter, Radius) constrains
+the endpoint to the nearest of horizontal, vertical or a 45° diagonal from
+the start point, using the same math (and now shared helper) as the
+Line/Arrow draw tools. Line/Arrow behaviour is unchanged.
+- **P2 — endpoint snapping with ring marker (PR #359)**: while a measure
+draft endpoint (Segment drafts, each new Perimeter/Area path vertex, and
+every Angle click) moves within 8 logical px of a committed markup vertex
+on the same page, the endpoint locks to that vertex and a small ring is
+painted at the snapped point. Snap wins over Shift-ortho. Draw tools
+(Line, Arrow, Polygon, Polyline) keep exact cursor positions. Chained
+lengths share endpoints and path takeoffs close exactly onto existing
+geometry, so quantities reconcile.
+
 ### v0.8.4
 
-v0.8.4 work in progress (spec: docs/specs/v0.8.4-release.spec.md). Makes
+v0.8.4 shipped 2026-12-16 (tag v0.8.4, run 49773997297). Makes
 measurements trustworthy on unscaled pages, gives measure drafts a live value
 badge, and lets custom review stamps carry a %DATE% token that renders as the
 stamp's creation date.
