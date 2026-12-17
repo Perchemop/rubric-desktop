@@ -33,55 +33,26 @@ Released 2026-12-15 (tag v0.8.2, run 49511932583). Compare Project dialog
   combo, and opacity/stroke-width sliders are named for screen readers
   (egui_kittest accessibility check passes without disabling it).
 
+## [0.8.5] - 2026-12-17
+
+Released 2026-12-17 (tag v0.8.5, run 50023762756). Shift-ortho + endpoint snapping for measure drafts.
+
+### Added
+
+- **P1 — Shift-ortho for measure drafts (PR #359)**: holding Shift while dragging a Segment-type measure draft (Length, Diameter, Radius) constrains the endpoint to the nearest of horizontal, vertical or a 45° diagonal from the start point, using the same math (and now shared helper) as the Line/Arrow draw tools. Line/Arrow behaviour is unchanged.
+- **P2 — endpoint snapping with ring marker (PR #359)**: while a measure draft endpoint (Segment drafts, each new Perimeter/Area path vertex, and every Angle click) moves within 8 logical px of a committed markup vertex on the same page, the endpoint locks to that vertex and a small ring is painted at the snapped point. Snap wins over Shift-ortho. Draw tools (Line, Arrow, Polygon, Polyline) keep exact cursor positions. Chained lengths share endpoints and path takeoffs close exactly onto existing geometry, so quantities reconcile.
+
+## [0.8.4] - 2026-12-16
+
+Released 2026-12-16 (tag v0.8.4, run 49773997297). Makes measurements trustworthy on unscaled pages, gives measure drafts a live value badge, and lets custom review stamps carry a %DATE% token that renders as the stamp's creation date.
+
+### Added
+
+- **P1 — unscaled-page measure prompt (PR #352)**: the first measure gesture on a page that is still at the default paper scale opens the existing calibration dialog with a "Measure without scale" acknowledgement button and a per-project "Don't ask again for this project" setting (`Settings::prompt_scale_on_measure`, default on) — gap #14; the reading is never silent.
+- **P2 — live measure value badge (PR #354)**: while a measure draft is in progress, a badge near the cursor shows the live value in the page's display unit (length, perimeter, area, or angle) — gap #13 part 1.
+- **P3 — %DATE% tokens in custom stamps (PR #350)**: a custom stamp's text may contain the literal token `%DATE%`, which renders as the stamp's creation date (UTC, YYYY-MM-DD) on the canvas and in exported pages. The stored text keeps the token, so old project files load unchanged (backwards compatible by construction) and the 32-character validation limit still applies to the raw text including the token — gap #12 part 2.
+
 ## [Unreleased]
-
-### v0.8.5
-
-v0.8.5 work in progress (spec: docs/specs/v0.8.5-release.spec.md). Makes
-measure input precise: Shift constrains measure drafts to the 0°/45°/90°
-octant family, and draft endpoints snap to existing markup vertices so
-takeoffs chain exactly (capability gap #13 steps 2-3).
-
-#### Added
-
-- **P1 — Shift-ortho for measure drafts (PR #359)**: holding Shift while
-dragging a Segment-type measure draft (Length, Diameter, Radius) constrains
-the endpoint to the nearest of horizontal, vertical or a 45° diagonal from
-the start point, using the same math (and now shared helper) as the
-Line/Arrow draw tools. Line/Arrow behaviour is unchanged.
-- **P2 — endpoint snapping with ring marker (PR #359)**: while a measure
-draft endpoint (Segment drafts, each new Perimeter/Area path vertex, and
-every Angle click) moves within 8 logical px of a committed markup vertex
-on the same page, the endpoint locks to that vertex and a small ring is
-painted at the snapped point. Snap wins over Shift-ortho. Draw tools
-(Line, Arrow, Polygon, Polyline) keep exact cursor positions. Chained
-lengths share endpoints and path takeoffs close exactly onto existing
-geometry, so quantities reconcile.
-
-### v0.8.4
-
-v0.8.4 shipped 2026-12-16 (tag v0.8.4, run 49773997297). Makes
-measurements trustworthy on unscaled pages, gives measure drafts a live value
-badge, and lets custom review stamps carry a %DATE% token that renders as the
-stamp's creation date.
-
-#### Added
-
-- **P1 — unscaled-page measure prompt (pending)**: the first measure gesture
-  on a page that is still at the default paper scale opens the existing
-  calibration dialog with a "Measure without scale" acknowledgement button
-  and a per-project "Don't ask again for this project" setting
-  (`Settings::prompt_scale_on_measure`, default on) — gap #14; the reading is
-  never silent.
-- **P2 — live measure value badge (pending)**: while a measure draft is in
-  progress, a badge near the cursor shows the live value in the page's
-  display unit (length, perimeter, area, or angle) — gap #13 part 1.
-- **P3 — %DATE% tokens in custom stamps (PR #350)**: a custom stamp's text
-  may contain the literal token `%DATE%`, which renders as the stamp's
-  creation date (UTC, YYYY-MM-DD) on the canvas and in exported pages. The
-  stored text keeps the token, so old project files load unchanged
-  (backwards compatible by construction) and the 32-character validation
-  limit still applies to the raw text including the token — gap #12 part 2.
 
 ### v0.8.3
 

@@ -353,14 +353,17 @@ from the ranked gap list are annotated there, not in the 57-feature table.
       current diff via `data/export.rs::write_diff_csv` (atomic, RFC 4180),
       file-name-only status, hidden for empty diffs/load errors; kittest
       byte-equality + gating tests — PR #342 merged
-- [ ] **P2**: Markups List filtered-CSV export hardening — shared atomic
+- [x] **P2**: Markups List filtered-CSV export hardening — shared atomic
       writer, no full path in the status message (gap #8 partial, part 2)
-- [ ] **P3**: custom text stamp — `StampPreset::Custom(String)` (up to 32
+      — PR #343 merged
+- [x] **P3**: custom text stamp — `StampPreset::Custom(String)` (up to 32
       chars), backwards-compatible serialization, picker text field, amber
       rendering (gap #12 partial, part 1 of 3; %DATE% tokens and image
-      stamps remain)
-- [ ] **P5**: docs slice (this PR); **P6**: release step (version bump, tag
-      `v0.8.3`, measured tokens) at release time
+      stamps remain) — PR #346 merged
+- [x] **P4**: a11y pass over the new widgets (AccessKit labels on button,
+      picker, etc.)
+- [x] **P5**: docs slice — PR #344 merged; **P6**: release step (version bump,
+      tag `v0.8.3`, measured tokens) — PR #345 merged
 
 ---
 
@@ -381,23 +384,23 @@ from the ranked gap list are annotated there, not in the 57-feature table.
       and serialisation untouched (gap #12 part 2) — PR #350 merged
 - [x] **P4**: a11y pass over the new P1/P2 widgets (checkbox and dialog
       controls AccessKit-named; painter badges carry no a11y burden)
-- [x] **P5**: docs slice — PR #351 merged; **P6**: release step (version
-      bump, tag `v0.8.4`, measured tokens) at release time
+- [x] **P5**: docs slice — PR #351 merged; **P6**: release step (version bump,
+      tag `v0.8.4`, measured tokens) — PR #355 merged
 
 ---
 
-### v0.8.5 — Shift-ortho + endpoint snapping in measure drafts
+### v0.8.5 — Shift-ortho + endpoint snapping for measure drafts
 
-One-feature release train (spec `docs/specs/v0.8.5-release.spec.md`);
-closes capability gap #13 steps 2-3.
+One-feature release train (spec `docs/specs/v0.8.5-release.spec.md`); items
+from the ranked gap list are annotated there, not in the 57-feature table.
 
-- [x] **P1**: shared octant helper + Shift-ortho for Segment measure drafts
-      (Length/Diameter/Radius); endpoint snap to committed markup vertices
-      within 8 logical px (Segment endpoints, new Path vertices, Angle
-      clicks), snap wins over ortho, ring marker at the target — PR #359
-      merged
-- [ ] **P3**: docs slice (this PR); **P6**: release step (version bump, tag
-      `v0.8.5`, measured tokens) at release time
+- [x] **P1+P2**: Shift-ortho + endpoint snap in measure drafts — holding Shift
+      constrains Segment-type measure drafts to 0°/45°/90° octants; draft
+      endpoints snap to existing markup vertices within 8 logical px with a
+      ring marker; snap wins over Shift-ortho; chained lengths share endpoints
+      (gap #13 steps 2-3) — PR #359 merged
+- [x] **P3**: docs slice — PR #361 merged
+- [x] **P4**: release step (version bump, tag `v0.8.5`, measured tokens) — PR #360 merged
 
 ---
 
