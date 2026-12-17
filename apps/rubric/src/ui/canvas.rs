@@ -35,6 +35,7 @@ const DRAFT_BBOX: Color32 = Color32::from_rgba_premultiplied(30, 144, 255, 89);
 
 use crate::ui::canvas_draw::{
     draw_bates_overlay, draw_grid, draw_measure_badge, draw_minimap, draw_rulers, draw_selection,
+    draw_snap_ring,
 };
 use crate::ui::canvas_geom::{
     hit_tolerance_page, measure_anchor, screen_rect_page_rotated, to_page_rotated,
@@ -270,7 +271,8 @@ fn drawing_placement(
 
 /// Snap a segment's endpoint to the nearest 0°/45°/90° direction from `start`,
 /// keeping the same distance. Used when Shift is held while dragging to draw a
-/// line or arrow (Bluebeam behaviour). Returns `end` unchanged for a
+/// line or arrow (Bluebeam behaviour), and since v0.8.5 (spec R1) while Shift
+/// is held during a Segment-type measure draft. Returns `end` unchanged for a
 /// zero-length gesture.
 fn constrain_segment_to_angle(start: Pt, end: Pt) -> Pt {
     let dx = end.x - start.x;
@@ -312,6 +314,53 @@ fn constrain_bounds_to_square(start: Pt, end: Pt) -> Pt {
         return end;
     }
     Pt::new(start.x + dx.signum() * s, start.y + dy.signum() * s)
+}
+
+/// v0.8.5 P1 (spec R2): snap radius for measure-draft endpoints, in logical
+/// screen pixels. A code constant by design (spec non-goal: no global snap
+/// setting); call sites convert it to page units by the current zoom.
+pub(crate) const SNAP_RADIUS_PX: f32 = 8.0;
+
+/// The vertex in `vertices` nearest to `cursor` when it lies within
+/// `tolerance` (same units as the points), else `None`. Ties keep the first
+/// vertex seen. Pure so Segment, Path and Angle drafts share one snap rule
+/// (spec R2).
+fn snap_to_vertex(
+    cursor: Pt,
+    vertices: impl IntoIterator<Item = Pt>,
+    tolerance: f32,
+) -> Option<Pt> {
+    let mut best: Option<(f32, Pt)> = None;
+    for v in vertices {
+        let d = cursor.distance(v);
+        let closer = match best {
+            Some((bd, _)) => d < bd,
+            None => true,
+        };
+        if d <= tolerance && closer {
+            best = Some((d, v));
+        }
+    }
+    best.map(|(_, v)| v)
+}
+
+/// The committed markup vertex on `page_index` nearest to `cursor` within
+/// [`SNAP_RADIUS_PX`] logical px (converted to page units by `zoom`), or
+/// `None`. Committed markups only: a draft never snaps to itself (spec R2).
+pub(crate) fn measure_snap_target(
+    project: &Project,
+    page_index: usize,
+    zoom: f32,
+    cursor: Pt,
+) -> Option<Pt> {
+    let doc = project.active()?;
+    let tolerance = SNAP_RADIUS_PX / zoom.max(0.1);
+    let vertices = doc
+        .markups
+        .iter()
+        .filter(|m| m.page == page_index)
+        .flat_map(|m| m.draggable_points());
+    snap_to_vertex(cursor, vertices, tolerance)
 }
 
 /// v0.8.4 P2 (spec R6): the live measurement label for an in-progress
@@ -2149,6 +2198,43 @@ pub(crate) fn draw_canvas(
                 | MarkupKind::MeasureRadius
         )
     };
+    // v0.8.5 P1 (spec R2): the measure drafts whose endpoints snap. Line/Arrow
+    // and Polygon/Polyline are draw tools and keep exact cursor positions
+    // (spec R5/non-goal: existing draw behaviour untouched).
+    let is_measure_segment_kind = |k: MarkupKind| {
+        matches!(
+            k,
+            MarkupKind::MeasureLength | MarkupKind::MeasureDiameter | MarkupKind::MeasureRadius
+        )
+    };
+    let is_measure_path_kind =
+        |k: MarkupKind| matches!(k, MarkupKind::MeasurePerimeter | MarkupKind::MeasureArea);
+
+    // v0.8.5 P1 (spec R2/R5): while a measure draft is in progress and the
+    // cursor is within the snap radius of a committed vertex, paint a ring at
+    // the snapped point — the same predicate that locks the endpoint. No
+    // draft, no ring (Select, draw tools and Calibrate are untouched). The
+    // ring is painter-only, on the same layer as the v0.8.4 measure badge.
+    let ring_target = match &*draw_state {
+        super::app::DrawState::Segment { kind, .. } if is_measure_segment_kind(*kind) => page_pos,
+        super::app::DrawState::Path { kind, .. } if is_measure_path_kind(*kind) => page_pos,
+        // Only MeasureAngle produces an Angle draft.
+        super::app::DrawState::Angle { .. } => page_pos,
+        _ => None,
+    }
+    .and_then(|pp| measure_snap_target(project, page.index, zoom, pp));
+    if let Some(target) = ring_target {
+        let sc = to_screen_rotated(
+            target,
+            pan,
+            zoom,
+            origin,
+            page.width,
+            page.height,
+            page.rotation,
+        );
+        draw_snap_ring(&painter, sc);
+    }
 
     // Click handling. `clicked_by` (not `clicked`) so a focused widget's fake
     // click cannot place or commit a markup on the canvas.
@@ -2361,6 +2447,14 @@ pub(crate) fn draw_canvas(
                     }
                 } else if is_path_kind(kind) {
                     let closed = path_closed(kind);
+                    // v0.8.5 P1 (spec R2/AC4): every new vertex of a measure
+                    // path (Perimeter/Area) snaps to a committed markup vertex
+                    // in range; Polygon/Polyline keep exact clicks (spec R5).
+                    let snapped_pp = if is_measure_path_kind(kind) {
+                        measure_snap_target(project, page.index, zoom, pp).unwrap_or(pp)
+                    } else {
+                        pp
+                    };
                     // A double-click in egui is also a click, so the point of
                     // that release must not be appended before committing.
                     if response.double_clicked() {
@@ -2395,13 +2489,13 @@ pub(crate) fn draw_canvas(
                         // Append point to in-progress path (or start one).
                         match draw_state {
                             super::app::DrawState::Path { points, .. } => {
-                                points.push(pp);
+                                points.push(snapped_pp);
                             }
                             // Refused: the default layer is locked.
                             _ if !creation_allowed(project, ui_state) => {}
                             _ => {
                                 *draw_state = super::app::DrawState::Path {
-                                    points: vec![pp],
+                                    points: vec![snapped_pp],
                                     kind,
                                     closed,
                                 };
@@ -2409,6 +2503,11 @@ pub(crate) fn draw_canvas(
                         }
                     }
                 } else if kind == MarkupKind::MeasureAngle {
+                    // v0.8.5 P1 (spec R2): every click-placed endpoint of an
+                    // angle draft (first ray, vertex, second ray) snaps to a
+                    // committed markup vertex in range.
+                    let snapped_pp =
+                        measure_snap_target(project, page.index, zoom, pp).unwrap_or(pp);
                     match draw_state {
                         super::app::DrawState::Angle {
                             a,
@@ -2418,7 +2517,7 @@ pub(crate) fn draw_canvas(
                             // Third click: commit.
                             let a_pt = *a;
                             let vertex_pt = *_v;
-                            let b_pt = pp;
+                            let b_pt = snapped_pp;
                             let distinct = a_pt != vertex_pt && b_pt != vertex_pt && a_pt != b_pt;
                             if distinct {
                                 let author = project.settings.author.clone();
@@ -2446,14 +2545,14 @@ pub(crate) fn draw_canvas(
                         }
                         super::app::DrawState::Angle { vertex, .. } => {
                             // Second click: set vertex.
-                            *vertex = Some(pp);
+                            *vertex = Some(snapped_pp);
                         }
                         _ => {
                             // First click starts the sequence: refuse it when
                             // the default layer is locked.
                             if creation_allowed(project, ui_state) {
                                 *draw_state = super::app::DrawState::Angle {
-                                    a: pp,
+                                    a: snapped_pp,
                                     vertex: None,
                                     kind,
                                 };
@@ -2830,9 +2929,18 @@ pub(crate) fn draw_canvas(
                             | MarkupKind::MeasureLength
                             | MarkupKind::MeasureDiameter
                             | MarkupKind::MeasureRadius => {
+                                // v0.8.5 P1 (spec R2): a measure draft's start
+                                // endpoint locks to a committed vertex in
+                                // range, so chained takeoffs share endpoints;
+                                // Line/Arrow starts stay at the cursor (R5).
+                                let start = if is_measure_segment_kind(kind) {
+                                    measure_snap_target(project, page.index, zoom, pp).unwrap_or(pp)
+                                } else {
+                                    pp
+                                };
                                 *draw_state = super::app::DrawState::Segment {
-                                    start: pp,
-                                    end: pp,
+                                    start,
+                                    end: start,
                                     kind,
                                 };
                             }
@@ -2872,13 +2980,25 @@ pub(crate) fn draw_canvas(
                     super::app::DrawState::Segment { start, end, kind } => {
                         let start = *start;
                         let kind = *kind;
-                        if shift_held && matches!(kind, MarkupKind::Line | MarkupKind::Arrow) {
+                        if shift_held && is_segment_kind(kind) {
                             // Shift constrains a segment drag to the nearest of
                             // horizontal (0°), vertical (90°) or a 45° diagonal
                             // from the start point, at the same distance.
+                            // v0.8.5 P1 (spec R1) extends this to measure
+                            // drafts with the same math; Line/Arrow behaviour
+                            // is unchanged (spec non-goal).
                             *end = constrain_segment_to_angle(start, pp);
                         } else {
                             *end = pp;
+                        }
+                        // v0.8.5 P1 (spec R2/R3): a committed markup vertex
+                        // within the snap radius wins over the constraint;
+                        // measure drafts only, recomputed per frame.
+                        if is_measure_segment_kind(kind) {
+                            if let Some(target) = measure_snap_target(project, page.index, zoom, pp)
+                            {
+                                *end = target;
+                            }
                         }
                     }
                     super::app::DrawState::TextRange { end, .. } => {
@@ -3722,6 +3842,94 @@ mod tests {
         assert_eq!(
             constrain_segment_to_angle(start, Pt::new(0.0, 0.0)),
             Pt::new(0.0, 0.0)
+        );
+    }
+
+    /// v0.8.5 P1 (spec R2): the pure snap helper picks the nearest vertex and
+    /// stays silent past the radius.
+    #[test]
+    fn snap_to_vertex_picks_nearest_within_radius_or_none() {
+        let cursor = Pt::new(100.0, 100.0);
+        let a = Pt::new(96.0, 100.0);
+        let b = Pt::new(103.0, 100.0);
+
+        // Nearest of two in-range vertices wins: b is 3 pt away, a is 4 pt.
+        assert_eq!(
+            snap_to_vertex(cursor, vec![a, b], 8.0),
+            Some(b),
+            "the nearest vertex (3 pt) beats the farther one (4 pt)"
+        );
+
+        // Exactly on the radius boundary still snaps (<=).
+        assert_eq!(
+            snap_to_vertex(cursor, vec![Pt::new(108.0, 100.0)], 8.0),
+            Some(Pt::new(108.0, 100.0)),
+            "a vertex exactly SNAP_RADIUS_PX away is in range"
+        );
+
+        // Just past the boundary: no snap, the draft follows the cursor.
+        assert_eq!(
+            snap_to_vertex(cursor, vec![Pt::new(108.1, 100.0)], 8.0),
+            None,
+            "past the radius nothing locks"
+        );
+
+        // Empty page: no snap.
+        assert_eq!(snap_to_vertex(cursor, Vec::new(), 8.0), None);
+    }
+
+    /// v0.8.5 P1 (spec R2): the project-level lookup only offers committed
+    /// vertices from the same page, converted from the 8 logical-px radius by
+    /// the zoom.
+    #[test]
+    fn measure_snap_target_uses_same_page_vertices_only() {
+        let mut project = Project::new("t");
+        let doc = project.active_mut().expect("fresh project has a document");
+        // A real second page: add_markup clamps out-of-range page indices
+        // onto the last page, so the fixture must add the page first.
+        doc.add_page(crate::domain::Page::a4(1));
+        doc.add_markup(Markup::new(
+            0,
+            MarkupKind::Line,
+            MarkupGeometry::Segment {
+                a: Pt::new(90.0, 100.0),
+                b: Pt::new(200.0, 100.0),
+            },
+            "t",
+        ));
+        doc.add_markup(Markup::new(
+            1,
+            MarkupKind::Line,
+            MarkupGeometry::Segment {
+                a: Pt::new(105.0, 100.0),
+                b: Pt::new(200.0, 200.0),
+            },
+            "t",
+        ));
+
+        // At zoom 1 the 8 px radius is 8 pt of page distance.
+        assert_eq!(
+            measure_snap_target(&project, 0, 1.0, Pt::new(94.0, 100.0)),
+            Some(Pt::new(90.0, 100.0)),
+            "the page-0 vertex snaps"
+        );
+        // The page-1 vertex is 5 pt away but is invisible to page 0, and the
+        // nearest page-0 vertex (90, 100) is 18 pt away: nothing on THIS page
+        // is in range, so the lookup must stay silent.
+        assert_eq!(
+            measure_snap_target(&project, 0, 1.0, Pt::new(108.0, 100.0)),
+            None,
+            "another page's vertices never snap"
+        );
+        // Zoomed in, the same 8 px radius covers fewer page points.
+        assert_eq!(
+            measure_snap_target(&project, 0, 2.0, Pt::new(107.0, 100.0)),
+            None,
+            "at 2x zoom the 8 px radius is only 4 pt of page distance"
+        );
+        assert_eq!(
+            measure_snap_target(&project, 0, 2.0, Pt::new(93.0, 100.0)),
+            Some(Pt::new(90.0, 100.0)),
         );
     }
 
