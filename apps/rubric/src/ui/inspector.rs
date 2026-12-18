@@ -14,6 +14,7 @@ use crate::domain::{
 use crate::ui::app::{InspectorMode, StatusKind, UiState};
 use crate::ui::icon_button::{eye_button, lock_button, triangle_button, TriangleDir};
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine;
 use eframe::egui::{self, ComboBox, Ui};
 use image::GenericImageView;
 use rfd::FileDialog;
@@ -902,14 +903,14 @@ pub(crate) fn draw_inspector(
                                 ui.small(format!("Current: {}", name));
                                 // Thumbnail preview
                                 if let Some(color_img) = decode_data_url_to_color_image(data) {
-                                    let img_size = color_img.size();
+                                    let [img_w, img_h] = color_img.resolution();
                                     let max_w = 120.0;
                                     let max_h = 80.0;
-                                    let scale = (max_w / img_size[0] as f32)
-                                        .min(max_h / img_size[1] as f32)
+                                    let scale = (max_w / img_w as f32)
+                                        .min(max_h / img_h as f32)
                                         .min(1.0);
-                                    let draw_w = img_size[0] as f32 * scale;
-                                    let draw_h = img_size[1] as f32 * scale;
+                                    let draw_w = img_w as f32 * scale;
+                                    let draw_h = img_h as f32 * scale;
                                     ui.add_space(4.0);
                                     let (rect, _) = ui.allocate_exact_size(
                                         egui::vec2(draw_w, draw_h),
@@ -920,13 +921,11 @@ pub(crate) fn draw_inspector(
                                         color_img,
                                         egui::TextureOptions::default(),
                                     );
-                                    let texture_size = texture.size();
+                                    let [tex_w, tex_h] = texture.resolution();
                                     ui.painter().image(
-                                        egui::ImageSource::Texture(egui::load::SizedTexture::new(
-                                            texture.id(),
-                                            texture_size,
-                                        )),
+                                        texture.id(),
                                         rect,
+                                        Vec2::new(tex_w as f32, tex_h as f32),
                                         egui::Color32::WHITE,
                                     );
                                 }
@@ -1607,14 +1606,14 @@ pub(crate) fn draw_inspector(
             ui.small(format!("Current: {}", name));
             // Thumbnail preview
             if let Some(color_img) = decode_data_url_to_color_image(data) {
-                let img_size = color_img.size();
+                let [img_w, img_h] = color_img.resolution();
                 let max_w = 120.0;
                 let max_h = 80.0;
-                let scale = (max_w / img_size[0] as f32)
-                    .min(max_h / img_size[1] as f32)
+                let scale = (max_w / img_w as f32)
+                    .min(max_h / img_h as f32)
                     .min(1.0);
-                let draw_w = img_size[0] as f32 * scale;
-                let draw_h = img_size[1] as f32 * scale;
+                let draw_w = img_w as f32 * scale;
+                let draw_h = img_h as f32 * scale;
                 ui.add_space(4.0);
                 let (rect, _) =
                     ui.allocate_exact_size(egui::vec2(draw_w, draw_h), egui::Sense::hover());
@@ -1623,7 +1622,13 @@ pub(crate) fn draw_inspector(
                     color_img,
                     egui::TextureOptions::default(),
                 );
-                ui.painter().image(texture.id(), rect, egui::Color32::WHITE);
+                let [tex_w, tex_h] = texture.resolution();
+                ui.painter().image(
+                    texture.id(),
+                    rect,
+                    Vec2::new(tex_w as f32, tex_h as f32),
+                    egui::Color32::WHITE,
+                );
             }
         }
     }

@@ -417,10 +417,8 @@ impl Markup {
         }
         self.stamp.as_ref().map(|preset| {
             if preset.is_image() {
-                StampContent::Image {
-                    preset: preset.clone(),
-                }
-                .expect("image preset is valid")
+                StampContent::image(preset.clone())
+                    .expect("image preset is valid")
             } else {
                 StampContent::from_preset(preset.clone())
             }

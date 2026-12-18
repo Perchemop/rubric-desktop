@@ -981,12 +981,12 @@ fn draw_markup(
                         if let Some(StampContent::Image { preset: img_preset }) = &content {
                             if let Some(data_url) = img_preset.image_data() {
                                 if let Some(color_img) = decode_data_url_to_color_image(data_url) {
-                                    let img_size = color_img.size();
-                                    let scale = (sr.width() / img_size[0] as f32)
-                                        .min(sr.height() / img_size[1] as f32)
+                                    let [img_w, img_h] = color_img.resolution();
+                                    let scale = (sr.width() / img_w as f32)
+                                        .min(sr.height() / img_h as f32)
                                         .min(1.0);
-                                    let draw_w = img_size[0] as f32 * scale;
-                                    let draw_h = img_size[1] as f32 * scale;
+                                    let draw_w = img_w as f32 * scale;
+                                    let draw_h = img_h as f32 * scale;
                                     let pos = Pos2::new(
                                         sr.center().x - draw_w * 0.5,
                                         sr.center().y - draw_h * 0.5,
@@ -998,13 +998,11 @@ fn draw_markup(
                                         color_img,
                                         egui::TextureOptions::default(),
                                     );
-                                    let texture_size = texture.size();
+                                    let [tex_w, tex_h] = texture.resolution();
                                     painter.image(
-                                        egui::ImageSource::Texture(egui::load::SizedTexture::new(
-                                            texture.id(),
-                                            texture_size,
-                                        )),
+                                        texture.id(),
                                         rect,
+                                        Vec2::new(tex_w as f32, tex_h as f32),
                                         egui::Color32::WHITE,
                                     );
                                 }
