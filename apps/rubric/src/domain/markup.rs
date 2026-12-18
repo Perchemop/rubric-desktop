@@ -415,14 +415,9 @@ impl Markup {
         if let Some(text) = &self.custom_stamp {
             return Some(StampContent::Custom { text: text.clone() });
         }
-        self.stamp.as_ref().map(|preset| {
-            if preset.is_image() {
-                StampContent::image(preset.clone())
-                    .expect("image preset is valid")
-            } else {
-                StampContent::from_preset(preset.clone())
-            }
-        })
+        self.stamp
+            .as_ref()
+            .map(|preset| if preset.is_image() { StampContent::image(preset.clone()).expect("image preset is valid") } else { StampContent::from_preset(preset.clone()) })
     }
 
     /// Returns true if this markup is an image stamp (StampPreset::Image).

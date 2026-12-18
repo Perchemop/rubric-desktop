@@ -906,9 +906,7 @@ pub(crate) fn draw_inspector(
                                     let [img_w, img_h] = color_img.resolution();
                                     let max_w = 120.0;
                                     let max_h = 80.0;
-                                    let scale = (max_w / img_w as f32)
-                                        .min(max_h / img_h as f32)
-                                        .min(1.0);
+                                    let scale = (max_w / img_w as f32).min(max_h / img_h as f32).min(1.0);
                                     let draw_w = img_w as f32 * scale;
                                     let draw_h = img_h as f32 * scale;
                                     ui.add_space(4.0);
@@ -925,7 +923,10 @@ pub(crate) fn draw_inspector(
                                     ui.painter().image(
                                         texture.id(),
                                         rect,
-                                        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+                                        egui::Rect::from_min_max(
+                                            egui::Pos2::ZERO,
+                                            egui::Pos2::new(1.0, 1.0),
+                                        ),
                                         egui::Color32::WHITE,
                                     );
                                 }
@@ -1626,7 +1627,10 @@ pub(crate) fn draw_inspector(
                 ui.painter().image(
                     texture.id(),
                     rect,
-                    egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+                    egui::Rect::from_min_max(
+                        egui::Pos2::ZERO,
+                        egui::Pos2::new(1.0, 1.0),
+                    ),
                     egui::Color32::WHITE,
                 );
             }
