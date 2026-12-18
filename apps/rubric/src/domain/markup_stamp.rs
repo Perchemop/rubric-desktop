@@ -88,21 +88,23 @@ pub fn expand_stamp_date(text: &str, created: chrono::DateTime<chrono::Utc>) -> 
     text.replace(DATE_TOKEN, &created.format("%Y-%m-%d").to_string())
 }
 
-/// What a stamp markup draws (spec R6-R8): one of the five built-in presets
-/// or reviewer-supplied text.
+/// What a stamp markup draws (spec R6-R8): one of the built-in presets,
+/// reviewer-supplied text, or a user-loaded image.
 ///
-/// The stored representation on [`super::markup::Markup`] keeps the two parts
-/// in separate fields (`stamp: Option<StampPreset>` plus the custom text), so
-/// v0.8.2 project JSON loads unchanged; this enum is the single domain view
-/// renderers and the inspector consume, and its serialisation is the stable
-/// tagged form if a standalone value is ever persisted.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The stored representation on [`super::markup::Markup`] keeps the parts
+/// in separate fields (`stamp: Option<StampPreset>` plus the custom text
+/// and optional image path), so v0.8.2 project JSON loads unchanged; this enum
+/// is the single domain view renderers and the inspector consume, and its
+/// serialisation is the stable tagged form if a standalone value is ever persisted.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum StampContent {
-    /// One of the five built-in presets (unchanged from v0.8.2).
+    /// One of the built-in presets (unchanged from v0.8.2).
     Preset { preset: StampPreset },
     /// Reviewer-supplied text, validated by [`StampContent::custom`].
     Custom { text: String },
+    /// User-loaded image (logo, signature, symbol). Holds the file path.
+    Image { path: String },
 }
 
 impl StampContent {
@@ -118,11 +120,17 @@ impl StampContent {
         })
     }
 
+    /// Wrap an image stamp with the given file path.
+    pub fn image(path: String) -> Self {
+        Self::Image { path }
+    }
+
     /// Content a renderer draws, centred in the stamp bounds.
     pub fn drawn_text(&self) -> &str {
         match self {
             StampContent::Preset { preset } => preset.glyph(),
             StampContent::Custom { text } => text,
+            StampContent::Image { .. } => "", // Image renders via texture, not text
         }
     }
 
@@ -131,6 +139,15 @@ impl StampContent {
         match self {
             StampContent::Preset { preset } => preset.color(),
             StampContent::Custom { .. } => CUSTOM_STAMP_COLOR,
+            StampContent::Image { .. } => palette::AMBER, // Neutral for image stamps
+        }
+    }
+
+    /// Returns the image file path if this is an image stamp.
+    pub fn image_path(&self) -> Option<&str> {
+        match self {
+            StampContent::Image { path } => Some(path),
+            _ => None,
         }
     }
 }
@@ -155,16 +172,19 @@ pub enum StampPreset {
     Check,
     /// Negative utility mark; draws a cross glyph.
     Cross,
+    /// User-loaded image (logo, signature, symbol). Draws the image.
+    Image,
 }
 
 impl StampPreset {
     /// All presets in display order (stamp picker).
-    pub const ALL: [StampPreset; 5] = [
+    pub const ALL: [StampPreset; 6] = [
         StampPreset::Approved,
         StampPreset::Rejected,
         StampPreset::Draft,
         StampPreset::Check,
         StampPreset::Cross,
+        StampPreset::Image,
     ];
 
     /// Word label used in menus, pickers and accessibility text.
@@ -179,6 +199,7 @@ impl StampPreset {
             StampPreset::Draft => "DRAFT",
             StampPreset::Check => "CHECK",
             StampPreset::Cross => "CROSS",
+            StampPreset::Image => "IMAGE",
         }
     }
 
@@ -193,6 +214,7 @@ impl StampPreset {
             StampPreset::Draft => "DRAFT",
             StampPreset::Check => "✓",
             StampPreset::Cross => "✗",
+            StampPreset::Image => "", // Image renders via texture, not glyph
         }
     }
 
@@ -204,6 +226,7 @@ impl StampPreset {
             StampPreset::Draft => palette::AMBER,
             StampPreset::Check => palette::GREEN,
             StampPreset::Cross => palette::RED,
+            StampPreset::Image => palette::AMBER, // Neutral colour for image stamps
         }
     }
 }
@@ -222,28 +245,34 @@ mod tests {
                 StampPreset::Draft,
                 StampPreset::Check,
                 StampPreset::Cross,
+                StampPreset::Image,
             ]
         );
-        assert_eq!(StampPreset::ALL.len(), 5);
+        assert_eq!(StampPreset::ALL.len(), 6);
     }
 
     #[test]
     fn stamp_preset_labels_are_words_glyphs_are_drawn_content() {
         for preset in StampPreset::ALL {
             assert!(!preset.label().is_empty());
-            assert!(!preset.glyph().is_empty());
+            // Image glyph is empty string since it renders via texture
+            if preset != StampPreset::Image {
+                assert!(!preset.glyph().is_empty());
+            }
         }
         assert_eq!(StampPreset::Approved.label(), "APPROVED");
         assert_eq!(StampPreset::Rejected.label(), "REJECTED");
         assert_eq!(StampPreset::Draft.label(), "DRAFT");
         assert_eq!(StampPreset::Check.label(), "CHECK");
         assert_eq!(StampPreset::Cross.label(), "CROSS");
+        assert_eq!(StampPreset::Image.label(), "IMAGE");
         // Status marks draw their word; utility marks draw a glyph.
         assert_eq!(StampPreset::Approved.glyph(), "APPROVED");
         assert_eq!(StampPreset::Rejected.glyph(), "REJECTED");
         assert_eq!(StampPreset::Draft.glyph(), "DRAFT");
         assert_eq!(StampPreset::Check.glyph(), "✓");
         assert_eq!(StampPreset::Cross.glyph(), "✗");
+        assert_eq!(StampPreset::Image.glyph(), ""); // Image renders via texture
     }
 
     #[test]
@@ -255,6 +284,7 @@ mod tests {
         assert_eq!(StampPreset::Rejected.color(), palette::RED);
         assert_eq!(StampPreset::Cross.color(), palette::RED);
         assert_eq!(StampPreset::Draft.color(), palette::AMBER);
+        assert_eq!(StampPreset::Image.color(), palette::AMBER); // Neutral for image stamps
     }
 
     #[test]
@@ -265,6 +295,7 @@ mod tests {
             (StampPreset::Draft, "\"draft\""),
             (StampPreset::Check, "\"check\""),
             (StampPreset::Cross, "\"cross\""),
+            (StampPreset::Image, "\"image\""),
         ];
         for (preset, json) in cases {
             assert_eq!(serde_json::to_string(&preset).expect("serialize"), json);
@@ -351,6 +382,12 @@ mod tests {
         assert_eq!(custom.drawn_text(), "NCR-2");
         assert_eq!(custom.color(), palette::AMBER);
         assert_eq!(custom.color(), StampPreset::Draft.color());
+
+        // Image stamp draws empty text (renders via texture) and uses amber.
+        let image = StampContent::image("/path/to/logo.png".to_string());
+        assert_eq!(image.drawn_text(), "");
+        assert_eq!(image.color(), palette::AMBER);
+        assert_eq!(image.image_path(), Some("/path/to/logo.png"));
     }
 
     #[test]
@@ -376,6 +413,13 @@ mod tests {
         assert_eq!(json, "{\"type\":\"custom\",\"text\":\"AS NOTED\"}");
         let back: StampContent = serde_json::from_str(&json).expect("deserialize custom content");
         assert_eq!(back, custom);
+
+        // Image variant roundtrips through save/load.
+        let image = StampContent::image("/path/to/logo.png".to_string());
+        let json = serde_json::to_string(&image).expect("serialize image content");
+        assert_eq!(json, "{\"type\":\"image\",\"path\":\"/path/to/logo.png\"}");
+        let back: StampContent = serde_json::from_str(&json).expect("deserialize image content");
+        assert_eq!(back, image);
     }
 
     #[test]

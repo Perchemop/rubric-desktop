@@ -16,6 +16,7 @@ use crate::domain::{
 };
 use crate::ui::app::{InspectorMode, StatusKind, UiState};
 use crate::ui::icon_button::{eye_button, lock_button, triangle_button, TriangleDir};
+use rfd;
 
 /// egui temp key for the custom stamp tool draft (v0.8.3 R6). The draft is a
 /// per-tool text buffer, not a durable preference, so it lives in egui's
@@ -770,19 +771,68 @@ pub(crate) fn draw_inspector(
                                 if clicked && m.stamp != Some(*preset) {
                                     m.stamp = Some(*preset);
                                     m.custom_stamp = None;
+                                    m.image_stamp_path = None;
                                     m.style = m.style.with_stroke(preset.color());
                                     edited = true;
                                     committed = true;
                                     ui_state.set_status(
                                         StatusKind::Success,
-                                        format!("Stamp → {}", preset.label()),
+                                        format!("Stamp -> {}", preset.label()),
                                     );
+                                }
+                            }
+                            // Image file picker for StampPreset::Image (v0.8.6 P1)
+                            if m.stamp == Some(StampPreset::Image) {
+                                ui.label("Image file");
+                                let mut path_buf = m
+                                    .image_stamp_path
+                                    .clone()
+                                    .unwrap_or_default();
+                                let response =
+                                    egui::TextEdit::singleline(&mut path_buf)
+                                        .hint_text("Path to PNG/SVG image")
+                                        .desired_width(140.0)
+                                        .show(ui);
+                                if response.response.lost_focus()
+                                    || response.response.changed()
+                                {
+                                    if !path_buf.is_empty() {
+                                        m.image_stamp_path = Some(path_buf);
+                                        edited = true;
+                                        committed = true;
+                                        ui_state.set_status(
+                                            StatusKind::Success,
+                                            "Image stamp path set",
+                                        );
+                                    } else {
+                                        m.image_stamp_path = None;
+                                    }
+                                }
+                                if ui
+                                    .button("Load...")
+                                    .clicked()
+                                {
+                                    if let Some(path) =
+                                        rfd::FileDialog::new()
+                                            .add_filter("Images", &["png", "svg"])
+                                            .pick_file()
+                                    {
+                                        m.image_stamp_path =
+                                            Some(path.display().to_string());
+                                        edited = true;
+                                        committed = true;
+                                        ui_state.set_status(
+                                            StatusKind::Success,
+                                            "Image loaded",
+                                        );
+                                    }
                                 }
                             }
                             // Custom stamp text (v0.8.3 R6): validated free text
                             // replacing the preset's drawn content (spec R7/R8).
                             // Invalid text is rejected inline; no panic.
-                            ui.label("Custom text");
+                            if m.stamp != Some(StampPreset::Image) {
+                                ui.label("Custom text");
                             let mut draft = ui
                                 .ctx()
                                 .data(|d| {

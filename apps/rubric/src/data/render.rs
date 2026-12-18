@@ -329,6 +329,7 @@ pub(crate) fn render_page_to_png_bytes(
                 &mut draw_state,
                 last_page_pos,
                 page_textures,
+                &mut std::collections::HashMap::new(), // image_stamp_textures (empty for export)
                 failed_page_textures,
                 bg_error,
                 None, // worker: the export harness keeps the synchronous raster
