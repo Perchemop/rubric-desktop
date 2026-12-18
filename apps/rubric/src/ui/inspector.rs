@@ -924,10 +924,7 @@ pub(crate) fn draw_inspector(
                                     ui.painter().image(
                                         texture.id(),
                                         rect,
-                                        egui::Rect::from_min_max(
-                                            egui::Pos2::ZERO,
-                                            egui::Pos2::new(1.0, 1.0),
-                                        ),
+                                        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
                                         egui::Color32::WHITE,
                                     );
                                 }
@@ -1626,10 +1623,7 @@ pub(crate) fn draw_inspector(
                 ui.painter().image(
                     texture.id(),
                     rect,
-                    egui::Rect::from_min_max(
-                        egui::Pos2::ZERO,
-                        egui::Pos2::new(1.0, 1.0),
-                    ),
+                    egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
                     egui::Color32::WHITE,
                 );
             }
