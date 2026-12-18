@@ -434,7 +434,11 @@ impl StampPreset {
     /// Returns None for non-image presets.
     pub fn image_aspect_ratio(&self) -> Option<f32> {
         match self {
-            StampPreset::Image { default_w, default_h, .. } => {
+            StampPreset::Image {
+                default_w,
+                default_h,
+                ..
+            } => {
                 if *default_h > 0.0 {
                     Some(default_w / default_h)
                 } else {
