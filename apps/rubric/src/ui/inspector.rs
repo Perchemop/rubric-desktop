@@ -849,7 +849,11 @@ pub(crate) fn draw_inspector(
 
                             // Image stamp (v0.8.6 P1): file picker for PNG/SVG images.
                             ui.label("Image stamp");
-                            if ui.button("Load image…").clicked() {
+                            let load_btn = ui.button("Load image…");
+                            load_btn.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::WidgetInfo::labeled(egui::Role::Button, load_btn.enabled(), "Load image".to_owned()))
+                            });
+                            if load_btn.clicked() {
                                 if let Some(path) = FileDialog::new()
                                     .add_filter("Images", &["png", "svg"])
                                     .pick_file()
@@ -1567,7 +1571,11 @@ pub(crate) fn draw_inspector(
 
         // Image stamp (v0.8.6 P1): file picker for PNG/SVG images for the tool.
         ui.label("Image stamp");
-        if ui.button("Load image…").clicked() {
+        let load_btn = ui.button("Load image…");
+        load_btn.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetInfo::labeled(egui::Role::Button, load_btn.enabled(), "Load image".to_owned()))
+        });
+        if load_btn.clicked() {
             if let Some(path) = FileDialog::new()
                 .add_filter("Images", &["png", "svg"])
                 .pick_file()

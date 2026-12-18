@@ -49,6 +49,8 @@ PROJECT_SESSIONS = {
     "session_nautilus_1797367488796_0fc3d2f1c9de6a77",
     "session_hatchling_1797367500789_3cba76194ca1862a",
     "session_calf_1797418894834_1f61aef076f8af34",
+    "session_stallion_1797499062178_7649c198a952060e",
+    "session_poodle_1797507714227_95ea511727d4b112",
 }
 
 DEFAULT_SESSIONS_DIR = os.path.expanduser("~/.jcode/sessions")
@@ -64,6 +66,7 @@ RELEASE_WINDOWS = {
     "0.8.3": ("2026-12-15T10:01:10Z", "2026-12-15T12:18:42Z"),
     "0.8.4": ("2026-12-15T12:18:42Z", "2026-12-16T10:34:30Z"),
     "0.8.5": ("2026-12-16T10:34:30Z", "2026-12-17T10:29:21Z"),
+    "0.8.6": ("2026-12-17T10:29:21Z", "TODO: fill at v0.8.6 publish"),
 }
 
 

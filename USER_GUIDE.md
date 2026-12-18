@@ -132,6 +132,16 @@ the same date on every render that day, and the 32-character limit counts
 the raw text including the token. Preset stamps (Approved, Check, ...) are
 unchanged: tokens only expand in custom text.
 
+**Image stamps.** The Stamp tool (`M`) also supports **PNG and SVG image stamps**.
+In the Inspector ▸ Stamp picker, choose **Image stamp** and click **Load image...**
+to pick a `.png` or `.svg` file from disk. The image is validated (file type,
+dimensions, size), stored in the project as a data URL, and placed at a default
+72×72 pt size. Select an image stamp with the Select tool (`V`) and drag its
+four corner handles to resize — the aspect ratio is locked by default; hold
+`Shift` while dragging a corner to unlock it and stretch freely. The center
+handle moves the stamp without resizing. Image stamps save and load with the
+project like any other stamp.
+
 **Apply a style.** Right-click a markup ▸ Copy Properties, select other
 markups, then right-click ▸ Paste Properties. Or save a look as a preset in
 the Tool Chest (View ▸ Show Tool Chest) and apply it to any selection.

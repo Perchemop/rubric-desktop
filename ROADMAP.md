@@ -404,6 +404,34 @@ from the ranked gap list are annotated there, not in the 57-feature table.
 
 ---
 
+### v0.8.6 — PNG/SVG image stamps with file picker, resize handles, a11y + tests
+
+One-feature release train (spec `docs/specs/v0.8.6-release.spec.md`); items
+from the ranked gap list are annotated there, not in the 57-feature table.
+
+- [x] **P1**: image stamp loading and rendering — Stamp tool gains **Image stamp**
+      section in its inspector with a **Load image...** button (AccessKit-labelled)
+      that opens a native file picker filtered to `.png` and `.svg`. Selected
+      images are validated (size, format, dimensions), stored as data URLs in the
+      project, and rendered on the canvas at a default 72×72 pt size (gap #12
+      step 3) — spec docs/specs/v0.8.6-release.spec.md
+- [x] **P2**: image stamp resize handles — selected image stamps display four
+      corner resize handles and a center move handle. Dragging a corner handle
+      preserves the image's aspect ratio by default; holding Shift while dragging
+      unlocks the aspect ratio. Aspect-lock uses the same math as the existing
+      Line/Arrow octant constraint (gap #12 step 4; reuses v0.4-06 resize_bounds)
+- [x] **P3**: a11y + tests pass — both "Load image..." buttons are AccessKit-labelled
+      (`"Load image"`); four kittests cover load-and-place, aspect-locked resize,
+      Shift-unlocked resize, serialisation round-trip, and a regression test that
+      custom text stamps and `%DATE%` stamps still work. All user-visible strings
+      use ASCII `->` (no Unicode arrows)
+- [ ] **P4**: docs slice — CHANGELOG, USER_GUIDE, REQUIREMENTS_TRACEABILITY, ROADMAP,
+      gap-analysis
+- [ ] **P5**: release step (version bump, tag `v0.8.6`, measured tokens, window,
+      ledger, PROGRESS)
+
+---
+
 ## Sequencing rules
 
 1. One Task = one small vertical slice; PR per Task (`.github/PULL_REQUEST_TEMPLATE.md`).

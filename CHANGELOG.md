@@ -54,6 +54,16 @@ Released 2026-12-16 (tag v0.8.4, run 49773997297). Makes measurements trustworth
 
 ## [Unreleased]
 
+### v0.8.6
+
+v0.8.6 work in progress (spec: docs/specs/v0.8.6-release.spec.md). Adds PNG/SVG image stamps with file picker, corner resize handles with aspect-lock (Shift to unlock), and full accessibility coverage.
+
+#### Added
+
+- **P1 — image stamp loading and rendering (pending)**: the Stamp tool gains an **Image stamp** section in its inspector with a **Load image...** button (AccessKit-labelled) that opens a native file picker filtered to `.png` and `.svg`. Selected images are validated (size, format, dimensions), stored as data URLs in the project, and rendered on the canvas at a default 72×72 pt size.
+- **P2 — image stamp resize handles (pending)**: selected image stamps display four corner resize handles and a center move handle. Dragging a corner handle preserves the image's aspect ratio by default; holding Shift while dragging unlocks the aspect ratio. Aspect-lock uses the same math as the existing Line/Arrow octant constraint.
+- **P3 — a11y + tests pass (pending)**: both "Load image..." buttons are AccessKit-labelled (`"Load image"`); four kittests cover load-and-place, aspect-locked resize, Shift-unlocked resize, serialisation round-trip, and a regression test that custom text stamps and `%DATE%` stamps still work. All user-visible strings use ASCII `->` (no Unicode arrows).
+
 ### v0.8.3
 
 v0.8.3 work in progress (spec: docs/specs/v0.8.3-release.spec.md). Wires the
