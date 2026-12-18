@@ -674,12 +674,17 @@ impl Markup {
     /// this behaviour. Returns `true` when the geometry changed.
     /// (v0.4 gap #5: resize grips; v0.8.6: image stamp aspect-lock).
     pub fn resize_bounds(&mut self, corner: Corner, pt: Pt, shift: bool) -> bool {
+        // Check if this is an image stamp that needs aspect-lock (before mutable borrow)
+        let is_image_stamp = self.kind == MarkupKind::Stamp && self.is_image_stamp();
+        let aspect_ratio = if is_image_stamp && !shift {
+            self.stamp_preset_aspect_ratio()
+        } else {
+            None
+        };
+
         let MarkupGeometry::Bounds(r) = &mut self.geometry else {
             return false;
         };
-
-        // Check if this is an image stamp that needs aspect-lock
-        let is_image_stamp = self.kind == MarkupKind::Stamp && self.is_image_stamp();
 
         let old_right = r.right();
         let old_bottom = r.bottom();
@@ -689,11 +694,6 @@ impl Markup {
         // Store original dimensions for aspect-lock calculation
         let orig_w = r.w;
         let orig_h = r.h;
-        let aspect_ratio = if is_image_stamp && !shift {
-            self.stamp_preset_aspect_ratio()
-        } else {
-            None
-        };
 
         match corner {
             Corner::TopLeft => {

@@ -219,8 +219,8 @@ const CUSTOM_STAMP_TOOL_KEY: &str = "rubric_custom_stamp_tool_draft";
 /// created stamp markup. Non-stamp markups pass through untouched.
 fn finish_markup(mut m: Markup, ui: &Ui, ui_state: &super::app::UiState) -> Markup {
     if m.kind == MarkupKind::Stamp {
-        let preset = ui_state.active_stamp;
-        let mut m = m.with_stamp(preset);
+        let preset = &ui_state.active_stamp;
+        let mut m = m.with_stamp(preset.clone());
         m.style = m.style.with_stroke(preset.color());
         // Custom stamp text (v0.8.3 R6): when the picker holds validated text,
         // it becomes the drawn content (rendered amber, spec R8). Unvalidated
@@ -1002,7 +1002,7 @@ fn draw_markup(
                                     painter.image(
                                         texture.id(),
                                         rect,
-                                        Vec2::new(tex_w as f32, tex_h as f32),
+                                        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
                                         egui::Color32::WHITE,
                                     );
                                 }
