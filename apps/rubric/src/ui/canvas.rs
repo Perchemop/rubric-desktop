@@ -1002,10 +1002,7 @@ fn draw_markup(
                                     painter.image(
                                         texture.id(),
                                         rect,
-                                        egui::Rect::from_min_max(
-                                            egui::Pos2::ZERO,
-                                            egui::Pos2::new(1.0, 1.0),
-                                        ),
+                                        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
                                         egui::Color32::WHITE,
                                     );
                                 }
@@ -1218,10 +1215,7 @@ pub(crate) fn draw_canvas(
                 painter.image(
                     tex.id(),
                     page_rect,
-                    egui::Rect::from_min_max(
-                        egui::Pos2::new(0.0, 0.0),
-                        egui::Pos2::new(1.0, 1.0),
-                    ),
+                    egui::Rect::from_min_max(egui::Pos2::new(0.0, 0.0), egui::Pos2::new(1.0, 1.0)),
                     egui::Color32::WHITE,
                 );
             } else {
@@ -1330,10 +1324,7 @@ pub(crate) fn draw_canvas(
                             painter.image(
                                 tex.id(),
                                 page_rect,
-                                egui::Rect::from_min_max(
-                                    egui::Pos2::new(0.0, 0.0),
-                                    egui::Pos2::new(1.0, 1.0),
-                                ),
+                                egui::Rect::from_min_max(egui::Pos2::new(0.0, 0.0), egui::Pos2::new(1.0, 1.0)),
                                 egui::Color32::WHITE,
                             );
                         } else {
@@ -1670,13 +1661,7 @@ pub(crate) fn draw_canvas(
         });
         if let Some(sr) = note_screen {
             let zoom = ui_state.zoom.max(0.1);
-            let popover = egui::Rect::from_min_max(
-                Pos2::new(sr.max.x + 8.0 / zoom, sr.min.y),
-                Pos2::new(
-                    sr.max.x + 8.0 / zoom + 220.0 / zoom,
-                    sr.min.y + 160.0 / zoom,
-                ),
-            );
+            let popover = egui::Rect::from_min_max(Pos2::new(sr.max.x + 8.0 / zoom, sr.min.y), Pos2::new(sr.max.x + 8.0 / zoom + 220.0 / zoom, sr.min.y + 160.0 / zoom));
             // Box painted directly (egui 0.36's Frame has no `none` ctor);
             // the interact response covers the whole popover area for the
             // "click outside" check.
