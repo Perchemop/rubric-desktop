@@ -158,8 +158,7 @@ fn rasterize_mesh(
                             let v = v0.uv.y * w0 + v1.uv.y * w1 + v2.uv.y * w2;
                             let u = u.clamp(0.0, 1.0);
                             let v = v.clamp(0.0, 1.0);
-                            let tw = tex_img.size()[0];
-                            let th = tex_img.size()[1];
+                            let [tw, th] = tex_img.resolution();
                             let tx = ((u * (tw as f32 - 1.0)).round() as usize)
                                 .min(tw.saturating_sub(1));
                             let ty = ((v * (th as f32 - 1.0)).round() as usize)
@@ -189,7 +188,7 @@ fn rasterize_mesh(
                 let src_a = (accum_a * inv).clamp(0.0, 255.0) as u8;
 
                 // Src-over alpha blend onto destination.
-                let w = img.size()[0];
+                let w = img.width();
                 let dst = &mut img.pixels_mut()[py as usize * w + px as usize];
                 let sa = src_a as f32 / 255.0;
                 let da = dst.a() as f32 / 255.0;
@@ -355,8 +354,8 @@ pub(crate) fn render_page_to_png_bytes(
                     // changed region onto the image we already hold.
                     if let Some(base) = texture_images.get_mut(id) {
                         let src = arc.as_ref();
-                        let (sw, sh) = (src.size()[0], src.size()[1]);
-                        let (bw, bh) = (base.size()[0], base.size()[1]);
+                        let [sw, sh] = src.resolution();
+                        let [bw, bh] = base.resolution();
                         for y in 0..sh {
                             for x in 0..sw {
                                 let dx = pos[0] + x;
@@ -380,10 +379,11 @@ pub(crate) fn render_page_to_png_bytes(
     full_output.textures_delta.clear();
 
     // Encode PNG.
-    let mut rgba = image::RgbaImage::new(img.size()[0] as u32, img.size()[1] as u32);
+    let [iw, ih] = img.resolution();
+    let mut rgba = image::RgbaImage::new(iw as u32, ih as u32);
     for (i, px) in img.pixels().iter().enumerate() {
-        let x = (i % img.size()[0]) as u32;
-        let y = (i / img.size()[0]) as u32;
+        let x = (i % iw) as u32;
+        let y = (i / iw) as u32;
         rgba.put_pixel(x, y, image::Rgba([px.r(), px.g(), px.b(), px.a()]));
     }
     let mut buf = Vec::new();

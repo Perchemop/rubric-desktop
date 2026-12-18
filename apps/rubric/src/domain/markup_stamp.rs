@@ -4,9 +4,9 @@
 //! The set mixes status marks (`Approved`, `Rejected`, `Draft`), which draw
 //! their word, with utility marks (`Check`, `Cross`), which draw a glyph.
 
-use serde::{Deserialize, Serialize};
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use image::GenericImageView;
+use serde::{Deserialize, Serialize};
 
 use super::style::{palette, Color};
 

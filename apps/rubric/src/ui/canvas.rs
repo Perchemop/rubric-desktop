@@ -4,7 +4,6 @@ use std::path::Path;
 
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Sense, Ui, Vec2};
-use image::DynamicImage;
 use uuid::Uuid;
 
 use crate::data::pdf::find_text_line_at_point_cached;

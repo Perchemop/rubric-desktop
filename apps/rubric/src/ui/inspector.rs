@@ -1,13 +1,9 @@
 //! Inspector: properties, comments, measurement display and settings.
 
-use uuid::Uuid;
-
-use eframe::egui::{self, ComboBox, Ui};
-
 use crate::domain::action::EditorAction;
 use crate::domain::{
     markup_geometry::MarkupGeometry,
-    markup_stamp::{validate_custom_stamp_text, validate_image_stamp, ImageStampError},
+    markup_stamp::{validate_custom_stamp_text, validate_image_stamp},
     style::{palette, Color, DashPattern, FillMode},
     takeoff::{ConditionKind, TakeoffCondition},
     units::{MeasureKind, MeasureUnit, MAX_PRECISION},
@@ -18,9 +14,10 @@ use crate::domain::{
 use crate::ui::app::{InspectorMode, StatusKind, UiState};
 use crate::ui::icon_button::{eye_button, lock_button, triangle_button, TriangleDir};
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use eframe::egui::{self, ComboBox, Ui};
 use image::GenericImageView;
 use rfd::FileDialog;
-use std::path::Path;
+use uuid::Uuid;
 
 /// egui temp key for the custom stamp tool draft (v0.8.3 R6). The draft is a
 /// per-tool text buffer, not a durable preference, so it lives in egui's
