@@ -429,19 +429,13 @@ impl Markup {
 
     /// Returns true if this markup is an image stamp (StampPreset::Image).
     pub fn is_image_stamp(&self) -> bool {
-        self.kind == MarkupKind::Stamp
-            && self
-                .stamp
-                .as_ref()
-                .is_some_and(|p| p.is_image())
+        self.kind == MarkupKind::Stamp && self.stamp.as_ref().is_some_and(|p| p.is_image())
     }
 
     /// Returns the intrinsic aspect ratio (width / height) of the image stamp
     /// preset, if this markup is an image stamp with a valid aspect ratio.
     pub fn stamp_preset_aspect_ratio(&self) -> Option<f32> {
-        self.stamp
-            .as_ref()
-            .and_then(|p| p.image_aspect_ratio())
+        self.stamp.as_ref().and_then(|p| p.image_aspect_ratio())
     }
 
     /// Tight bounding box in page points.
@@ -1823,7 +1817,8 @@ mod tests {
             MarkupKind::Stamp,
             MarkupGeometry::Bounds(Rect::new(10.0, 10.0, 120.0, 80.0)),
             "t",
-        ).with_stamp(StampPreset::Image {
+        )
+        .with_stamp(StampPreset::Image {
             data: "data:image/png;base64,abc".to_string(),
             mime: "image/png".to_string(),
             default_w: 120.0,
@@ -1837,15 +1832,30 @@ mod tests {
         m.resize_bounds(Corner::BottomRight, Pt::new(150.0, 100.0), false);
         let b = m.geometry.bounds();
         // width = 140, height = 140/1.5 = 93.33...
-        assert!((b.w - 140.0).abs() < 0.1, "width should be 140, got {}", b.w);
-        assert!((b.h - (140.0 / 1.5)).abs() < 0.1, "height should be locked to aspect ratio");
+        assert!(
+            (b.w - 140.0).abs() < 0.1,
+            "width should be 140, got {}",
+            b.w
+        );
+        assert!(
+            (b.h - (140.0 / 1.5)).abs() < 0.1,
+            "height should be locked to aspect ratio"
+        );
 
         // Resize bottom-right WITH shift (free resize)
         m.resize_bounds(Corner::BottomRight, Pt::new(200.0, 200.0), true);
         let b = m.geometry.bounds();
         // Should allow free resize to ~190x190
-        assert!((b.w - 190.0).abs() < 2.0, "width should be ~190 with shift, got {}", b.w);
-        assert!((b.h - 190.0).abs() < 2.0, "height should be ~190 with shift, got {}", b.h);
+        assert!(
+            (b.w - 190.0).abs() < 2.0,
+            "width should be ~190 with shift, got {}",
+            b.w
+        );
+        assert!(
+            (b.h - 190.0).abs() < 2.0,
+            "height should be ~190 with shift, got {}",
+            b.h
+        );
     }
 
     #[test]
@@ -1856,7 +1866,8 @@ mod tests {
             MarkupKind::Stamp,
             MarkupGeometry::Bounds(Rect::new(10.0, 10.0, 60.0, 40.0)),
             "t",
-        ).with_stamp(StampPreset::Approved);
+        )
+        .with_stamp(StampPreset::Approved);
 
         // Resize without shift - should work freely (no aspect ratio)
         m.resize_bounds(Corner::BottomRight, Pt::new(150.0, 100.0), false);
