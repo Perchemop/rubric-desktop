@@ -189,7 +189,7 @@ fn rasterize_mesh(
                 let src_a = (accum_a * inv).clamp(0.0, 255.0) as u8;
 
                 // Src-over alpha blend onto destination.
-                let w = img.resolution()[0];
+                let w = img.size()[0];
                 let dst = &mut img.pixels_mut()[py as usize * w + px as usize];
                 let sa = src_a as f32 / 255.0;
                 let da = dst.a() as f32 / 255.0;

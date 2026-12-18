@@ -158,7 +158,7 @@ pub fn validate_image_stamp(
                 .map_err(|_| ImageStampError::IoError)?
                 .decode()
                 .map_err(|_| ImageStampError::IoError)?;
-            img.dimensions()
+            (img.width(), img.height())
         }
         "image/svg+xml" => {
             // For SVG, try to parse width/height attributes

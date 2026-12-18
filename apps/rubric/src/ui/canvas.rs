@@ -999,7 +999,15 @@ fn draw_markup(
                                         color_img,
                                         egui::TextureOptions::default(),
                                     );
-                                    painter.image(texture.id(), rect, egui::Color32::WHITE);
+                                    let texture_size = texture.size();
+                                    painter.image(
+                                        egui::ImageSource::Texture(egui::load::SizedTexture::new(
+                                            texture.id(),
+                                            texture_size,
+                                        )),
+                                        rect,
+                                        egui::Color32::WHITE,
+                                    );
                                 }
                             }
                         }

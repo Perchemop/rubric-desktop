@@ -923,7 +923,15 @@ pub(crate) fn draw_inspector(
                                         color_img,
                                         egui::TextureOptions::default(),
                                     );
-                                    ui.painter().image(texture.id(), rect, egui::Color32::WHITE);
+                                    let texture_size = texture.size();
+                                    ui.painter().image(
+                                        egui::ImageSource::Texture(egui::load::SizedTexture::new(
+                                            texture.id(),
+                                            texture_size,
+                                        )),
+                                        rect,
+                                        egui::Color32::WHITE,
+                                    );
                                 }
                             }
                         }

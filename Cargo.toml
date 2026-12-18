@@ -10,6 +10,9 @@ members = [
     "crates/ui-egui",
 ]
 
+[workspace.dependencies]
+base64 = "0.22"
+
 # One shared profile keeps release artefacts identical across the suite.
 [profile.release]
 lto = "thin"
