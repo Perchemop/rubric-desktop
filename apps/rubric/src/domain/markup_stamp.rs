@@ -5,9 +5,10 @@
 //! their word, with utility marks (`Check`, `Cross`), which draw a glyph.
 
 use serde::{Deserialize, Serialize};
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
+use image::GenericImageView;
 
 use super::style::{palette, Color};
-use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 
 /// Maximum length of a custom stamp text (spec R6).
 pub const CUSTOM_STAMP_MAX_CHARS: usize = 32;
@@ -152,12 +153,12 @@ pub fn validate_image_stamp(
     let (width, height) = match mime {
         "image/png" => {
             use std::io::Cursor;
-            image::io::Reader::new(Cursor::new(bytes))
+            let img = image::ImageReader::new(Cursor::new(bytes))
                 .with_guessed_format()
                 .map_err(|_| ImageStampError::IoError)?
                 .decode()
-                .map_err(|_| ImageStampError::IoError)?
-                .dimensions()
+                .map_err(|_| ImageStampError::IoError)?;
+            img.dimensions()
         }
         "image/svg+xml" => {
             // For SVG, try to parse width/height attributes
@@ -219,7 +220,7 @@ pub fn expand_stamp_date(text: &str, created: chrono::DateTime<chrono::Utc>) -> 
 /// v0.8.2 project JSON loads unchanged; this enum is the single domain view
 /// renderers and the inspector consume, and its serialisation is the stable
 /// tagged form if a standalone value is ever persisted.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum StampContent {
     /// One of the five built-in presets (unchanged from v0.8.2).
@@ -298,7 +299,7 @@ impl StampContent {
 ///
 /// The Image variant (v0.8.6) holds a base64-encoded data URL plus metadata
 /// for user-loaded images. It is not Copy because it owns heap data.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StampPreset {
     /// Signed-off status mark; draws its word.

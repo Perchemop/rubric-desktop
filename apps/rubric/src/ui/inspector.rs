@@ -55,9 +55,9 @@ fn same_scale(a: Scale, b: Scale) -> bool {
     a.unit == b.unit && (a.units_per_point - b.units_per_point).abs() < 1e-9
 }
 
-/// Decode a base64 data URL (data:mime;base64,...) into an egui Image.
+/// Decode a base64 data URL (data:mime;base64,...) into an egui ColorImage.
 /// Returns None if the data URL is invalid or the image cannot be decoded.
-fn decode_data_url_to_image(data_url: &str) -> Option<eframe::egui::Image<'static>> {
+fn decode_data_url_to_color_image(data_url: &str) -> Option<egui::ColorImage> {
     // Expected format: "data:<mime>;base64,<base64_data>"
     let prefix_end = data_url.find(',')?;
     let base64_part = &data_url[prefix_end + 1..];
@@ -69,10 +69,7 @@ fn decode_data_url_to_image(data_url: &str) -> Option<eframe::egui::Image<'stati
     // Convert to egui ColorImage
     let size = [img.width() as usize, img.height() as usize];
     let pixels = img.to_rgba8().into_raw();
-    let color_img = eframe::egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
-
-    // Create egui Image from ColorImage
-    Some(eframe::egui::Image::from(color_img))
+    Some(egui::ColorImage::from_rgba_unmultiplied(size, &pixels))
 }
 
 pub(crate) fn draw_inspector(
@@ -907,8 +904,8 @@ pub(crate) fn draw_inspector(
                             if let Some(StampPreset::Image { data, name, .. }) = &m.stamp {
                                 ui.small(format!("Current: {}", name));
                                 // Thumbnail preview
-                                if let Some(img) = decode_data_url_to_image(data) {
-                                    let img_size = img.size();
+                                if let Some(color_img) = decode_data_url_to_color_image(data) {
+                                    let img_size = color_img.size();
                                     let max_w = 120.0;
                                     let max_h = 80.0;
                                     let scale = (max_w / img_size[0] as f32)
@@ -921,7 +918,12 @@ pub(crate) fn draw_inspector(
                                         egui::vec2(draw_w, draw_h),
                                         egui::Sense::hover(),
                                     );
-                                    ui.painter().image(img, rect, egui::Color32::WHITE);
+                                    let texture = ui.ctx().load_texture(
+                                        format!("stamp_thumb_{}", Uuid::new_v4()),
+                                        color_img,
+                                        egui::TextureOptions::default(),
+                                    );
+                                    ui.painter().image(texture.id(), rect, egui::Color32::WHITE);
                                 }
                             }
                         }
@@ -1599,8 +1601,8 @@ pub(crate) fn draw_inspector(
         if let StampPreset::Image { data, name, .. } = &ui_state.active_stamp {
             ui.small(format!("Current: {}", name));
             // Thumbnail preview
-            if let Some(img) = decode_data_url_to_image(data) {
-                let img_size = img.size();
+            if let Some(color_img) = decode_data_url_to_color_image(data) {
+                let img_size = color_img.size();
                 let max_w = 120.0;
                 let max_h = 80.0;
                 let scale = (max_w / img_size[0] as f32)
@@ -1611,7 +1613,12 @@ pub(crate) fn draw_inspector(
                 ui.add_space(4.0);
                 let (rect, _) =
                     ui.allocate_exact_size(egui::vec2(draw_w, draw_h), egui::Sense::hover());
-                ui.painter().image(img, rect, egui::Color32::WHITE);
+                let texture = ui.ctx().load_texture(
+                    format!("stamp_thumb_{}", Uuid::new_v4()),
+                    color_img,
+                    egui::TextureOptions::default(),
+                );
+                ui.painter().image(texture.id(), rect, egui::Color32::WHITE);
             }
         }
     }

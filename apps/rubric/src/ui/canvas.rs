@@ -35,9 +35,9 @@ const CARD_BG: Color32 = Color32::WHITE;
 /// Draft bounding-box stroke used for empty text markups.
 const DRAFT_BBOX: Color32 = Color32::from_rgba_premultiplied(30, 144, 255, 89);
 
-/// Decode a base64 data URL (data:mime;base64,...) into an egui Image.
+/// Decode a base64 data URL (data:mime;base64,...) into an egui ColorImage.
 /// Returns None if the data URL is invalid or the image cannot be decoded.
-fn decode_data_url_to_image(data_url: &str) -> Option<eframe::egui::Image<'static>> {
+fn decode_data_url_to_color_image(data_url: &str) -> Option<egui::ColorImage> {
     // Expected format: "data:<mime>;base64,<base64_data>"
     let prefix_end = data_url.find(',')?;
     let base64_part = &data_url[prefix_end + 1..];
@@ -49,10 +49,7 @@ fn decode_data_url_to_image(data_url: &str) -> Option<eframe::egui::Image<'stati
     // Convert to egui ColorImage
     let size = [img.width() as usize, img.height() as usize];
     let pixels = img.to_rgba8().into_raw();
-    let color_img = eframe::egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
-
-    // Create egui Image from ColorImage
-    Some(eframe::egui::Image::from(color_img))
+    Some(egui::ColorImage::from_rgba_unmultiplied(size, &pixels))
 }
 
 use crate::ui::canvas_draw::{
@@ -553,8 +550,8 @@ fn calibration_segment_ok(points: f32) -> bool {
     points.is_finite() && points >= MIN_CALIBRATION_POINTS
 }
 
-/// Draw a single markup.
 fn draw_markup(
+    ui: &mut Ui,
     painter: &Painter,
     origin: Pos2,
     pan: Vec2,
@@ -984,8 +981,8 @@ fn draw_markup(
                         // Image stamp (v0.8.6): decode base64 data URL and draw image.
                         if let Some(StampContent::Image { preset: img_preset }) = &content {
                             if let Some(data_url) = img_preset.image_data() {
-                                if let Some(img) = decode_data_url_to_image(data_url) {
-                                    let img_size = img.size();
+                                if let Some(color_img) = decode_data_url_to_color_image(data_url) {
+                                    let img_size = color_img.size();
                                     let scale = (sr.width() / img_size[0] as f32)
                                         .min(sr.height() / img_size[1] as f32)
                                         .min(1.0);
@@ -997,7 +994,12 @@ fn draw_markup(
                                     );
                                     let rect =
                                         egui::Rect::from_min_size(pos, Vec2::new(draw_w, draw_h));
-                                    painter.image(img, rect, egui::Color32::WHITE);
+                                    let texture = ui.ctx().load_texture(
+                                        format!("stamp_img_{}", Uuid::new_v4()),
+                                        color_img,
+                                        egui::TextureOptions::default(),
+                                    );
+                                    painter.image(texture.id(), rect, egui::Color32::WHITE);
                                 }
                             }
                         }
@@ -1483,6 +1485,7 @@ pub(crate) fn draw_canvas(
         .unwrap_or_default();
     for m in &paint_order {
         draw_markup(
+            ui,
             &painter,
             origin,
             pan,
