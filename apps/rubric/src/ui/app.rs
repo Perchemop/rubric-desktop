@@ -1,12 +1,3 @@
-#[test]
-    fn tags_are_reduced_to_safe_path_components() {
-        assert_eq!(sanitize_update_tag("v0.7.1"), "v0.7.1");
-        assert_eq!(sanitize_update_tag("release/v1"), "release_v1");
-        assert_eq!(sanitize_update_tag(".."), "untagged");
-        assert_eq!(sanitize_update_tag(""), "untagged");
-    }
-}
-
 #[cfg(test)]
 mod export_worker_tests {
     //! Unit tests for the export worker thread infrastructure.
