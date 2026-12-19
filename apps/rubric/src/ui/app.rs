@@ -5982,14 +5982,14 @@ impl RubricApp {
         // each boundary. The document is exported in one pass, so boundaries
         // here are bookkeeping ticks between export completion and rename.
         for idx in 0..total {
-            let progress = ExportProgress { page: idx, total };
-            // Use send (blocking) since channel is bounded(1)
-            let _ = progress_tx.send(progress);
-
             if cancel_flag.load(Ordering::Relaxed) {
                 let _ = fs::remove_file(&tmp_path);
                 return Err(DataError::Cancelled);
             }
+
+            let progress = ExportProgress { page: idx, total };
+            // Use send (blocking) since channel is bounded(1)
+            let _ = progress_tx.send(progress);
         }
 
         prune_pdf_pages(&tmp_path, &page_set)?;
