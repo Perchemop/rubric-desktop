@@ -18,13 +18,12 @@ mod export_worker_tests {
 
     use super::*;
     use crate::data::error::{DataError, ExportProgress};
-    use crate::domain::markup::Markup;
     use crate::domain::bates::BatesConfig;
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
-    use crossbeam::channel::{bounded, Receiver};
+    use crossbeam::channel::bounded;
 
     /// Create a minimal valid PDF in memory (1 page, empty).
     fn fixture_pdf() -> Vec<u8> {
@@ -34,8 +33,8 @@ mod export_worker_tests {
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
-                 /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "/
+                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
             ),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
