@@ -1190,6 +1190,7 @@ pub(crate) fn draw_inspector(
                     }
                 }
             });
+        });
 
         ui.collapsing("Comments", |ui| {
             if m.comments.is_empty() {
