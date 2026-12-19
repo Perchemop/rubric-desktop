@@ -429,9 +429,9 @@ mod tests {
         };
         let img = rasterize_primitives(&[cp], [12, 12], |_| None);
         // centre-ish pixel of triangle should be red
-        assert_eq!(img.as_raw()[1 * 12 + 1], Color32::RED);
+        assert_eq!(img.pixels()[1 * 12 + 1], Color32::RED);
         // far corner transparent
-        assert_eq!(img.as_raw()[11 * 12 + 11], Color32::TRANSPARENT);
+        assert_eq!(img.pixels()[11 * 12 + 11], Color32::TRANSPARENT);
     }
 
     #[test]
@@ -459,7 +459,7 @@ mod tests {
             primitive: egui::epaint::Primitive::Mesh(mesh),
         };
         let img = rasterize_primitives(&[cp], [12, 12], |_| None);
-        assert!(img.as_raw().iter().all(|p| p.a() == 0));
+        assert!(img.pixels().iter().all(|p| p.a() == 0));
     }
 
     #[test]
@@ -495,7 +495,7 @@ mod tests {
         };
         let img = rasterize_primitives(&[cp], [12, 12], lookup);
         // The sampled texture colour must show through the white vertex tint.
-        let centre = img.as_raw()[1 * 12 + 1];
+        let centre = img.pixels()[1 * 12 + 1];
         assert!(
             centre == Color32::RED || centre == Color32::BLUE,
             "expected a texture-sampled colour, got {centre:?}"
