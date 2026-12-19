@@ -164,12 +164,17 @@ fn rasterize_mesh(
                                 .min(tw.saturating_sub(1));
                             let ty = ((v * (th as f32 - 1.0)).round() as usize)
                                 .min(th.saturating_sub(1));
-                            let tp = tex_img.as_raw()[ty * tw + tx];
+                            let idx = (ty * tw + tx) * 4;
+                            let raw = tex_img.as_raw();
+                            let tp_r = raw[idx];
+                            let tp_g = raw[idx + 1];
+                            let tp_b = raw[idx + 2];
+                            let tp_a = raw[idx + 3];
                             // Multiply tint (vertex colour) by texture.
-                            tr = tr * tp.r() as f32 / 255.0;
-                            tg = tg * tp.g() as f32 / 255.0;
-                            tb = tb * tp.b() as f32 / 255.0;
-                            ta = ta * tp.a() as f32 / 255.0;
+                            tr = tr * tp_r as f32 / 255.0;
+                            tg = tg * tp_g as f32 / 255.0;
+                            tb = tb * tp_b as f32 / 255.0;
+                            ta = ta * tp_a as f32 / 255.0;
                         }
 
                         accum_r += tr;
@@ -363,7 +368,12 @@ pub(crate) fn render_page_to_png_bytes(
                                 let dx = pos[0] + x;
                                 let dy = pos[1] + y;
                                 if dx < bw && dy < bh {
-                                    base.as_raw_mut()[dy * bw + dx] = src.as_raw()[y * sw + x];
+                                    let src_idx = (y * sw + x) * 4;
+                                    let dst_idx = (dy * bw + dx) * 4;
+                                    base.as_raw_mut()[dst_idx] = src.as_raw()[src_idx];
+                                    base.as_raw_mut()[dst_idx + 1] = src.as_raw()[src_idx + 1];
+                                    base.as_raw_mut()[dst_idx + 2] = src.as_raw()[src_idx + 2];
+                                    base.as_raw_mut()[dst_idx + 3] = src.as_raw()[src_idx + 3];
                                 }
                             }
                         }
@@ -382,10 +392,10 @@ pub(crate) fn render_page_to_png_bytes(
 
     // Encode PNG.
     let mut rgba = image::RgbaImage::new(img.resolution()[0] as u32, img.resolution()[1] as u32);
-    for (i, px) in img.as_raw().iter().enumerate() {
+    for (i, chunk) in img.as_raw().chunks_exact(4).enumerate() {
         let x = (i % img.resolution()[0]) as u32;
         let y = (i / img.resolution()[0]) as u32;
-        rgba.put_pixel(x, y, image::Rgba([px.r(), px.g(), px.b(), px.a()]));
+        rgba.put_pixel(x, y, image::Rgba([chunk[0], chunk[1], chunk[2], chunk[3]]));
     }
     let mut buf = Vec::new();
     let mut cursor = std::io::Cursor::new(&mut buf);
@@ -398,10 +408,22 @@ pub(crate) fn render_page_to_png_bytes(
 mod tests {
     use super::*;
 
+    /// Helper to read a pixel from the flat RGBA byte array as Color32.
+    fn pixel_at(img: &ColorImage, x: usize, y: usize) -> Color32 {
+        let idx = (y * img.resolution()[0] + x) * 4;
+        let raw = img.as_raw();
+        Color32::from_rgba_unmultiplied(raw[idx], raw[idx + 1], raw[idx + 2], raw[idx + 3])
+    }
+
+    /// Helper to check if all pixels are transparent.
+    fn all_transparent(img: &ColorImage) -> bool {
+        img.as_raw().chunks_exact(4).all(|c| c[3] == 0)
+    }
+
     #[test]
     fn rasterize_empty_is_transparent() {
         let img = rasterize_primitives(&[], [4, 4], |_| None);
-        assert!(img.as_raw().iter().all(|p| p.a() == 0));
+        assert!(all_transparent(&img));
     }
 
     #[test]
@@ -429,9 +451,9 @@ mod tests {
         };
         let img = rasterize_primitives(&[cp], [12, 12], |_| None);
         // centre-ish pixel of triangle should be red
-        assert_eq!(img.as_raw()[1 * 12 + 1], Color32::RED);
+        assert_eq!(pixel_at(&img, 1, 1), Color32::RED);
         // far corner transparent
-        assert_eq!(img.as_raw()[11 * 12 + 11], Color32::TRANSPARENT);
+        assert_eq!(pixel_at(&img, 11, 11), Color32::TRANSPARENT);
     }
 
     #[test]
@@ -459,14 +481,20 @@ mod tests {
             primitive: egui::epaint::Primitive::Mesh(mesh),
         };
         let img = rasterize_primitives(&[cp], [12, 12], |_| None);
-        assert!(img.as_raw().iter().all(|p| p.a() == 0));
+        assert!(all_transparent(&img));
     }
 
     #[test]
     fn rasterize_textured_triangle_samples_texture() {
         // 2x2 texture: top-left red, others blue
         let mut tex = ColorImage::new([2, 2], vec![Color32::BLUE; 4]);
-        tex.as_raw_mut()[0] = Color32::RED;
+        {
+            let raw = tex.as_raw_mut();
+            raw[0] = 255; // R
+            raw[1] = 0;   // G
+            raw[2] = 0;   // B
+            raw[3] = 255; // A
+        }
         let tex_clone = tex.clone();
         let lookup = move |_id: TextureId| Some(tex_clone.clone());
 
@@ -495,7 +523,7 @@ mod tests {
         };
         let img = rasterize_primitives(&[cp], [12, 12], lookup);
         // The sampled texture colour must show through the white vertex tint.
-        let centre = img.as_raw()[1 * 12 + 1];
+        let centre = pixel_at(&img, 1, 1);
         assert!(
             centre == Color32::RED || centre == Color32::BLUE,
             "expected a texture-sampled colour, got {centre:?}"
