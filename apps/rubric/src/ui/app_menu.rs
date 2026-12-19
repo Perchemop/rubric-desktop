@@ -140,7 +140,10 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             // page content to flatten the markups onto — so they are disabled
             // until a PDF is imported.
             let export_page_pdf = ui
-                .add_enabled(has_source_pdf, egui::Button::new("Export Page to PDF…"))
+                .add_enabled(
+                    has_source_pdf,
+                    egui::Button::new("Export Page to PDF…").shortcut_text("Ctrl+Alt+E"),
+                )
                 .on_disabled_hover_text("Import a PDF before flattening a page");
             if export_page_pdf.clicked() {
                 app.export_current_page_to_pdf();
@@ -149,7 +152,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             let export_all_pdf = ui
                 .add_enabled(
                     has_source_pdf,
-                    egui::Button::new("Export All Pages to PDF…"),
+                    egui::Button::new("Export All Pages to PDF…").shortcut_text("Ctrl+Shift+E"),
                 )
                 .on_disabled_hover_text("Import a PDF before flattening pages");
             if export_all_pdf.clicked() {
