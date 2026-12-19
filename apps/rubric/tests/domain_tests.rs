@@ -566,13 +566,19 @@ fn image_stamp_resize_bounds_aspect_locked_without_shift() {
         MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 100.0, 50.0)),
         "tester",
     );
-    m.stamp_image = Some(egui::ColorImage::new([10, 5], vec![egui::Color32::WHITE; 50]));
+    m.stamp_image = Some(egui::ColorImage::new(
+        [10, 5],
+        vec![egui::Color32::WHITE; 50],
+    ));
 
     let changed = m.resize_bounds(Corner::BottomRight, Pt::new(200.0, 200.0), false);
     assert!(changed);
     let bounds = m.bounds();
     assert!((bounds.w - 200.0).abs() < 1e-3, "width should be 200");
-    assert!((bounds.h - 100.0).abs() < 1e-3, "height should be 100 (aspect locked)");
+    assert!(
+        (bounds.h - 100.0).abs() < 1e-3,
+        "height should be 100 (aspect locked)"
+    );
 }
 
 #[test]
@@ -583,7 +589,10 @@ fn image_stamp_resize_bounds_aspect_unlocked_with_shift() {
         MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 100.0, 50.0)),
         "tester",
     );
-    m.stamp_image = Some(egui::ColorImage::new([10, 5], vec![egui::Color32::WHITE; 50]));
+    m.stamp_image = Some(egui::ColorImage::new(
+        [10, 5],
+        vec![egui::Color32::WHITE; 50],
+    ));
 
     let changed = m.resize_bounds(Corner::BottomRight, Pt::new(200.0, 200.0), true);
     assert!(changed);
