@@ -6566,6 +6566,18 @@ mod export_worker_tests {
         (project, pdf_path)
     }
 
+    /// Drive one full shell frame headlessly. Clears the produced texture
+    /// deltas: with no renderer to apply them, epaint panics at Context
+    /// teardown ("Dropped TexturesDelta with N unapplied deltas"), the same
+    /// reason the inspector resize test clears them inside its frame closure.
+    fn run_frame(app: &mut RubricApp, ctx: &egui::Context) {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        out.textures_delta.clear();
+    }
+
     /// Drive the real shell: logic + paint passes with the export job armed,
     /// then assert the dialog path and the final status.
     #[test]
@@ -6605,10 +6617,7 @@ mod export_worker_tests {
         });
 
         // One frame: poll drains any completed tick and the dialog renders.
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            app.run_logic(ui.ctx());
-            app.draw_ui(ui);
-        });
+        run_frame(&mut app, &ctx);
         assert!(
             app.export_job.is_some(),
             "the dialog stays up while the worker runs"
@@ -6623,10 +6632,7 @@ mod export_worker_tests {
                 app_dialogs::draw_export_progress_dialog(&mut app, &ctx);
                 dialog_seen = true;
             }
-            ctx.run_ui(egui::RawInput::default(), |ui| {
-                app.run_logic(ui.ctx());
-                app.draw_ui(ui);
-            });
+            run_frame(&mut app, &ctx);
             if app.export_job.is_none() {
                 break;
             }
@@ -6684,17 +6690,11 @@ mod export_worker_tests {
 
         // Let one tick land so the worker is between boundaries, then cancel
         // the way the dialog's button / Esc does.
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            app.run_logic(ui.ctx());
-            app.draw_ui(ui);
-        });
+        run_frame(&mut app, &ctx);
         cancel_flag.store(true, Ordering::Relaxed);
 
         for _ in 0..400 {
-            ctx.run_ui(egui::RawInput::default(), |ui| {
-                app.run_logic(ui.ctx());
-                app.draw_ui(ui);
-            });
+            run_frame(&mut app, &ctx);
             if app.export_job.is_none() {
                 break;
             }
