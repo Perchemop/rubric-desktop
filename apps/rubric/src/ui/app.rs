@@ -3573,7 +3573,11 @@ impl RubricApp {
             if i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::E) {
                 self.export_all_pages_to_pdf_action();
             }
-            if i.modifiers.command && i.modifiers.alt && !i.modifiers.shift && i.key_pressed(egui::Key::E) {
+            if i.modifiers.command
+                && i.modifiers.alt
+                && !i.modifiers.shift
+                && i.key_pressed(egui::Key::E)
+            {
                 self.export_current_page_to_pdf();
             }
             if i.modifiers.command && i.key_pressed(egui::Key::P) {
