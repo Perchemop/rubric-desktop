@@ -3371,10 +3371,6 @@ impl RubricApp {
         self.export_job = Some(job);
     }
 
-    pub(crate) fn export_job_running(&self) -> bool {
-        self.export_job.is_some()
-    }
-
     /// Signal the in-flight export worker to stop at the next tick boundary
     /// (spec R-8/R-9). The worker cleans up its temp file and returns
     /// [`DataError::Cancelled`]; the poll loop reports the outcome.
