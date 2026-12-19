@@ -42,17 +42,17 @@ pub(crate) fn draw_export_progress_dialog(app: &mut RubricApp, ctx: &egui::Conte
             ui.heading("Exporting PDF...");
             ui.add_space(4.0);
 
-            // R-4: determinate bar plus "Page X of Y". The bar is labelled
-            // for AccessKit/kittest via the label widget it is bound to
-            // (labelled_by), so screen readers announce "Export progress,
-            // page X of Y".
+            // R-4: determinate bar plus "Page X of Y". The bar's response is
+            // bound to the label via `Response::labelled_by`, so screen
+            // readers and kittest announce "Export progress, page X of Y"
+            // for the progress node.
             let label = ui.label(format!(
                 "Export progress, page {} of {}",
                 done.min(total),
                 total
             ));
-            let bar = egui::ProgressBar::new(fraction).show_percentage();
-            ui.add(bar.labelled_by(label.id));
+            let bar = ui.add(egui::ProgressBar::new(fraction).show_percentage());
+            bar.labelled_by(label.id);
 
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

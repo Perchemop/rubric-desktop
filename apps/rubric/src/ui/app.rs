@@ -4220,7 +4220,7 @@ mod headless_tests {
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
 
-        let mut frame = |app: &mut RubricApp, ctx: &egui::Context, input: RawInput| {
+        let frame = |app: &mut RubricApp, ctx: &egui::Context, input: RawInput| {
             let mut out = ctx.run_ui(input, |ui| {
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
