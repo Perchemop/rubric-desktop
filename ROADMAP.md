@@ -404,6 +404,23 @@ from the ranked gap list are annotated there, not in the 57-feature table.
 
 ---
 
+### v0.8.6 — Image stamps (gap #12 step 3)
+
+One-feature release train (spec `docs/specs/v0.8.6-release.spec.md`); items
+from the ranked gap list are annotated there, not in the 57-feature table.
+
+- [ ] **P1**: Image stamp variant + picker + render — `StampPreset::Image`
+      with base64 PNG/SVG, file picker, thumbnail preview, commit at click
+      point (gap #12 step 3) — spec P1
+- [ ] **P2**: Resize handles on image stamps — reuse v0.4-06 `Corner` +
+      `resize_bounds`, aspect-lock default, Shift unlocks — spec P2
+- [ ] **P3**: a11y + tests pass — four kittests, AccessKit label on loader
+      — spec P3
+- [ ] **P4**: docs slice — spec P4
+- [ ] **P5**: release step (version bump, tag `v0.8.6`, measured tokens) — spec P5
+
+---
+
 ## Sequencing rules
 
 1. One Task = one small vertical slice; PR per Task (`.github/PULL_REQUEST_TEMPLATE.md`).

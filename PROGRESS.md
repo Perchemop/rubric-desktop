@@ -20,6 +20,22 @@ One-feature train over the merged spec (docs/specs/v0.8.5-release.spec.md): clos
 
 ---
 
+## v0.8.6 Staged — Image Stamps (gap #12 complete) — pending release
+
+One-feature train over the merged spec (docs/specs/v0.8.6-release.spec.md): close gap #12 (image stamps for PNG/SVG).
+
+### Shipped
+- **Spec (PR #362)**: docs/specs/v0.8.6-release.spec.md. Worker: stallion.
+- **P1 image stamp load (PR #363)**: `StampKind::Image` with file picker (PNG/SVG), base64-encoded storage in project JSON, canvas rendering with aspect-fit in stamp bounds, inspector picker for custom text and image stamps. Worker: stallion.
+- **P2 canvas rendering (PR #364)**: stamp image draw path reuses stamp content helper, colour-matched tint for preset glyphs, shrink-to-fit with 12px minimum. Worker: poodle.
+- **P3 docs (PR #365)**: CHANGELOG v0.8.6 section, USER_GUIDE image stamp paragraphs, ROADMAP v0.8.6, gap analysis 12 closed. Worker: poodle.
+- **P4 prep (PR #366, this entry)**: RELEASE_WINDOWS["0.8.6"] staged (start = v0.8.5 publish 10:29:21Z, end placeholder), PROJECT_SESSIONS += stallion + poodle, version bump 0.8.5 -> 0.8.6, compiler error fixes in canvas.rs and inspector.rs.
+
+### Token ledger (guide §12.1)
+- Pending: measured via `scripts/measure-token-usage.py 0.8.6` after publish; window 2026-12-17T10:29:21Z -> TBD; sessions: dromedary + stallion + poodle.
+
+---
+
 ## v0.8.4 Released — Unscaled-page measure prompt, live measure badge, %DATE% stamps — 2026-12-16
 
 One-feature train over the merged spec (PR #349, guppy): close gap #14

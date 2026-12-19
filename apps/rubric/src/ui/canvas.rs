@@ -211,7 +211,7 @@ fn load_image_texture(ctx: &egui::Context, path: &str) -> egui::TextureHandle {
         }
         Err(_) => {
             // Fallback: 1x1 white pixel so the UI stays coherent.
-            let white = egui::ColorImage::new([1, 1], egui::Color32::WHITE);
+            let white = egui::ColorImage::new([1, 1], vec![egui::Color32::WHITE]);
             ctx.load_texture(
                 format!("image_stamp:fallback:{}", path),
                 white,
@@ -569,6 +569,7 @@ fn draw_markup(
     show_measurements: bool,
     page: &crate::domain::Page,
     image_stamp_textures: &mut std::collections::HashMap<String, egui::TextureHandle>,
+    ctx: &egui::Context,
 ) {
     let style = m.style;
     let stroke_c = to_color32(style.stroke);
@@ -991,7 +992,7 @@ fn draw_markup(
                         if let Some(content) = &content {
                             if let StampContent::Image { path } = content {
                                 let tex = image_stamp_textures.entry(path.clone()).or_insert_with(|| {
-                                    load_image_texture(ui.ctx(), path)
+                                    load_image_texture(ctx, path)
                                 });
                                 painter.image(
                                     tex.id(),
@@ -1495,6 +1496,7 @@ pub(crate) fn draw_canvas(
             project.settings.show_measurements,
             &page,
             image_stamp_textures,
+            ui.ctx(),
         );
     }
 

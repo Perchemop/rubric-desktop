@@ -557,3 +557,86 @@ fn markup_list_filters_fold_case_beyond_ascii() {
         "Ä folds to ä via Unicode lowercase"
     );
 }
+
+#[test]
+fn image_stamp_resize_bounds_aspect_locked_without_shift() {
+    let mut m = Markup::new(
+        0,
+        MarkupKind::Stamp,
+        MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 100.0, 50.0)),
+        "tester",
+    );
+    m.stamp_image = Some(egui::ColorImage::new([10, 5], vec![egui::Color32::WHITE; 50]));
+
+    let changed = m.resize_bounds(Corner::BottomRight, Pt::new(200.0, 200.0), false);
+    assert!(changed);
+    let bounds = m.bounds();
+    assert!((bounds.w - 200.0).abs() < 1e-3, "width should be 200");
+    assert!((bounds.h - 100.0).abs() < 1e-3, "height should be 100 (aspect locked)");
+}
+
+#[test]
+fn image_stamp_resize_bounds_aspect_unlocked_with_shift() {
+    let mut m = Markup::new(
+        0,
+        MarkupKind::Stamp,
+        MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 100.0, 50.0)),
+        "tester",
+    );
+    m.stamp_image = Some(egui::ColorImage::new([10, 5], vec![egui::Color32::WHITE; 50]));
+
+    let changed = m.resize_bounds(Corner::BottomRight, Pt::new(200.0, 200.0), true);
+    assert!(changed);
+    let bounds = m.bounds();
+    assert!((bounds.w - 200.0).abs() < 1e-3, "width should be 200");
+    assert!((bounds.h - 200.0).abs() < 1e-3, "height should be 200 (aspect unlocked)");
+}
+
+#[test]
+fn non_image_stamp_resize_bounds_unaffected_by_shift() {
+    let mut m = Markup::new(
+        0,
+        MarkupKind::Rectangle,
+        MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 100.0, 50.0)),
+        "tester",
+    );
+
+    let changed = m.resize_bounds(Corner::BottomRight, Pt::new(200.0, 200.0), false);
+    assert!(changed);
+    let bounds = m.bounds();
+    assert!((bounds.w - 200.0).abs() < 1e-3);
+    assert!((bounds.h - 200.0).abs() < 1e-3);
+}
+
+#[test]
+fn image_stamp_resize_bounds_all_corners_aspect_locked() {
+    let corners = [
+        Corner::TopLeft,
+        Corner::TopRight,
+        Corner::BottomLeft,
+        Corner::BottomRight,
+    ];
+    for corner in corners {
+        let mut m = Markup::new(
+            0,
+            MarkupKind::Stamp,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 100.0, 50.0)),
+            "tester",
+        );
+        m.stamp_image = Some(egui::ColorImage::new([10, 5], vec![egui::Color32::WHITE; 50]));
+
+        let target = match corner {
+            Corner::TopLeft => Pt::new(-100.0, -100.0),
+            Corner::TopRight => Pt::new(200.0, -100.0),
+            Corner::BottomLeft => Pt::new(-100.0, 200.0),
+            Corner::BottomRight => Pt::new(200.0, 200.0),
+        };
+
+        let changed = m.resize_bounds(corner, target, false);
+        assert!(changed, "resize should succeed for {:?}", corner);
+
+        let bounds = m.bounds();
+        let aspect = bounds.w / bounds.h;
+        assert!((aspect - 2.0).abs() < 1e-3, "aspect locked for {:?}: got {}", corner, aspect);
+    }
+}
