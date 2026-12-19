@@ -859,4 +859,5 @@ mod export_worker_tests {
         // Cleanup
         let _ = fs::remove_file(&pdf_path);
     }
+
 }

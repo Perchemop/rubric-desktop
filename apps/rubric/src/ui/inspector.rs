@@ -1107,45 +1107,45 @@ pub(crate) fn draw_inspector(
                                 committed = true;
                             }
                         };
-                });
+                    });
 
-                // Lock toggle — always reachable since lock is the edit gate
-                // itself: you must be able to unlock a locked markup even when
-                // `is_markup_editable` is false.
-                ui.horizontal(|ui| {
-                    let label = if m.locked {
-                        "Unlock markup"
-                    } else {
-                        "Lock markup"
-                    };
-                    if ui.checkbox(&mut m.locked, label).changed() {
-                        lock_changed = true;
-                        edited = true;
-                        committed = true;
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            if m.locked {
-                                "Markup locked".to_string()
-                            } else {
-                                "Markup unlocked".to_string()
-                            },
-                        );
-                    }
-                });
+                    // Lock toggle — always reachable since lock is the edit gate
+                    // itself: you must be able to unlock a locked markup even when
+                    // `is_markup_editable` is false.
+                    ui.horizontal(|ui| {
+                        let label = if m.locked {
+                            "Unlock markup"
+                        } else {
+                            "Lock markup"
+                        };
+                        if ui.checkbox(&mut m.locked, label).changed() {
+                            lock_changed = true;
+                            edited = true;
+                            committed = true;
+                            ui_state.set_status(
+                                StatusKind::Success,
+                                if m.locked {
+                                    "Markup locked".to_string()
+                                } else {
+                                    "Markup unlocked".to_string()
+                                },
+                            );
+                        }
+                    });
 
-                // Set As Default button
-                ui.horizontal(|ui| {
-                    if ui.button("Set As Default").clicked() {
-                        m.touch();
-                        edited = true;
-                        committed = true;
-                        ui_state.set_status(
-                            StatusKind::Success,
-                            "Style set as default for markup kind",
-                        );
-                        ui_state.default_styles.set_default(m.kind, m.style);
-                    }
-                });
+                    // Set As Default button
+                    ui.horizontal(|ui| {
+                        if ui.button("Set As Default").clicked() {
+                            m.touch();
+                            edited = true;
+                            committed = true;
+                            ui_state.set_status(
+                                StatusKind::Success,
+                                "Style set as default for markup kind",
+                            );
+                            ui_state.default_styles.set_default(m.kind, m.style);
+                        }
+                    });
 
                 if !editable {
                     ui.small("Locked layer — edits disabled");
