@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [0.8.7] - Unreleased
+## [0.8.7] - 2026-12-19
 
 Production hardening of PDF flatten/export: background worker execution with
 progress and cancellation (gap #1 completion; spec
@@ -15,7 +15,7 @@ progress and cancellation (gap #1 completion; spec
   `Arc<AtomicBool>` cooperative cancellation checked at deterministic tick
   boundaries, atomic temp-file write with page-subset pruning via
   `prune_pdf_pages`); `ExportProgress` and `DataError::Cancelled`.
-- **P2 — export progress dialog (in progress)**: multi-page exports run on
+- **P2 — export progress dialog**: multi-page exports run on
   the background worker with a determinate progress dialog (page X of Y), a
   Cancel button (and Esc) that stops at the next page boundary leaving no
   output file, filename-only status-bar confirmation on success, and

@@ -41,11 +41,11 @@ and docs for PDF flatten/export.
       cooperative cancel at tick boundaries), page-subset pruning,
       `ExportProgress` / `DataError::Cancelled` — on main (restore chain
       e570282..1fcff14, CI run 50542651552)
-- [ ] **P2**: progress dialog + cancel + shortcuts (Ctrl+Shift+E /
-      Ctrl+Alt+E) with kittest coverage — branch
-      `v087-p2-export-dialog` (in progress)
-- [ ] **P3**: docs slice — CHANGELOG 0.8.7, USER_GUIDE export progress +
-      shortcuts, this roadmap entry — branch `v087-p3-docs`
+- [x] **P2**: progress dialog + cancel + shortcuts (Ctrl+Shift+E /
+      Ctrl+Alt+E) with kittest coverage — on main (PR #369, squashed
+      6c36899, CI run 50553957945)
+- [x] **P3**: docs slice — CHANGELOG 0.8.7, USER_GUIDE export progress +
+      shortcuts, this roadmap entry — on main (PR #370, 3df34e5)
 - [ ] **P4**: release step (version bump, tag `v0.8.7`, measured tokens)
 
 ### v0.1.0 — first functional test build (guide §6.1 hard gate)
