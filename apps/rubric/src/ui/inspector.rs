@@ -1147,35 +1147,35 @@ pub(crate) fn draw_inspector(
                         }
                     });
 
-                if !editable {
-                    ui.small("Locked layer — edits disabled");
-                }
-
-                if m.kind.is_measure() {
-                    let scale = project
-                        .active()
-                        .and_then(|d| d.pages.get(m.page).copied())
-                        .map(|p| p.scale)
-                        .unwrap_or(Scale::PAPER);
-                    if let Some(meas) = m.measurement {
-                        ui.separator();
-                        ui.label("Measurement");
-                        ui.small(format!(
-                            "Value: {}",
-                            meas.label_with(scale.unit, project.settings.precision)
-                        ));
-                        ui.small(format!("Points: {:.2} pt", meas.value_points));
-                        ui.small(format!(
-                            "Scale: {:.6} {}/pt",
-                            scale.units_per_point,
-                            scale.unit.suffix()
-                        ));
-                    } else {
-                        ui.small("Measurement not computed");
+                    if !editable {
+                        ui.small("Locked layer — edits disabled");
                     }
-                }
+
+                    if m.kind.is_measure() {
+                        let scale = project
+                            .active()
+                            .and_then(|d| d.pages.get(m.page).copied())
+                            .map(|p| p.scale)
+                            .unwrap_or(Scale::PAPER);
+                        if let Some(meas) = m.measurement {
+                            ui.separator();
+                            ui.label("Measurement");
+                            ui.small(format!(
+                                "Value: {}",
+                                meas.label_with(scale.unit, project.settings.precision)
+                            ));
+                            ui.small(format!("Points: {:.2} pt", meas.value_points));
+                            ui.small(format!(
+                                "Scale: {:.6} {}/pt",
+                                scale.units_per_point,
+                                scale.unit.suffix()
+                            ));
+                        } else {
+                            ui.small("Measurement not computed");
+                        }
+                    }
+                });
             });
-        });
 
         ui.collapsing("Comments", |ui| {
             if m.comments.is_empty() {
