@@ -24,8 +24,7 @@ mod export_worker_tests {
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "/
-                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
             ),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
@@ -108,7 +107,11 @@ mod export_worker_tests {
             assert_eq!(progress.page, 0);
             assert_eq!(progress.total, 1);
         }
-        assert_eq!(progress_count, 1, "expected 1 progress update, got {}", progress_count);
+        assert_eq!(
+            progress_count, 1,
+            "expected 1 progress update, got {}",
+            progress_count
+        );
 
         // Cleanup
         let _ = fs::remove_file(&pdf_path);
@@ -182,7 +185,7 @@ mod export_worker_tests {
         let first_progress = progress_rx.recv().expect("should receive first progress");
         assert_eq!(first_progress.page, 0);
         assert_eq!(first_progress.total, 2);
-        
+
         // Now cancel - worker should stop at next page boundary
         cancel_flag_for_set.store(true, Ordering::Relaxed);
 
@@ -228,7 +231,12 @@ mod export_worker_tests {
         assert!(result.is_ok(), "spawn_export_worker failed: {:?}", result.err());
 
         // Should have exactly 2 progress updates (page 0 and page 1 of 2)
-        assert_eq!(progress_updates.len(), 2, "expected 2 progress updates, got {}", progress_updates.len());
+        assert_eq!(
+            progress_updates.len(),
+            2,
+            "expected 2 progress updates, got {}",
+            progress_updates.len()
+        );
         assert_eq!(progress_updates[0].page, 0);
         assert_eq!(progress_updates[0].total, 2);
         assert_eq!(progress_updates[1].page, 1);
