@@ -745,7 +745,6 @@ mod export_worker_tests {
         let first_progress = progress_rx.recv().expect("should receive first progress");
         assert_eq!(first_progress.page, 0);
         assert_eq!(first_progress.total, 2);
-        
         // Now cancel - worker should stop at next page boundary
         cancel_flag_for_set.store(true, Ordering::Relaxed);
 

@@ -991,9 +991,9 @@ fn draw_markup(
                         // Image stamp (v0.8.6 P1): load texture from cache or file.
                         if let Some(content) = &content {
                             if let StampContent::Image { path } = content {
-                                let tex = image_stamp_textures.entry(path.clone()).or_insert_with(|| {
-                                    load_image_texture(ctx, path)
-                                });
+                                let tex = image_stamp_textures
+                                    .entry(path.clone())
+                                    .or_insert_with(|| load_image_texture(ctx, path));
                                 painter.image(
                                     tex.id(),
                                     sr,
