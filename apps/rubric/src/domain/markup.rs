@@ -384,7 +384,6 @@ impl Markup {
             measurement: None,
             stamp: None,
             custom_stamp: None,
-            image_stamp_path: None,
             created: now,
             modified: now,
         }
@@ -434,7 +433,10 @@ impl Markup {
             return Some(StampContent::Custom { text: text.clone() });
         }
         match self.stamp {
-            Some(StampPreset::Image) => self.image_stamp_path.clone().map(StampContent::image),
+            Some(StampPreset::Image) => self
+                .image_stamp_path
+                .clone()
+                .map(StampContent::image),
             Some(preset) => Some(StampContent::from_preset(preset)),
             None => None,
         }

@@ -784,12 +784,18 @@ pub(crate) fn draw_inspector(
                             // Image file picker for StampPreset::Image (v0.8.6 P1)
                             if m.stamp == Some(StampPreset::Image) {
                                 ui.label("Image file");
-                                let mut path_buf = m.image_stamp_path.clone().unwrap_or_default();
-                                let response = egui::TextEdit::singleline(&mut path_buf)
-                                    .hint_text("Path to PNG/SVG image")
-                                    .desired_width(140.0)
-                                    .show(ui);
-                                if response.response.lost_focus() || response.response.changed() {
+                                let mut path_buf = m
+                                    .image_stamp_path
+                                    .clone()
+                                    .unwrap_or_default();
+                                let response =
+                                    egui::TextEdit::singleline(&mut path_buf)
+                                        .hint_text("Path to PNG/SVG image")
+                                        .desired_width(140.0)
+                                        .show(ui);
+                                if response.response.lost_focus()
+                                    || response.response.changed()
+                                {
                                     if !path_buf.is_empty() {
                                         m.image_stamp_path = Some(path_buf);
                                         edited = true;
@@ -802,15 +808,23 @@ pub(crate) fn draw_inspector(
                                         m.image_stamp_path = None;
                                     }
                                 }
-                                if ui.button("Load...").clicked() {
-                                    if let Some(path) = rfd::FileDialog::new()
-                                        .add_filter("Images", &["png", "svg"])
-                                        .pick_file()
+                                if ui
+                                    .button("Load...")
+                                    .clicked()
+                                {
+                                    if let Some(path) =
+                                        rfd::FileDialog::new()
+                                            .add_filter("Images", &["png", "svg"])
+                                            .pick_file()
                                     {
-                                        m.image_stamp_path = Some(path.display().to_string());
+                                        m.image_stamp_path =
+                                            Some(path.display().to_string());
                                         edited = true;
                                         committed = true;
-                                        ui_state.set_status(StatusKind::Success, "Image loaded");
+                                        ui_state.set_status(
+                                            StatusKind::Success,
+                                            "Image loaded",
+                                        );
                                     }
                                 }
                             }
@@ -819,44 +833,43 @@ pub(crate) fn draw_inspector(
                             // Invalid text is rejected inline; no panic.
                             if m.stamp != Some(StampPreset::Image) {
                                 ui.label("Custom text");
-                                let mut draft = ui
-                                    .ctx()
-                                    .data(|d| {
-                                        d.get_temp::<String>(egui::Id::unique(
-                                            CUSTOM_STAMP_INSPECTOR_KEY,
-                                        ))
-                                    })
-                                    .unwrap_or_else(|| m.custom_stamp.clone().unwrap_or_default());
-                                let response = egui::TextEdit::singleline(&mut draft)
-                                    .hint_text("e.g. HOLD, NCR-2")
-                                    .desired_width(140.0)
-                                    .show(ui);
-                                ui.ctx().data_mut(|d| {
-                                    d.insert_temp(
-                                        egui::Id::unique(CUSTOM_STAMP_INSPECTOR_KEY),
-                                        draft.clone(),
-                                    )
-                                });
-                                let enter = response.response.has_focus()
-                                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                if response.response.lost_focus() || enter {
-                                    match validate_custom_stamp_text(&draft) {
-                                        Ok(text) => {
-                                            m.custom_stamp = Some(text);
-                                            m.style = m.style.with_stroke(palette::AMBER);
-                                            edited = true;
-                                            committed = true;
-                                            ui_state.set_status(
-                                                StatusKind::Success,
-                                                "Custom stamp applied",
-                                            );
-                                        }
-                                        Err(reason) => {
-                                            ui_state.set_status(
-                                                StatusKind::Error,
-                                                format!("Custom stamp rejected: {reason}"),
-                                            );
-                                        }
+                            let mut draft = ui
+                                .ctx()
+                                .data(|d| {
+                                    d.get_temp::<String>(egui::Id::unique(
+                                        CUSTOM_STAMP_INSPECTOR_KEY,
+                                    ))
+                                })
+                                .unwrap_or_else(|| m.custom_stamp.clone().unwrap_or_default());
+                            let response = egui::TextEdit::singleline(&mut draft)
+                                .hint_text("e.g. HOLD, NCR-2")
+                                .desired_width(140.0)
+                                .show(ui);
+                            ui.ctx().data_mut(|d| {
+                                d.insert_temp(
+                                    egui::Id::unique(CUSTOM_STAMP_INSPECTOR_KEY),
+                                    draft.clone(),
+                                )
+                            });
+                            let enter = response.response.has_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            if response.response.lost_focus() || enter {
+                                match validate_custom_stamp_text(&draft) {
+                                    Ok(text) => {
+                                        m.custom_stamp = Some(text);
+                                        m.style = m.style.with_stroke(palette::AMBER);
+                                        edited = true;
+                                        committed = true;
+                                        ui_state.set_status(
+                                            StatusKind::Success,
+                                            "Custom stamp applied",
+                                        );
+                                    }
+                                    Err(reason) => {
+                                        ui_state.set_status(
+                                            StatusKind::Error,
+                                            format!("Custom stamp rejected: {reason}"),
+                                        );
                                     }
                                 }
                             }
@@ -864,6 +877,7 @@ pub(crate) fn draw_inspector(
                                 ui.small("Custom text replaces the preset's word or glyph");
                             }
                         }
+
                         // Layer assignment.
                         let default_id = project
                             .active()
