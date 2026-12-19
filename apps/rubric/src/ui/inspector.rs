@@ -1121,7 +1121,7 @@ pub(crate) fn draw_inspector(
                             }
                         }
                     });
-                });
+                }
 
                 // Lock toggle — always reachable since lock is the edit gate
                 // itself: you must be able to unlock a locked markup even when
