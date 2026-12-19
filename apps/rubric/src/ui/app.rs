@@ -616,6 +616,11 @@ pub struct RubricApp {
     pub(crate) access_bar: crate::ui::panel_access_bar::PanelAccessBar,
     /// App-level settings (preferences).
     pub(crate) settings: crate::domain::project::Settings,
+    /// In-flight multi-page PDF export (v0.8.7 P2): worker handle, progress
+    /// receiver, cancel flag and last tick. `None` when no export is running.
+    /// UI orchestration state only; the export itself runs on the worker
+    /// thread owned by [`ExportJobState::handle`].
+    pub(crate) export_job: Option<ExportJobState>,
 }
 
 /// Update-check progress shared between the worker thread and the UI.
@@ -721,6 +726,26 @@ impl BugReportUi {
             open_in_browser: true,
         }
     }
+}
+
+/// Live state of an in-flight multi-page PDF export (v0.8.7 P2, spec R-1 to
+/// R-9): the background worker's join handle, its bounded(1) progress
+/// receiver, the shared cancel flag, and the last tick received. Held between
+/// frames on `RubricApp` so the UI polls progress per frame instead of
+/// blocking. Not `Debug`/`Clone`: the receiver and join handle are unique.
+pub(crate) struct ExportJobState {
+    /// Worker thread; joined on the frame the progress channel closes.
+    pub(crate) handle: JoinHandle<Result<(), DataError>>,
+    /// Progress ticks (`ExportProgress { page, total }`), one per page.
+    pub(crate) progress_rx: Receiver<ExportProgress>,
+    /// Set to `true` to request cooperative cancellation at the next tick.
+    pub(crate) cancel_flag: Arc<AtomicBool>,
+    /// Output file NAME only (never the full path) for status messages (NFR2).
+    pub(crate) output_name: String,
+    /// Pages completed so far (last received tick's `page + 1`); 0 initially.
+    pub(crate) done: usize,
+    /// Total pages in the export job.
+    pub(crate) total: usize,
 }
 
 impl RubricApp {
@@ -838,6 +863,7 @@ impl RubricApp {
             split_wheel: crate::ui::split_wheel::SplitWheelOverlay::default(),
             access_bar: crate::ui::panel_access_bar::PanelAccessBar::default(),
             settings: crate::domain::project::Settings::default(),
+            export_job: None,
         }
     }
 
@@ -2712,20 +2738,49 @@ impl RubricApp {
             return;
         };
         let bates = self.history.current().settings.bates.clone();
-        match crate::data::export::export_all_pages_to_pdf(
-            Path::new(&source_pdf),
-            &path,
-            &doc.markups,
-            &bates,
-        ) {
-            Ok(()) => {
-                self.set_status(
-                    StatusKind::Success,
-                    format!("Flattened all pages to PDF: {}", path.display()),
-                );
-            }
-            Err(e) => {
-                self.set_status(StatusKind::Error, format!("Export failed: {e}"));
+        let page_count = doc.page_count();
+        if page_count > 1 {
+            // v0.8.7 P2 (spec R-1, AC-1): multi-page exports run on the worker
+            // thread; the UI polls progress each frame instead of blocking.
+            // The dialog is drawn from `export_job` until the worker returns.
+            let output_name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| path.to_string_lossy().to_string());
+            let (handle, progress_rx, cancel_flag) = Self::spawn_export_worker(
+                PathBuf::from(&source_pdf),
+                (0..page_count).collect(),
+                doc.markups.clone(),
+                bates,
+                path,
+            );
+            let total = page_count;
+            self.export_job = Some(ExportJobState {
+                handle,
+                progress_rx,
+                cancel_flag,
+                output_name,
+                done: 0,
+                total,
+            });
+        } else {
+            // Single-page export is fast enough to stay synchronous (spec R-2
+            // allows the main thread when the document is one page).
+            match crate::data::export::export_all_pages_to_pdf(
+                Path::new(&source_pdf),
+                &path,
+                &doc.markups,
+                &bates,
+            ) {
+                Ok(()) => {
+                    self.set_status(
+                        StatusKind::Success,
+                        format!("Flattened all pages to PDF: {}", path.display()),
+                    );
+                }
+                Err(e) => {
+                    self.set_status(StatusKind::Error, format!("Export failed: {e}"));
+                }
             }
         }
     }
@@ -3266,10 +3321,73 @@ fn key_to_shortcut_char(key: egui::Key) -> Option<char> {
 }
 
 impl RubricApp {
+    /// Poll the in-flight export worker once per frame (v0.8.7 P2, spec
+    /// R-3/R-4, AC-1): drain `try_recv()` ticks into `export_job.done`, and
+    /// when the progress channel has closed, join the worker thread and map
+    /// its result to a status-bar message (R-6 success, R-7 failure, R-8
+    /// cancel). The worker already removes its temp/partial files, so the UI
+    /// only reports. Filename only in messages (NFR2). Cheap when no export
+    /// is running.
+    pub(crate) fn poll_export_worker(&mut self) {
+        let Some(mut job) = self.export_job.take() else {
+            return;
+        };
+        loop {
+            match job.progress_rx.try_recv() {
+                Ok(progress) => {
+                    job.done = progress.page + 1;
+                    job.total = progress.total;
+                }
+                Err(crossbeam_channel::TryRecvError::Empty) => {
+                    break;
+                }
+                Err(crossbeam_channel::TryRecvError::Disconnected) => {
+                    // The worker dropped its sender: join and finish.
+                    let result = job.handle.join().unwrap_or_else(|_| {
+                        Err(DataError::Pdf("export worker panicked".to_string()))
+                    });
+                    match result {
+                        Ok(()) => {
+                            self.set_status(
+                                StatusKind::Success,
+                                format!(
+                                    "Flattened {} pages to PDF: {}",
+                                    job.total, job.output_name
+                                ),
+                            );
+                        }
+                        Err(DataError::Cancelled) => {
+                            self.set_status(StatusKind::Info, "Export cancelled");
+                        }
+                        Err(e) => {
+                            self.set_status(StatusKind::Error, format!("Export failed: {e}"));
+                        }
+                    }
+                    return; // job fully finished; leave export_job as None
+                }
+            }
+        }
+        // Still running: put the job back for the next frame.
+        self.export_job = Some(job);
+    }
+
+    /// Signal the in-flight export worker to stop at the next tick boundary
+    /// (spec R-8/R-9). The worker cleans up its temp file and returns
+    /// [`DataError::Cancelled`]; the poll loop reports the outcome.
+    pub(crate) fn cancel_export_job(&mut self) {
+        if let Some(job) = &self.export_job {
+            job.cancel_flag.store(true, Ordering::Relaxed);
+        }
+    }
+
     /// Headless-friendly logic pass: input processing and state updates with
     /// no painting. The eframe `App::logic` shim delegates here, and so can
     /// headless harnesses (guide II.27.12, gap G4 seam) — no `Frame` needed.
     pub fn run_logic(&mut self, ctx: &egui::Context) {
+        // Poll the in-flight PDF export worker (v0.8.7 P2, spec R-3/R-4/R-6 to
+        // R-8): drain progress ticks, finish the job when the channel closes.
+        self.poll_export_worker();
+
         // Drag-and-drop import (UI audit P0-2): a dropped PDF enters the
         // same pipeline as File ▸ Import PDF… (including the dirty-check
         // park); other extensions are ignored. Only the first PDF in a
@@ -3445,6 +3563,19 @@ impl RubricApp {
             if i.modifiers.command && i.key_pressed(egui::Key::I) {
                 self.import_pdf_dialog();
             }
+            // Export shortcuts (v0.8.7 P2, spec R-10): Ctrl+Shift+E flattens
+            // all pages (worker + progress dialog), Ctrl+Alt+E the current
+            // page (sync). Both open the same rfd save dialog as the menu.
+            if i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::E) {
+                self.export_all_pages_to_pdf_action();
+            }
+            if i.modifiers.command
+                && i.modifiers.alt
+                && !i.modifiers.shift
+                && i.key_pressed(egui::Key::E)
+            {
+                self.export_current_page_to_pdf();
+            }
             if i.modifiers.command && i.key_pressed(egui::Key::P) {
                 self.print_page(ctx);
             }
@@ -3519,7 +3650,12 @@ impl RubricApp {
                 }
             }
             if i.key_pressed(egui::Key::Escape) {
-                if self.report_export.is_some() {
+                if self.export_job.is_some() {
+                    // Cancel the in-flight export at the next tick boundary
+                    // (v0.8.7 P2, spec R-8); the dialog close + status message
+                    // follow once the worker returns Cancelled.
+                    self.cancel_export_job();
+                } else if self.report_export.is_some() {
                     self.report_export = None;
                 } else if self.ui.calibration.is_some() {
                     // Close the calibration dialog without touching the scale
@@ -3755,6 +3891,9 @@ impl RubricApp {
         // Dialog drawing code extracted to ui/app_dialogs.rs
         app_dialogs::draw_calibration_dialog(self, ui.ctx());
         app_dialogs::draw_takeoff_dialog(self, ui.ctx());
+        // Export progress dialog (v0.8.7 P2): while a multi-page flatten runs
+        // on the worker thread. Keep above the menu so it stays on top.
+        app_dialogs::draw_export_progress_dialog(self, ui.ctx());
         // Compare Project… dialog (v0.8.2 P1): summary counts skeleton.
         app_dialogs::draw_compare_dialog(self, ui.ctx());
         app_dialogs::draw_about_window(self, ui.ctx());
@@ -4077,7 +4216,7 @@ mod headless_tests {
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
 
-        let mut frame = |app: &mut RubricApp, ctx: &egui::Context, input: RawInput| {
+        let frame = |app: &mut RubricApp, ctx: &egui::Context, input: RawInput| {
             let mut out = ctx.run_ui(input, |ui| {
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
@@ -6406,6 +6545,174 @@ mod export_worker_tests {
         );
 
         // Cleanup
+        let _ = fs::remove_file(&pdf_path);
+    }
+
+    // =====================================================================
+    // v0.8.7 P2: UI wiring of the export worker (spec R-3 to R-9)
+    // =====================================================================
+
+    /// Build a project whose source PDF is a real temp 3-page fixture, so the
+    /// worker can actually flatten it. Uses the shared minimal-PDF builders
+    /// above (no domain PDF parsing in tests beyond lopdf reading).
+    fn project_with_3_page_pdf() -> (Project, PathBuf) {
+        let pdf_path = write_fixture_pdf_3_pages();
+        let mut doc = crate::domain::Document::empty("plan set");
+        doc.add_page(crate::domain::Page::a4(1));
+        doc.add_page(crate::domain::Page::a4(2));
+        let mut project = Project::new("export ui test");
+        project.source_pdf = Some(pdf_path.to_string_lossy().to_string());
+        project.documents = vec![doc];
+        (project, pdf_path)
+    }
+
+    /// Drive one full shell frame headlessly. Clears the produced texture
+    /// deltas: with no renderer to apply them, epaint panics at Context
+    /// teardown ("Dropped TexturesDelta with N unapplied deltas"), the same
+    /// reason the inspector resize test clears them inside its frame closure.
+    fn run_frame(app: &mut RubricApp, ctx: &egui::Context) {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        out.textures_delta.clear();
+    }
+
+    /// Drive the real shell: logic + paint passes with the export job armed,
+    /// then assert the dialog path and the final status.
+    #[test]
+    fn export_all_pages_dialog_progress_and_success_status() {
+        use crate::ui::app_dialogs;
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let (project, pdf_path) = project_with_3_page_pdf();
+        let output_path = std::env::temp_dir().join(format!(
+            "rubric_ui_export_ok_{}_{:?}.pdf",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let output_name = output_path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+
+        // Arm the job exactly like the menu action does (bypasses the native
+        // rfd save dialog, which cannot run headless).
+        let (handle, progress_rx, cancel_flag) = RubricApp::spawn_export_worker(
+            pdf_path.clone(),
+            vec![0, 1, 2],
+            vec![],
+            BatesConfig::default(),
+            output_path.clone(),
+        );
+        app.export_job = Some(ExportJobState {
+            handle,
+            progress_rx,
+            cancel_flag,
+            output_name: output_name.clone(),
+            done: 0,
+            total: 3,
+        });
+
+        // One frame: poll drains any completed tick and the dialog renders.
+        run_frame(&mut app, &ctx);
+        assert!(
+            app.export_job.is_some(),
+            "the dialog stays up while the worker runs"
+        );
+
+        // Render the dialog directly once the worker has ticks pending, then
+        // keep running frames until the job finishes. The success path (R-6)
+        // must report the FILE NAME only.
+        let mut dialog_seen = false;
+        for _ in 0..200 {
+            if app.export_job.is_some() && !dialog_seen {
+                app_dialogs::draw_export_progress_dialog(&mut app, &ctx);
+                dialog_seen = true;
+            }
+            run_frame(&mut app, &ctx);
+            if app.export_job.is_none() {
+                break;
+            }
+        }
+        assert!(dialog_seen, "the progress dialog must render at least once");
+        assert!(
+            app.export_job.is_none(),
+            "the poll loop must finish the job after the channel closes"
+        );
+        assert_eq!(
+            app.ui.status,
+            format!("Flattened 3 pages to PDF: {output_name}"),
+            "success status names the file, never the full path"
+        );
+        assert_eq!(app.ui.status_kind, StatusKind::Success);
+        assert!(
+            output_path.exists(),
+            "the flattened PDF is written to the chosen path"
+        );
+        assert!(!output_path.with_extension("pdf.tmp").exists());
+
+        // Cleanup
+        let _ = fs::remove_file(&pdf_path);
+        let _ = fs::remove_file(&output_path);
+    }
+
+    /// Cancel path (spec R-8/AC-2): a cancelled export leaves NO output file
+    /// and reports "Export cancelled" in the status bar.
+    #[test]
+    fn export_cancel_leaves_no_output_file_and_reports_cancelled() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let (project, pdf_path) = project_with_3_page_pdf();
+        let output_path = std::env::temp_dir().join(format!(
+            "rubric_ui_export_cancel_{}_{:?}.pdf",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+
+        let (handle, progress_rx, cancel_flag) = RubricApp::spawn_export_worker(
+            pdf_path.clone(),
+            vec![0, 1, 2],
+            vec![],
+            BatesConfig::default(),
+            output_path.clone(),
+        );
+        app.export_job = Some(ExportJobState {
+            handle,
+            progress_rx,
+            cancel_flag: cancel_flag.clone(),
+            output_name: "cancel-me.pdf".to_string(),
+            done: 0,
+            total: 3,
+        });
+
+        // Let one tick land so the worker is between boundaries, then cancel
+        // the way the dialog's button / Esc does.
+        run_frame(&mut app, &ctx);
+        cancel_flag.store(true, Ordering::Relaxed);
+
+        for _ in 0..400 {
+            run_frame(&mut app, &ctx);
+            if app.export_job.is_none() {
+                break;
+            }
+        }
+        assert!(
+            app.export_job.is_none(),
+            "the cancelled job must be finished and cleared"
+        );
+        assert_eq!(app.ui.status, "Export cancelled");
+        assert_eq!(app.ui.status_kind, StatusKind::Info);
+        assert!(
+            !output_path.exists(),
+            "cancelled export leaves no file at the target path"
+        );
+        assert!(!output_path.with_extension("pdf.tmp").exists());
+
+        // Cleanup (project borrows the pdf path only as a String).
+        drop(project);
         let _ = fs::remove_file(&pdf_path);
     }
 }

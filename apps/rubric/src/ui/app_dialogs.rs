@@ -8,6 +8,84 @@ use eframe::egui;
 
 use crate::ui::app::RubricApp;
 
+/// Export progress dialog (v0.8.7 P2, spec R-3/R-4, AC-1): shown while a
+/// multi-page flatten runs on the worker thread. Shows "Page X of Y" plus a
+/// determinate progress bar; Cancel (button or Esc) sets the worker's cancel
+/// flag and the worker stops at the next tick boundary (R-8/R-9). The dialog
+/// renders from `app.export_job` and disappears the frame the poll loop
+/// finishes the job, so success/failure/cancel messages come only from the
+/// status bar.
+pub(crate) fn draw_export_progress_dialog(app: &mut RubricApp, ctx: &egui::Context) {
+    // Take the job state, render, then put it back unless a cancel was
+    // requested this frame (the flag lives in the state, so it must be
+    // restored either way; the dialog stays up until the worker returns).
+    let Some(job) = app.export_job.take() else {
+        return;
+    };
+
+    // Keep the dialog responsive even when the worker is quiet: the shell
+    // only repaints on input otherwise, and the bar would look frozen.
+    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+
+    let done = job.done;
+    let total = job.total.max(1);
+    let fraction = (done as f32 / total as f32).clamp(0.0, 1.0);
+
+    let mut cancelled = false;
+    let mut open = true;
+
+    egui::Window::new("Exporting PDF")
+        .open(&mut open)
+        .resizable(false)
+        .collapsible(false)
+        .show(ctx, |ui| {
+            ui.heading("Exporting PDF...");
+            ui.add_space(4.0);
+
+            // R-4: determinate bar plus "Page X of Y". The bar's response is
+            // bound to the label via `Response::labelled_by`, so screen
+            // readers and kittest announce "Export progress, page X of Y"
+            // for the progress node.
+            let label = ui.label(format!(
+                "Export progress, page {} of {}",
+                done.min(total),
+                total
+            ));
+            let bar = ui.add(egui::ProgressBar::new(fraction).show_percentage());
+            bar.labelled_by(label.id);
+
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let cancel_btn = ui.button("Cancel export");
+                // AccessKit label on the cancel button (NFR-5): name the
+                // click target explicitly, same pattern as icon_button.rs.
+                cancel_btn.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::Button,
+                        cancel_btn.enabled(),
+                        "Cancel export".to_owned(),
+                    )
+                });
+                if cancel_btn.clicked() {
+                    cancelled = true;
+                }
+            });
+        });
+
+    // Esc also cancels (spec: Cancel button is the primary Esc action).
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        cancelled = true;
+    }
+
+    // Restore the job state for the next frame's poll. The window's own
+    // close (X) button behaves like Cancel: an in-flight export has no
+    // other exit.
+    if cancelled || !open {
+        app.cancel_export_job();
+    }
+    app.export_job = Some(job);
+}
+
 /// About Rubric window (full-app audit M4): version, licence and links.
 pub(crate) fn draw_about_window(app: &mut RubricApp, ctx: &egui::Context) {
     if !app.show_about {
