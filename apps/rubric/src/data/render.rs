@@ -491,8 +491,8 @@ mod tests {
         {
             let raw = tex.as_raw_mut();
             raw[0] = 255; // R
-            raw[1] = 0;   // G
-            raw[2] = 0;   // B
+            raw[1] = 0; // G
+            raw[2] = 0; // B
             raw[3] = 255; // A
         }
         let tex_clone = tex.clone();
