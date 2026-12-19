@@ -81,11 +81,11 @@ fn semantic_color_pairs_meet_wcag_aa_across_themes() {
             light::ELEVATED_BG,
             WcagLevel::AaLarge,
         ),
-        // Accent on selection (3:1 AA-large)
+        // Accent is used as selection background in UI; test text-on-accent (3:1 AA-large)
         (
-            "accent on selection",
+            "light text on accent selection",
+            light::BODY_TEXT,
             light::ACCENT,
-            light::SELECTION_BG,
             WcagLevel::AaLarge,
         ),
         // Link on panel (4.5:1)
@@ -145,11 +145,11 @@ fn semantic_color_pairs_meet_wcag_aa_across_themes() {
             dark::ELEVATED_BG,
             WcagLevel::AaLarge,
         ),
-        // Accent on selection (3:1 AA-large)
+        // Accent is used as selection background in UI; test text-on-accent (3:1 AA-large)
         (
-            "accent on selection",
+            "dark text on accent selection",
+            dark::BODY_TEXT,
             dark::ACCENT,
-            dark::SELECTION_BG,
             WcagLevel::AaLarge,
         ),
         // Link on panel (4.5:1)
