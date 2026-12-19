@@ -286,7 +286,10 @@ impl RubricApp {
 
         // Filter markups to only those on pages we're exporting
         let page_set: std::collections::HashSet<usize> = pages.iter().copied().collect();
-        let filtered_markups: Vec<Markup> = markups.into_iter().filter(|m| page_set.contains(&m.page)).collect();
+        let filtered_markups: Vec<Markup> = markups
+            .into_iter()
+            .filter(|m| page_set.contains(&m.page))
+            .collect();
 
         // Export all selected pages to temp file using the existing multi-page export
         // This handles all pages in one pass (more efficient than per-page)
@@ -300,10 +303,7 @@ impl RubricApp {
                 return Err(DataError::Cancelled);
             }
 
-            let progress = ExportProgress {
-                page: idx,
-                total,
-            };
+            let progress = ExportProgress { page: idx, total };
             // Use send (blocking) since channel is bounded(1)
             let _ = progress_tx.send(progress);
         }
@@ -457,32 +457,54 @@ impl RubricApp {
     pub fn apply_profile(&mut self, ctx: &egui::Context, name: &str) {
         let _ = (ctx, name);
     }
-    pub fn export_all_pages_to_pdf_action(&mut self) { /* implemented in app_menu */ }
-    pub fn export_current_page_to_pdf(&mut self) { /* implemented in app_menu */ }
-    pub fn export_page_image(&mut self) { /* implemented in app_menu */ }
-    pub fn fit_page(&mut self) { /* implemented in app_menu */ }
-    pub fn import_pdf_dialog(&mut self) { /* implemented in app_menu */ }
-    pub fn install_project(&mut self) { /* implemented in app_menu */ }
-    pub fn open_compare_dialog(&mut self) { /* implemented in app_menu */ }
-    pub fn open_project_path(&mut self) { /* implemented in app_menu */ }
-    pub fn print_page(&mut self) { /* implemented in app_menu */ }
-    pub fn report(&mut self) { /* implemented in app_menu */ }
-    pub fn report_export(&mut self) { /* implemented in app_menu */ }
-    pub fn save_project_action(&mut self) { /* implemented in app_menu */ }
-    pub fn save_project_as_action(&mut self) { /* implemented in app_menu */ }
-    pub fn select_all_on_page(&mut self) { /* implemented in app_menu */ }
-    pub fn select_tool(&mut self, tool: crate::domain::Tool) { let _ = tool; }
+    pub fn export_all_pages_to_pdf_action(&mut self) { /* implemented in app_menu */
+    }
+    pub fn export_current_page_to_pdf(&mut self) { /* implemented in app_menu */
+    }
+    pub fn export_page_image(&mut self) { /* implemented in app_menu */
+    }
+    pub fn fit_page(&mut self) { /* implemented in app_menu */
+    }
+    pub fn import_pdf_dialog(&mut self) { /* implemented in app_menu */
+    }
+    pub fn install_project(&mut self) { /* implemented in app_menu */
+    }
+    pub fn open_compare_dialog(&mut self) { /* implemented in app_menu */
+    }
+    pub fn open_project_path(&mut self) { /* implemented in app_menu */
+    }
+    pub fn print_page(&mut self) { /* implemented in app_menu */
+    }
+    pub fn report(&mut self) { /* implemented in app_menu */
+    }
+    pub fn report_export(&mut self) { /* implemented in app_menu */
+    }
+    pub fn save_project_action(&mut self) { /* implemented in app_menu */
+    }
+    pub fn save_project_as_action(&mut self) { /* implemented in app_menu */
+    }
+    pub fn select_all_on_page(&mut self) { /* implemented in app_menu */
+    }
+    pub fn select_tool(&mut self, tool: crate::domain::Tool) {
+        let _ = tool;
+    }
     pub fn set_high_contrast(&mut self, ctx: &egui::Context, enabled: bool) {
         self.high_contrast = enabled;
         crate::data::prefs::save_prefs(&crate::data::prefs::Prefs {
             high_contrast: Some(enabled),
             ..Default::default()
-        }).ok();
+        })
+        .ok();
     }
-    pub fn show_about(&mut self) { /* implemented in app_menu */ }
-    pub fn show_keyboard_shortcuts(&mut self) { /* implemented in app_menu */ }
-    pub fn show_user_guide(&mut self) { /* implemented in app_menu */ }
-    pub fn execute_toolbar_command(&mut self, cmd: &str) { let _ = cmd; }
+    pub fn show_about(&mut self) { /* implemented in app_menu */
+    }
+    pub fn show_keyboard_shortcuts(&mut self) { /* implemented in app_menu */
+    }
+    pub fn show_user_guide(&mut self) { /* implemented in app_menu */
+    }
+    pub fn execute_toolbar_command(&mut self, cmd: &str) {
+        let _ = cmd;
+    }
 }
 
 #[cfg(test)]
@@ -497,11 +519,11 @@ mod export_worker_tests {
     use super::*;
     use crate::data::error::{DataError, ExportProgress};
     use crate::domain::bates::BatesConfig;
+    use crossbeam::channel::bounded;
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
-    use crossbeam::channel::bounded;
 
     /// Create a minimal valid PDF in memory (1 page, empty).
     fn fixture_pdf() -> Vec<u8> {
@@ -638,7 +660,11 @@ mod export_worker_tests {
             assert_eq!(progress.page, 0);
             assert_eq!(progress.total, 1);
         }
-        assert_eq!(progress_count, 1, "expected 1 progress update, got {}", progress_count);
+        assert_eq!(
+            progress_count, 1,
+            "expected 1 progress update, got {}",
+            progress_count
+        );
 
         // Cleanup
         let _ = fs::remove_file(&pdf_path);
@@ -731,7 +757,10 @@ mod export_worker_tests {
         );
 
         // Should not receive second progress update
-        assert!(progress_rx.try_recv().is_err(), "should not receive progress after cancel");
+        assert!(
+            progress_rx.try_recv().is_err(),
+            "should not receive progress after cancel"
+        );
 
         // Output file should NOT exist (cleaned up on cancel)
         assert!(
@@ -769,10 +798,19 @@ mod export_worker_tests {
 
         // Wait for completion
         let result = handle.join().expect("thread panicked");
-        assert!(result.is_ok(), "spawn_export_worker failed: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "spawn_export_worker failed: {:?}",
+            result.err()
+        );
 
         // Should have exactly 2 progress updates (page 0 and page 1 of 2)
-        assert_eq!(progress_updates.len(), 2, "expected 2 progress updates, got {}", progress_updates.len());
+        assert_eq!(
+            progress_updates.len(),
+            2,
+            "expected 2 progress updates, got {}",
+            progress_updates.len()
+        );
         assert_eq!(progress_updates[0].page, 0);
         assert_eq!(progress_updates[0].total, 2);
         assert_eq!(progress_updates[1].page, 1);
