@@ -589,7 +589,10 @@ fn image_stamp_resize_bounds_aspect_unlocked_with_shift() {
     assert!(changed);
     let bounds = m.bounds();
     assert!((bounds.w - 200.0).abs() < 1e-3, "width should be 200");
-    assert!((bounds.h - 200.0).abs() < 1e-3, "height should be 200 (aspect unlocked)");
+    assert!(
+        (bounds.h - 200.0).abs() < 1e-3,
+        "height should be 200 (aspect unlocked)"
+    );
 }
 
 #[test]
@@ -623,7 +626,10 @@ fn image_stamp_resize_bounds_all_corners_aspect_locked() {
             MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 100.0, 50.0)),
             "tester",
         );
-        m.stamp_image = Some(egui::ColorImage::new([10, 5], vec![egui::Color32::WHITE; 50]));
+        m.stamp_image = Some(egui::ColorImage::new(
+            [10, 5],
+            vec![egui::Color32::WHITE; 50],
+        ));
 
         let target = match corner {
             Corner::TopLeft => Pt::new(-100.0, -100.0),
@@ -637,6 +643,11 @@ fn image_stamp_resize_bounds_all_corners_aspect_locked() {
 
         let bounds = m.bounds();
         let aspect = bounds.w / bounds.h;
-        assert!((aspect - 2.0).abs() < 1e-3, "aspect locked for {:?}: got {}", corner, aspect);
+        assert!(
+            (aspect - 2.0).abs() < 1e-3,
+            "aspect locked for {:?}: got {}",
+            corner,
+            aspect
+        );
     }
 }
