@@ -1121,9 +1121,8 @@ pub(crate) fn draw_inspector(
                             if resp.drag_stopped() || resp.lost_focus() {
                                 committed = true;
                             }
-                        }
-                    });
-                }
+                        };
+                });
 
                 // Lock toggle — always reachable since lock is the edit gate
                 // itself: you must be able to unlock a locked markup even when
@@ -1191,7 +1190,6 @@ pub(crate) fn draw_inspector(
                     }
                 }
             });
-        });
 
         ui.collapsing("Comments", |ui| {
             if m.comments.is_empty() {
