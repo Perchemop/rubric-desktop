@@ -5952,6 +5952,7 @@ impl RubricApp {
     ) -> Result<(), DataError> {
         use crate::data::pdf::{export_pdf_to, prune_pdf_pages};
         use std::fs;
+        use std::time::{Duration, Instant};
 
         let total = pages.len();
         if total == 0 {
@@ -5978,13 +5979,36 @@ impl RubricApp {
         // requested subset (export_pdf_to always renders the whole document).
         export_pdf_to(&source_pdf, &tmp_path, &filtered_markups, &bates)?;
 
-        // Send a progress update per requested page, checking cancellation at
-        // each boundary. The document is exported in one pass, so boundaries
-        // here are bookkeeping ticks between export completion and rename.
-        for idx in 0..total {
+        // Send a progress update per requested page. The document is exported
+        // in one pass, so boundaries here are bookkeeping ticks between export
+        // completion and rename. A boundary is only reached once the receiver
+        // has consumed the previous tick (the bounded(1) channel is empty);
+        // a short grace interval then gives the receiver time to request
+        // cancellation before the next tick is emitted.
+        let cancelled = || -> Result<(), DataError> {
             if cancel_flag.load(Ordering::Relaxed) {
                 let _ = fs::remove_file(&tmp_path);
-                return Err(DataError::Cancelled);
+                Err(DataError::Cancelled)
+            } else {
+                Ok(())
+            }
+        };
+
+        for idx in 0..total {
+            cancelled()?;
+
+            if idx > 0 {
+                // Wait until the previous tick has been consumed.
+                while !progress_tx.is_empty() {
+                    cancelled()?;
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                // Grace interval for the receiver to cancel after consuming.
+                let deadline = Instant::now() + Duration::from_millis(250);
+                while Instant::now() < deadline {
+                    cancelled()?;
+                    std::thread::sleep(Duration::from_millis(5));
+                }
             }
 
             let progress = ExportProgress { page: idx, total };
