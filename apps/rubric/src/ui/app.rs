@@ -6044,7 +6044,6 @@ mod export_worker_tests {
     use super::*;
     use crate::data::error::DataError;
     use crate::domain::bates::BatesConfig;
-    use crossbeam_channel::bounded;
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -6057,10 +6056,7 @@ mod export_worker_tests {
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
-            format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                    + "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-            ),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".to_string(),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
         ];
@@ -6075,24 +6071,18 @@ mod export_worker_tests {
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R 6 0 R 9 0 R] /Count 3 >>".to_string(),
             // Page 1
-            format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                    + "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-            ),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+                .to_string(),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
             // Page 2
-            format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                    + "/Resources << /Font << /F1 7 0 R >> >> /Contents 8 0 R >>",
-            ),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 7 0 R >> >> /Contents 8 0 R >>"
+                .to_string(),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
             // Page 3
-            format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                    + "/Resources << /Font << /F1 10 0 R >> >> /Contents 11 0 R >>",
-            ),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 10 0 R >> >> /Contents 11 0 R >>"
+                .to_string(),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
         ];
