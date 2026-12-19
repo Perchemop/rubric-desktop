@@ -547,5 +547,4 @@ mod tests {
             .expect_err("a missing PDF must fail the export background");
         assert!(matches!(err, DataError::Pdf(_)), "got {err:?}");
     }
-
 }
