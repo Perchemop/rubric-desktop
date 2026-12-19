@@ -2,37 +2,6 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [0.8.2] - 2026-12-15
-
-Released 2026-12-15 (tag v0.8.2, run 49511932583). Compare Project dialog
-(R-V02-02), diff CSV export, inspector accessibility labels.
-
-### Added
-
-- **P1 — compare dialog skeleton (PR #334)**: File > Compare Project... opens
-  a file picker filtered to `.rubric.json`, loads the chosen project and
-  computes a diff against the active document (`domain/diff.rs::diff_projects`),
-  with summary counts; an empty diff shows an explicit "No differences"
-  message.
-- **P2 — diff result rendering (PR #335)**: Added / Removed / Changed sections
-  grouped by page; rows show kind, author, subject and status (changed rows
-  also show before -> after status); clicking a row jumps to that page and
-  selects the markup when it still exists; Esc closes the dialog; AccessKit
-  labels on dialog and rows; removed rows report that the markup no longer
-  exists in the current project.
-- **P3 — diff CSV export (PR #336)**: `data/export.rs::write_diff_csv` writes
-  the diff as an RFC 4180 CSV via an atomic temp-file write (same pattern as
-  `write_quantities_csv`); columns:
-  `change,page,kind,author,subject,status_before,status_after,id`. Library API
-  this release; the dialog button wiring is a follow-up slice.
-
-### Fixed
-
-- **P4 — inspector accessibility labels**: project name and document title
-  fields, layer name field, batch-status and fill-mode combos, dash-pattern
-  combo, and opacity/stroke-width sliders are named for screen readers
-  (egui_kittest accessibility check passes without disabling it).
-
 ## [0.8.6] - 2026-12-19
 
 Released 2026-12-19 (tag v0.8.6, run 50472581233). egui 0.38 compatibility fixes for snapshot tests and CI; image stamps (gap #12 complete).
@@ -69,43 +38,69 @@ Released 2026-12-16 (tag v0.8.4, run 49773997297). Makes measurements trustworth
 - **P2 — live measure value badge (PR #354)**: while a measure draft is in progress, a badge near the cursor shows the live value in the page's display unit (length, perimeter, area, or angle) — gap #13 part 1.
 - **P3 — %DATE% tokens in custom stamps (PR #350)**: a custom stamp's text may contain the literal token `%DATE%`, which renders as the stamp's creation date (UTC, YYYY-MM-DD) on the canvas and in exported pages. The stored text keeps the token, so old project files load unchanged (backwards compatible by construction) and the 32-character validation limit still applies to the raw text including the token — gap #12 part 2.
 
-## [Unreleased]
+## [0.8.3] - 2026-12-15
 
-### v0.8.3
+Released 2026-12-15 (tag v0.8.3, release published 2026-12-15). Wires the
+diff CSV export into the Compare Project dialog, hardens the Markups List
+export, and ships the custom text stamp (gap #12 part 1).
 
-v0.8.3 work in progress (spec: docs/specs/v0.8.3-release.spec.md). Wires the
-Compare Project diff CSV export into the dialog, hardens the Markups List
-export, and adds custom text stamps.
-
-#### Added
+### Added
 
 - **P1 — compare dialog CSV export button (PR #342)**: the Compare Project
   dialog gains an **Export diff CSV...** button, enabled whenever a diff
-  loaded and is non-empty. It writes via the existing
+  is loaded and non-empty. It writes via the existing
   `data/export.rs::write_diff_csv` (atomic temp-file write, RFC 4180,
   columns: `change,page,kind,author,subject,status_before,status_after,id`)
   through an rfd save dialog defaulting to `rubric-diff.csv`; the status
   message names the file only, never the full path (NFR2). Covered by a
-  kittest click-through that asserts the written bytes equal `write_diff_csv`
-  output for the same diff and that the button is hidden for an empty diff
-  or a load error.
-- **P3 — custom text stamps (pending)**: stamps gain a user-text variant
-  (`StampPreset::Custom`, up to 32 characters) alongside the five built-in
-  presets, drawn in the preset's amber; serialization stays
-  backwards-compatible with 0.8.2 project files.
+  kittest click-through asserting the written bytes equal `write_diff_csv`
+  output for the same diff; the button is hidden for an empty diff or a
+  load error.
+- **P3 — custom text stamps (PR #346)**: stamps gain a user-text variant
+  (`StampPreset::Custom`, up to 32 characters, validated) alongside the
+  five built-in presets, with a text field in the stamp picker, amber
+  rendering, and backwards-compatible serialization (0.8.2 project files
+  load unchanged).
+- **P4 — a11y**: a11y folded into each implementation slice; new widgets
+  ship AccessKit-labelled.
 
-#### Changed
+### Changed
 
-- **P2 — Markups List export hardening (pending)**: the panel's filtered-view
-  CSV export moves to the shared atomic `data/export.rs` writer pattern; the
-  status message will stop showing the full path (NFR2 fix). Columns are
-  unchanged: `Page,Kind,Author,Subject,Status,Measurement,Comments`.
+- **P2 — Markups List export hardening (PR #343)**: the panel's
+  filtered-view CSV export moved to the shared atomic `data/export.rs`
+  writer pattern; the status message shows the file name only, never the
+  full path (NFR2). Columns unchanged:
+  `Page,Kind,Author,Subject,Status,Measurement,Comments`.
+## [0.8.2] - 2026-12-15
 
-#### Fixed
+Released 2026-12-15 (tag v0.8.2, run 49511932583). Compare Project dialog
+(R-V02-02), diff CSV export, inspector accessibility labels.
 
-- **P4 — a11y**: a11y is folded into each implementation slice; every new
-  widget ships AccessKit-labelled (P1's kittest covers the button through the
-  AccessKit tree; P2/P3 workers label their own widgets).
+### Added
+
+- **P1 — compare dialog skeleton (PR #334)**: File > Compare Project... opens
+  a file picker filtered to `.rubric.json`, loads the chosen project and
+  computes a diff against the active document (`domain/diff.rs::diff_projects`),
+  with summary counts; an empty diff shows an explicit "No differences"
+  message.
+- **P2 — diff result rendering (PR #335)**: Added / Removed / Changed sections
+  grouped by page; rows show kind, author, subject and status (changed rows
+  also show before -> after status); clicking a row jumps to that page and
+  selects the markup when it still exists; Esc closes the dialog; AccessKit
+  labels on dialog and rows; removed rows report that the markup no longer
+  exists in the current project.
+- **P3 — diff CSV export (PR #336)**: `data/export.rs::write_diff_csv` writes
+  the diff as an RFC 4180 CSV via an atomic temp-file write (same pattern as
+  `write_quantities_csv`); columns:
+  `change,page,kind,author,subject,status_before,status_after,id`. Library API
+  this release; the dialog button wiring is a follow-up slice.
+
+### Fixed
+
+- **P4 — inspector accessibility labels**: project name and document title
+  fields, layer name field, batch-status and fill-mode combos, dash-pattern
+  combo, and opacity/stroke-width sliders are named for screen readers
+  (egui_kittest accessibility check passes without disabling it).
 
 ## [0.8.1] - 2026-12-14
 
