@@ -392,7 +392,7 @@ pub(crate) fn render_page_to_png_bytes(
 
     // Encode PNG.
     let mut rgba = image::RgbaImage::new(img.resolution()[0] as u32, img.resolution()[1] as u32);
-    for (i, chunk) in img.as_raw().chunks_exact(4).enumerate() {
+    for (i, chunk) in img.as_raw().as_chunks::<4>().0.iter().enumerate() {
         let x = (i % img.resolution()[0]) as u32;
         let y = (i / img.resolution()[0]) as u32;
         rgba.put_pixel(x, y, image::Rgba([chunk[0], chunk[1], chunk[2], chunk[3]]));
