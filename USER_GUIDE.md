@@ -172,8 +172,14 @@ export with the file name and row count (never the full path).
 ## 6. Exporting (the source PDF is never modified)
 
 **Flattened PDF.** File ▸ Export PDF… bakes your markups onto a copy of the
-source PDF, including any Bates stamps. Choose "Export Page to PDF…" for one
-page or "Export All Pages to PDF…" for the whole document.
+source PDF, including any Bates stamps. Choose "Export Page to PDF…"
+(`Ctrl+Alt+E`) for one page or "Export All Pages to PDF…" (`Ctrl+Shift+E`)
+for the whole document. Multi-page exports run on a background worker: a
+progress dialog shows the current page and a progress bar while the UI stays
+responsive, and a **Cancel** button (or `Esc`) stops the export at the next
+page boundary and removes any partial output, leaving no file behind. When
+the export finishes the status bar confirms the written file; if it fails,
+the status bar names the reason.
 
 **Page image.** File ▸ Export Page Image… renders the current page with its
 markups to a PNG.
@@ -211,6 +217,7 @@ Open Help ▸ Keyboard Shortcuts… for the full list. The most used:
 
 - `Ctrl+O` Open · `Ctrl+S` Save · `Ctrl+Shift+S` Save As
 - `Ctrl+I` Import PDF · `Ctrl+P` Print
+- `Ctrl+Shift+E` Export All Pages to PDF · `Ctrl+Alt+E` Export Page to PDF
 - `Ctrl+Z` Undo · `Ctrl+Y` Redo · `Ctrl+A` Select All · `Del` Delete
 - `Ctrl+D` Duplicate · `Ctrl+C` / `Ctrl+V` Copy / Paste Properties
 - `Ctrl++` / `Ctrl+-` / `Ctrl+0` Zoom In / Out / Fit Page
