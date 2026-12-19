@@ -873,9 +873,8 @@ pub(crate) fn draw_inspector(
                                     }
                                 }
                             }
-                            }
                         }
-                            if m.custom_stamp.is_some() {
+                        if m.custom_stamp.is_some() {
                                 ui.small("Custom text replaces the preset's word or glyph");
                             }
                         }
@@ -1190,6 +1189,7 @@ pub(crate) fn draw_inspector(
                     }
                 }
             });
+        });
 
         ui.collapsing("Comments", |ui| {
             if m.comments.is_empty() {
