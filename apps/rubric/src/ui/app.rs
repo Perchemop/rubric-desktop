@@ -533,6 +533,8 @@ pub struct RubricApp {
     pub(crate) last_disk_scan: Option<Instant>,
     /// Cache of rendered PDF page textures, keyed by cache PNG path.
     pub(crate) page_textures: HashMap<String, TextureHandle>,
+    /// Cache of image stamp textures, keyed by absolute image file path.
+    pub(crate) image_stamp_textures: HashMap<String, TextureHandle>,
     /// Cache keys whose page render failed this project session. Poisoned so a
     /// failed background render is not attempted again on every repaint frame.
     pub(crate) failed_page_textures: HashSet<String>,
@@ -781,6 +783,7 @@ impl RubricApp {
             started_at: Instant::now(),
             last_disk_scan: None,
             page_textures: HashMap::new(),
+            image_stamp_textures: HashMap::new(),
             failed_page_textures: HashSet::new(),
             thumb_cache: pages::ThumbCache::default(),
             canvas_bg_pending: Default::default(),

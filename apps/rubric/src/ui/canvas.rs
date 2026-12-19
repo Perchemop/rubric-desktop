@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Sense, Ui, Vec2};
+use image;
 use uuid::Uuid;
 
 use crate::data::pdf::find_text_line_at_point_cached;
@@ -191,6 +192,33 @@ fn ink_stroke_ok(strokes: &[Vec<Pt>]) -> bool {
         .map(|w| w[0].distance(w[1]))
         .sum();
     point_count >= 2 && (point_count >= 3 || total_len >= 1.0)
+}
+
+/// Load an image file into an egui texture. Used for image stamps (v0.8.6 P1).
+/// Returns a fallback 1x1 white texture on any failure so the UI never panics.
+fn load_image_texture(ctx: &egui::Context, path: &str) -> egui::TextureHandle {
+    match image::open(path) {
+        Ok(img) => {
+            let img = img.to_rgba8();
+            let size = [img.width() as usize, img.height() as usize];
+            let pixels = img.into_raw();
+            let color_image = egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
+            ctx.load_texture(
+                format!("image_stamp:{}", path),
+                color_image,
+                egui::TextureOptions::LINEAR,
+            )
+        }
+        Err(_) => {
+            // Fallback: 1x1 white pixel so the UI stays coherent.
+            let white = egui::ColorImage::new([1, 1], vec![egui::Color32::WHITE]);
+            ctx.load_texture(
+                format!("image_stamp:fallback:{}", path),
+                white,
+                egui::TextureOptions::LINEAR,
+            )
+        }
+    }
 }
 
 /// egui temp key for the custom stamp tool draft shared with the inspector
@@ -532,7 +560,9 @@ fn calibration_segment_ok(points: f32) -> bool {
 }
 
 /// Draw a single markup.
+#[allow(clippy::too_many_arguments)]
 fn draw_markup(
+    ui: &Ui,
     painter: &Painter,
     origin: Pos2,
     pan: Vec2,
@@ -540,6 +570,7 @@ fn draw_markup(
     m: &Markup,
     show_measurements: bool,
     page: &crate::domain::Page,
+    image_stamp_textures: &mut std::collections::HashMap<String, egui::TextureHandle>,
 ) {
     let style = m.style;
     let stroke_c = to_color32(style.stroke);
@@ -957,6 +988,23 @@ fn draw_markup(
                         painter.add(egui::Shape::line(vec![a, b], stroke));
                         painter.add(egui::Shape::line(vec![c2, d], stroke));
                     }
+                    StampPreset::Image => {
+                        // Image stamp (v0.8.6 P1): load texture from cache or file.
+                        if let Some(StampContent::Image { path }) = content {
+                            let tex = image_stamp_textures
+                                .entry(path.clone())
+                                .or_insert_with(|| load_image_texture(ui.ctx(), &path));
+                            painter.image(
+                                tex.id(),
+                                sr,
+                                egui::Rect::from_min_max(
+                                    egui::Pos2::new(0.0, 0.0),
+                                    egui::Pos2::new(1.0, 1.0),
+                                ),
+                                egui::Color32::WHITE,
+                            );
+                        }
+                    }
                     _ => {
                         let glyph = drawn;
                         let mut font_size = (sr.height() * 0.4).clamp(8.0, 64.0);
@@ -1052,6 +1100,7 @@ pub(crate) fn draw_canvas(
     draw_state: &mut super::app::DrawState,
     last_page_pos: &mut Option<Pt>,
     page_textures: &mut std::collections::HashMap<String, egui::TextureHandle>,
+    image_stamp_textures: &mut std::collections::HashMap<String, egui::TextureHandle>,
     failed_page_textures: &mut std::collections::HashSet<String>,
     bg_error: &mut Option<String>,
     worker: Option<&crate::data::render_worker::RenderWorker>,
@@ -1438,6 +1487,7 @@ pub(crate) fn draw_canvas(
         .unwrap_or_default();
     for m in &paint_order {
         draw_markup(
+            ui,
             &painter,
             origin,
             pan,
@@ -1445,6 +1495,7 @@ pub(crate) fn draw_canvas(
             m,
             project.settings.show_measurements,
             &page,
+            image_stamp_textures,
         );
     }
 

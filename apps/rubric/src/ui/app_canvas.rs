@@ -21,6 +21,7 @@ pub(crate) fn draw_canvas_panel(app: &mut RubricApp, ui: &mut Ui) {
             &mut app.draw,
             &mut app.last_page_pos,
             &mut app.page_textures,
+            &mut app.image_stamp_textures,
             &mut app.failed_page_textures,
             &mut app.bg_error,
             app.render_worker.as_ref(),

@@ -348,6 +348,13 @@ pub struct Markup {
     /// serde default, so v0.8.2 projects deserialize unchanged.
     #[serde(default)]
     pub custom_stamp: Option<String>,
+    /// File path for an image stamp (v0.8.6 spec: image stamps).
+    ///
+    /// Only meaningful when [`Markup::kind`] is [`MarkupKind::Stamp`] and
+    /// `stamp` is `Some(StampPreset::Image)`. The path is stored as a string
+    /// so it serializes compatibly; renderers load the image at draw time.
+    #[serde(default)]
+    pub image_stamp_path: Option<String>,
     pub created: DateTime<Utc>,
     pub modified: DateTime<Utc>,
 }
@@ -377,6 +384,7 @@ impl Markup {
             measurement: None,
             stamp: None,
             custom_stamp: None,
+            image_stamp_path: None,
             created: now,
             modified: now,
         }
@@ -405,16 +413,31 @@ impl Markup {
         self
     }
 
-    /// What this markup's stamp draws (v0.8.3 spec R6-R8).
+    /// Attach an image file path to an image stamp (builder form).
+    ///
+    /// Only meaningful when the markup's kind is [`MarkupKind::Stamp`] and
+    /// `stamp` is `Some(StampPreset::Image)`.
+    pub fn with_image_stamp(mut self, path: String) -> Self {
+        self.image_stamp_path = Some(path);
+        self
+    }
+
+    /// What this markup's stamp draws (v0.8.3 spec R6-R8, v0.8.6 image stamps).
     ///
     /// Custom text wins over the built-in preset when both are set (the
     /// custom-text stamp keeps its `stamp` marker); otherwise the preset's
-    /// word or glyph is drawn. `None` when no stamp is attached at all.
+    /// word or glyph is drawn. For `StampPreset::Image`, returns an
+    /// `Image` variant with the stored file path. `None` when no stamp is
+    /// attached at all.
     pub fn stamp_content(&self) -> Option<StampContent> {
         if let Some(text) = &self.custom_stamp {
             return Some(StampContent::Custom { text: text.clone() });
         }
-        self.stamp.map(StampContent::from_preset)
+        match self.stamp {
+            Some(StampPreset::Image) => self.image_stamp_path.clone().map(StampContent::image),
+            Some(preset) => Some(StampContent::from_preset(preset)),
+            None => None,
+        }
     }
 
     /// Tight bounding box in page points.
