@@ -993,7 +993,7 @@ fn draw_markup(
                         if let Some(StampContent::Image { path }) = content {
                             let tex = image_stamp_textures
                                 .entry(path.clone())
-                                .or_insert_with(|| load_image_texture(ui.ctx(), path));
+                                .or_insert_with(|| load_image_texture(ui.ctx(), &path));
                             painter.image(
                                 tex.id(),
                                 sr,
