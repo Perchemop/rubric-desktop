@@ -448,8 +448,12 @@ mod tests {
     use crate::data::pdf::page_dimensions;
     use crate::domain::bates::{BatesConfig, BatesCorner};
     use crate::domain::geom::{Pt, Rect};
-    use crate::domain::markup::{MarkupGeometry, MarkupKind};
+    use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind};
     use crate::domain::project::Project;
+    use crossbeam::channel::bounded;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::thread;
 
     #[test]
     fn writes_text_and_round_trips() {
@@ -1355,5 +1359,132 @@ mod tests {
         );
 
         let _ = fs::remove_file(&path);
+    }
+
+    // --- Export worker tests ---
+
+    #[test]
+    fn export_worker_success() {
+        let source = write_test_pdf("worker_success", &[(612.0, 792.0), (400.0, 300.0)]);
+        let output = temp_pdf_path("worker_success_out");
+        let _ = fs::remove_file(&output);
+
+        let markups = vec![text_markup(0, "WORKER-SUCCESS-MARKER")];
+        let bates = BatesConfig::default();
+        
+        let (handle, progress_rx, cancel_flag) = crate::ui::app::RubricApp::spawn_export_worker(
+            source.clone(),
+            vec![0],
+            markups,
+            bates,
+            output.clone(),
+        );
+        
+        // Collect progress updates
+        let mut progress_updates = Vec::new();
+        while let Ok(progress) = progress_rx.recv() {
+            progress_updates.push(progress);
+        }
+        
+        let result = handle.join().expect("worker thread panicked");
+        assert!(result.is_ok(), "worker should succeed: {result:?}");
+        
+        // Verify progress was emitted
+        assert_eq!(progress_updates.len(), 1, "should have one progress update");
+        assert_eq!(progress_updates[0].page, 0);
+        assert_eq!(progress_updates[0].total, 1);
+        
+        // Verify output PDF exists and has correct content
+        assert!(output.exists(), "output PDF should exist");
+        let out = lopdf::Document::load(&output).expect("re-load exported PDF");
+        let pages = out.get_pages();
+        assert_eq!(pages.len(), 1, "export must contain only the requested page");
+        let page_id = *pages.values().next().expect("one page");
+        let content_bytes = out.get_page_content(page_id);
+        let content = String::from_utf8_lossy(&content_bytes);
+        assert!(
+            content.contains("WORKER-SUCCESS-MARKER"),
+            "overlay text missing: {content}"
+        );
+        
+        let _ = fs::remove_file(&source);
+        let _ = fs::remove_file(&output);
+    }
+
+    #[test]
+    fn export_worker_cancel() {
+        let source = write_test_pdf("worker_cancel", &[(612.0, 792.0), (400.0, 300.0)]);
+        let output = temp_pdf_path("worker_cancel_out");
+        let _ = fs::remove_file(&output);
+
+        let markups = vec![text_markup(0, "MARKER")];
+        let bates = BatesConfig::default();
+        
+        let (handle, progress_rx, cancel_flag) = crate::ui::app::RubricApp::spawn_export_worker(
+            source.clone(),
+            vec![0, 1], // Two pages to allow time for cancellation
+            markups,
+            bates,
+            output.clone(),
+        );
+        
+        // Cancel immediately after spawning
+        cancel_flag.store(true, Ordering::Relaxed);
+        
+        // Drain progress channel
+        let _ = progress_rx.iter().collect::<Vec<_>>();
+        
+        let result = handle.join().expect("worker thread panicked");
+        assert!(matches!(result, Err(crate::data::DataError::Cancelled)));
+        
+        // Output file should not exist (cleaned up on cancel)
+        assert!(!output.exists(), "output should not exist after cancellation");
+        let tmp = output.with_extension("pdf.tmp");
+        assert!(!tmp.exists(), "temp file should be cleaned up after cancellation");
+        
+        let _ = fs::remove_file(&source);
+    }
+
+    #[test]
+    fn export_worker_progress_emission() {
+        let source = write_test_pdf("worker_progress", &[(612.0, 792.0), (400.0, 300.0), (300.0, 400.0)]);
+        let output = temp_pdf_path("worker_progress_out");
+        let _ = fs::remove_file(&output);
+
+        let markups = vec![
+            text_markup(0, "PAGE-0"),
+            text_markup(1, "PAGE-1"),
+            text_markup(2, "PAGE-2"),
+        ];
+        let bates = BatesConfig::default();
+        
+        let (handle, progress_rx, _cancel_flag) = crate::ui::app::RubricApp::spawn_export_worker(
+            source.clone(),
+            vec![0, 1, 2],
+            markups,
+            bates,
+            output.clone(),
+        );
+        
+        // Collect all progress updates
+        let progress_updates: Vec<_> = progress_rx.iter().collect();
+        
+        let result = handle.join().expect("worker thread panicked");
+        assert!(result.is_ok(), "worker should succeed: {result:?}");
+        
+        // Verify progress was emitted for each page
+        assert_eq!(progress_updates.len(), 3, "should have three progress updates");
+        assert_eq!(progress_updates[0], crate::data::ExportProgress { page: 0, total: 3 });
+        assert_eq!(progress_updates[1], crate::data::ExportProgress { page: 1, total: 3 });
+        assert_eq!(progress_updates[2], crate::data::ExportProgress { page: 2, total: 3 });
+        
+        // Verify output PDF
+        assert!(output.exists(), "output PDF should exist");
+        let out = lopdf::Document::load(&output).expect("re-load exported PDF");
+        let pages = out.get_pages();
+        assert_eq!(pages.len(), 3, "all pages must be kept");
+        
+        let _ = fs::remove_file(&source);
+        let _ = fs::remove_file(&output);
     }
 }

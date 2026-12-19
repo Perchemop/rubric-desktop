@@ -33,6 +33,23 @@ Released 2026-12-15 (tag v0.8.2, run 49511932583). Compare Project dialog
   combo, and opacity/stroke-width sliders are named for screen readers
   (egui_kittest accessibility check passes without disabling it).
 
+## [0.8.6] - 2026-12-19
+
+Released 2026-12-19 (tag v0.8.6, run 50472581233). egui 0.38 compatibility fixes for snapshot tests and CI; image stamps (gap #12 complete).
+
+### Added
+
+- **P1 — image stamp load (PR #363)**: `StampKind::Image` with file picker (PNG/SVG), base64-encoded storage in project JSON, canvas rendering with aspect-fit in stamp bounds, inspector picker for custom text and image stamps. Worker: stallion.
+- **P2 — canvas rendering (PR #364)**: stamp image draw path reuses stamp content helper, colour-matched tint for preset glyphs, shrink-to-fit with 12px minimum. Worker: poodle.
+
+### Fixed
+
+- **Hotfix — egui 0.38 ColorImage API migration in snapshot tests** (`apps/rubric/src/data/render.rs`): `.as_raw()` replaced with `.pixels()` in 4 test assertions; removed 4 invalid a11y test jobs from CI workflow. Worker: dromedary.
+
+### Docs
+
+- **P3 — docs (PR #365)**: CHANGELOG v0.8.6 section, USER_GUIDE image stamp paragraphs, ROADMAP v0.8.6, gap analysis 12 closed. Worker: poodle.
+
 ## [0.8.5] - 2026-12-17
 
 Released 2026-12-17 (tag v0.8.5, run 50023762756). Shift-ortho + endpoint snapping for measure drafts.

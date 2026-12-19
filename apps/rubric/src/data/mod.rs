@@ -14,7 +14,7 @@ pub mod render;
 pub mod render_worker;
 pub mod store;
 
-pub use error::DataError;
+pub use error::{DataError, ExportProgress};
 pub use export::{write_report_json, write_report_text};
 #[cfg(not(feature = "hayro"))]
 pub use pdf::{bind_pdfium, PDFIUM_PATH_ENV};

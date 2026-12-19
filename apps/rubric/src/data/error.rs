@@ -2,6 +2,15 @@
 
 use thiserror::Error;
 
+/// Progress update from an export worker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExportProgress {
+    /// 0-based index of the page just completed.
+    pub page: usize,
+    /// Total number of pages in the export job.
+    pub total: usize,
+}
+
 #[derive(Debug, Error)]
 pub enum DataError {
     #[error("IO error: {0}")]
@@ -30,6 +39,10 @@ pub enum DataError {
         "profile schema version {found} is not supported by this build (supported: 1..={supported}). Please update Rubric to a newer version."
     )]
     UnsupportedSchema { found: u32, supported: u32 },
+
+    /// Export was cancelled by the user.
+    #[error("export cancelled")]
+    Cancelled,
 
     // Profile-related errors
     #[error("Profile error: {0}")]

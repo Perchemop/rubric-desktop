@@ -31,36 +31,37 @@ numbers; it is retained only as a manual-override hook
 Releases before v0.8.1 predate local metering, so they stay at honest zero.
 The 0.8.2 release window is recorded in
 `scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.2"]`,
-v0.8.1 publish 2026-12-14T11:55:03Z → v0.8.2 publish 2026-12-15T10:01:10Z).
+v0.8.1 publish 2026-12-14T11:55:03Z -> v0.8.2 publish 2026-12-15T10:01:10Z).
 The 0.8.3 release window is recorded in
 `scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.3"]`,
-v0.8.2 publish 2026-12-15T10:01:10Z → v0.8.3 publish 2026-12-15T12:18:42Z).
+v0.8.2 publish 2026-12-15T10:01:10Z -> v0.8.3 publish 2026-12-15T12:18:42Z).
 The 0.8.4 release window is recorded in
 `scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.4"]`,
-v0.8.3 publish 2026-12-15T12:18:42Z → v0.8.4 publish 2026-12-16T10:34:30Z).
+v0.8.3 publish 2026-12-15T12:18:42Z -> v0.8.4 publish 2026-12-16T10:34:30Z).
 The 0.8.5 release window is recorded in
 `scripts/measure-token-usage.py` (`RELEASE_WINDOWS["0.8.5"]`,
-v0.8.4 publish 2026-12-16T10:34:30Z → v0.8.5 publish 2026-12-17T10:29:21Z).
+v0.8.4 publish 2026-12-16T10:34:30Z -> v0.8.5 publish 2026-12-17T10:29:21Z).
 
 ## Releases
 
 || Version | Date | Tokens this release | Tokens cumulative | Notes ||
 ||---|---|---:|---:|---|
-|| v0.3.0 | 2026-11-06 | 0 | 0 | Migrated from `docs/tokens.json`; metering not yet wired — honest zero |
-|| v0.4.10 | 2026-11-16 | 0 | 0 | Migrated from `docs/tokens.json`; metering not yet wired — honest zero |
-|| v0.5.0 | 2026-11-23 | 0 | 0 | Release published; metering not yet wired — honest zero |
-|| v0.5.1 | 2026-11-28 | 0 | 0 | Release published; metering not yet wired — honest zero |
-|| v0.6.0 | 2026-11-29 | 0 | 0 | P1-9–P1-12 audit fixes + F-606 profile infrastructure; metering not yet wired — honest zero |
-|| v0.6.1 | 2026-11-30 | 0 | 0 | Update-download manifest-signature verification (security) + dependency bumps; metering not yet wired — honest zero |
-|| v0.7.0 | 2026-12-04 | 0 | 0 | F-607 Panel Docking & Splitting + F-608 Toolbar Customization + portable self-replace install (Linux); metering not yet wired — honest zero |
-|| v0.8.0 | 2026-12-13 | 0 | 0 | Metering not yet wired — honest zero |
-|| v0.8.1 | 2026-12-14 | 49_203_824 | 49_203_824 | First release with local metering: per-message `token_usage` from the agent runtime's session store (`scripts/measure-token-usage.py 0.8.1`), window v0.8.0→v0.8.1, project sessions (coordinator + swarm worker) |
-|| v0.8.2 | 2026-12-15 | 55_684_541 | 106_225_385 | Compare Project dialog (R-V02-02), diff CSV export, inspector a11y labels. Measured via `scripts/measure-token-usage.py 0.8.2`, window v0.8.1→v0.8.2, project sessions (coordinator + hare + vole) |
-|| v0.8.3 | 2026-12-15 | 85_364_326 | 201_518_981 | Compare-dialog CSV export button, markups-list export hardening, custom text stamps. Measured via `scripts/measure-token-usage.py 0.8.3`, window v0.8.2→v0.8.3, project sessions (coordinator + dragon + humpback) |
-|| v0.8.4 | 2026-12-16 | 303_407_533 | 504_926_514 | Unscaled-page measure prompt, live measure value badge, %DATE% stamp tokens. Measured via `scripts/measure-token-usage.py 0.8.4`, window v0.8.3→v0.8.4, project sessions (coordinator + guppy + nautilus + hatchling) |
-|| v0.8.5 | 2026-12-17 | 78_810_796 | 583_737_310 | Shift-ortho + endpoint snapping for measure drafts. Measured via `scripts/measure-token-usage.py 0.8.5`, window v0.8.4→v0.8.5, project sessions (coordinator + calf) |
+|| v0.3.0 | 2026-11-06 | 0 | 0 | Migrated from `docs/tokens.json`; metering not yet wired -> honest zero |
+|| v0.4.10 | 2026-11-16 | 0 | 0 | Migrated from `docs/tokens.json`; metering not yet wired -> honest zero |
+|| v0.5.0 | 2026-11-23 | 0 | 0 | Release published; metering not yet wired -> honest zero |
+|| v0.5.1 | 2026-11-28 | 0 | 0 | Release published; metering not yet wired -> honest zero |
+|| v0.6.0 | 2026-11-29 | 0 | 0 | P1-9->P1-12 audit fixes + F-606 profile infrastructure; metering not yet wired -> honest zero |
+|| v0.6.1 | 2026-11-30 | 0 | 0 | Update-download manifest-signature verification (security) + dependency bumps; metering not yet wired -> honest zero |
+|| v0.7.0 | 2026-12-04 | 0 | 0 | F-607 Panel Docking & Splitting + F-608 Toolbar Customization + portable self-replace install (Linux); metering not yet wired -> honest zero |
+|| v0.8.0 | 2026-12-13 | 0 | 0 | Metering not yet wired -> honest zero |
+|| v0.8.1 | 2026-12-14 | 49_203_824 | 49_203_824 | First release with local metering: per-message `token_usage` from the agent runtime's session store (`scripts/measure-token-usage.py 0.8.1`), window v0.8.0->v0.8.1, project sessions (coordinator + swarm worker) |
+|| v0.8.2 | 2026-12-15 | 55_684_541 | 106_225_385 | Compare Project dialog (R-V02-02), diff CSV export, inspector a11y labels. Measured via `scripts/measure-token-usage.py 0.8.2`, window v0.8.1->v0.8.2, project sessions (coordinator + hare + vole) |
+|| v0.8.3 | 2026-12-15 | 85_364_326 | 201_518_981 | Compare-dialog CSV export button, markups-list export hardening, custom text stamps. Measured via `scripts/measure-token-usage.py 0.8.3`, window v0.8.2->v0.8.3, project sessions (coordinator + dragon + humpback) |
+|| v0.8.4 | 2026-12-16 | 303_407_533 | 504_926_514 | Unscaled-page measure prompt, live measure value badge, %DATE% stamp tokens. Measured via `scripts/measure-token-usage.py 0.8.4`, window v0.8.3->v0.8.4, project sessions (coordinator + guppy + nautilus + hatchling) |
+|| v0.8.5 | 2026-12-17 | 78_810_796 | 583_737_310 | Shift-ortho + endpoint snapping for measure drafts. Measured via `scripts/measure-token-usage.py 0.8.5`, window v0.8.4->v0.8.5, project sessions (coordinator + calf) |
+|| v0.8.6 | 2026-12-19 | 467_067_444 | 1_078_794_163 | egui 0.38 compatibility fixes for snapshot tests and CI; image stamps (gap #12 complete). Measured via `scripts/measure-token-usage.py 0.8.6`, window v0.8.5->v0.8.6, project sessions (coordinator + stallion + poodle + dromedary) |
 
-Ledger updated 2026-12-17: v0.8.5 recorded with measured 78,810,796 tokens. Earlier releases predate local
+Ledger updated 2026-12-19: v0.8.6 recorded with measured 467,067,444 tokens. Earlier releases predate local
 metering and remain honest zeros. No numbers were invented.
 
 ## Relationship to `docs/tokens.json`

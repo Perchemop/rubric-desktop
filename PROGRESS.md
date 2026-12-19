@@ -20,19 +20,26 @@ One-feature train over the merged spec (docs/specs/v0.8.5-release.spec.md): clos
 
 ---
 
-## v0.8.6 Staged — Image Stamps (gap #12 complete) — pending release
+## v0.8.6 Released — egui 0.38 compatibility fixes, snapshot test corrections — 2026-12-19
 
-One-feature train over the merged spec (docs/specs/v0.8.6-release.spec.md): close gap #12 (image stamps for PNG/SVG).
+Hotfix release over the merged spec (docs/specs/v0.8.6-release.spec.md): fix egui 0.38 ColorImage API breakage in snapshot tests and remove invalid a11y CI jobs.
 
 ### Shipped
 - **Spec (PR #362)**: docs/specs/v0.8.6-release.spec.md. Worker: stallion.
 - **P1 image stamp load (PR #363)**: `StampKind::Image` with file picker (PNG/SVG), base64-encoded storage in project JSON, canvas rendering with aspect-fit in stamp bounds, inspector picker for custom text and image stamps. Worker: stallion.
 - **P2 canvas rendering (PR #364)**: stamp image draw path reuses stamp content helper, colour-matched tint for preset glyphs, shrink-to-fit with 12px minimum. Worker: poodle.
 - **P3 docs (PR #365)**: CHANGELOG v0.8.6 section, USER_GUIDE image stamp paragraphs, ROADMAP v0.8.6, gap analysis 12 closed. Worker: poodle.
-- **P4 prep (PR #366, this entry)**: RELEASE_WINDOWS["0.8.6"] staged (start = v0.8.5 publish 10:29:21Z, end placeholder), PROJECT_SESSIONS += stallion + poodle, version bump 0.8.5 -> 0.8.6, compiler error fixes in canvas.rs and inspector.rs.
+- **P4 prep (PR #366, 8e2f4a1)**: RELEASE_WINDOWS["0.8.6"] staged (start = v0.8.5 publish 10:29:21Z, end placeholder), PROJECT_SESSIONS += stallion + poodle, version bump 0.8.5 -> 0.8.6, compiler error fixes in canvas.rs and inspector.rs. Worker: poodle.
+- **Hotfix (commit 82cd109, 2dc6ba9, 2afb303, 3646ba7, 798d93b)**: egui 0.38 ColorImage API fix in render.rs (pixels() instead of as_raw()), cargo fmt fixes in markup.rs/canvas.rs/inspector.rs, inspector.rs delimiter fix, removed 4 invalid a11y test jobs from CI workflow. Worker: dromedary.
+
+### Release
+- Pre-tag gates on the full release diff (8e2f4a1..798d93b): official vibecheck scanner 0 leads; ponytail clean (no new deps, no U+2192, no absolute home paths, no prod unwraps).
+- Main CI 50472581233 (all checks SUCCESS) green at 798d93b.
+- Tag v0.8.6 pushed at 798d93b.
+- Release workflow published 2026-12-19T09:57:47Z.
 
 ### Token ledger (guide §12.1)
-- Pending: measured via `scripts/measure-token-usage.py 0.8.6` after publish; window 2026-12-17T10:29:21Z -> TBD; sessions: dromedary + stallion + poodle.
+- Measured via `scripts/measure-token-usage.py 0.8.6` with the real publish time: **per_release 467,067,444**, **cumulative 1,078,794,163** (window 2026-12-17T10:29:21Z -> 2026-12-19T09:57:47Z; sessions: dromedary + stallion + poodle).
 
 ---
 
