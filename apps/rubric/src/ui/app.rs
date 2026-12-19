@@ -2,9 +2,12 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crossbeam_channel::{bounded, Receiver, Sender};
 use eframe::{App, CreationContext, Frame};
 use egui::{vec2, Pos2, TextureHandle, Ui, Vec2};
 
@@ -13,6 +16,7 @@ use crate::data::{
     save_prefs, save_project, save_recent,
 };
 use crate::data::error::{DataError, ExportProgress};
+use crate::domain::bates::BatesConfig;
 use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
@@ -22,11 +26,6 @@ use crate::domain::{
 };
 use crate::ui::{app_dialogs, canvas, pages, theme};
 use uuid::Uuid;
-
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::JoinHandle;
-
-use crossbeam::channel::{bounded, Receiver, Sender};
 
 /// User guide embedded at build time for Help ▸ User Guide. Baking it in
 /// means the guide works in a packaged binary, where a source-checkout
@@ -6045,7 +6044,7 @@ mod export_worker_tests {
     use super::*;
     use crate::data::error::{DataError, ExportProgress};
     use crate::domain::bates::BatesConfig;
-    use crossbeam::channel::bounded;
+    use crossbeam_channel::bounded;
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
