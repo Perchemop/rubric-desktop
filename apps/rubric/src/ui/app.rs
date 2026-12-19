@@ -457,54 +457,32 @@ impl RubricApp {
     pub fn apply_profile(&mut self, ctx: &egui::Context, name: &str) {
         let _ = (ctx, name);
     }
-    pub fn export_all_pages_to_pdf_action(&mut self) { /* implemented in app_menu */
-    }
-    pub fn export_current_page_to_pdf(&mut self) { /* implemented in app_menu */
-    }
-    pub fn export_page_image(&mut self) { /* implemented in app_menu */
-    }
-    pub fn fit_page(&mut self) { /* implemented in app_menu */
-    }
-    pub fn import_pdf_dialog(&mut self) { /* implemented in app_menu */
-    }
-    pub fn install_project(&mut self) { /* implemented in app_menu */
-    }
-    pub fn open_compare_dialog(&mut self) { /* implemented in app_menu */
-    }
-    pub fn open_project_path(&mut self) { /* implemented in app_menu */
-    }
-    pub fn print_page(&mut self) { /* implemented in app_menu */
-    }
-    pub fn report(&mut self) { /* implemented in app_menu */
-    }
-    pub fn report_export(&mut self) { /* implemented in app_menu */
-    }
-    pub fn save_project_action(&mut self) { /* implemented in app_menu */
-    }
-    pub fn save_project_as_action(&mut self) { /* implemented in app_menu */
-    }
-    pub fn select_all_on_page(&mut self) { /* implemented in app_menu */
-    }
-    pub fn select_tool(&mut self, tool: crate::domain::Tool) {
-        let _ = tool;
-    }
+    pub fn export_all_pages_to_pdf_action(&mut self) { /* implemented in app_menu */ }
+    pub fn export_current_page_to_pdf(&mut self) { /* implemented in app_menu */ }
+    pub fn export_page_image(&mut self) { /* implemented in app_menu */ }
+    pub fn fit_page(&mut self) { /* implemented in app_menu */ }
+    pub fn import_pdf_dialog(&mut self) { /* implemented in app_menu */ }
+    pub fn install_project(&mut self) { /* implemented in app_menu */ }
+    pub fn open_compare_dialog(&mut self) { /* implemented in app_menu */ }
+    pub fn open_project_path(&mut self) { /* implemented in app_menu */ }
+    pub fn print_page(&mut self) { /* implemented in app_menu */ }
+    pub fn report(&mut self) { /* implemented in app_menu */ }
+    pub fn report_export(&mut self) { /* implemented in app_menu */ }
+    pub fn save_project_action(&mut self) { /* implemented in app_menu */ }
+    pub fn save_project_as_action(&mut self) { /* implemented in app_menu */ }
+    pub fn select_all_on_page(&mut self) { /* implemented in app_menu */ }
+    pub fn select_tool(&mut self, tool: crate::domain::Tool) { let _ = tool; }
     pub fn set_high_contrast(&mut self, ctx: &egui::Context, enabled: bool) {
         self.high_contrast = enabled;
         crate::data::prefs::save_prefs(&crate::data::prefs::Prefs {
             high_contrast: Some(enabled),
             ..Default::default()
-        })
-        .ok();
+        }).ok();
     }
-    pub fn show_about(&mut self) { /* implemented in app_menu */
-    }
-    pub fn show_keyboard_shortcuts(&mut self) { /* implemented in app_menu */
-    }
-    pub fn show_user_guide(&mut self) { /* implemented in app_menu */
-    }
-    pub fn execute_toolbar_command(&mut self, cmd: &str) {
-        let _ = cmd;
-    }
+    pub fn show_about(&mut self) { /* implemented in app_menu */ }
+    pub fn show_keyboard_shortcuts(&mut self) { /* implemented in app_menu */ }
+    pub fn show_user_guide(&mut self) { /* implemented in app_menu */ }
+    pub fn execute_toolbar_command(&mut self, cmd: &str) { let _ = cmd; }
 }
 
 #[cfg(test)]
@@ -534,7 +512,39 @@ mod export_worker_tests {
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                    "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+            ),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+            format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
+        ];
+        pdf_bytes_from_objects(&objects)
+    }
+
+    /// Create a minimal valid PDF in memory (3 pages, empty).
+    fn fixture_pdf_3_pages() -> Vec<u8> {
+        let content = "";
+        let content_len = content.len();
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R 6 0 R 9 0 R] /Count 3 >>".to_string(),
+            // Page 1
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+            ),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+            format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
+            // Page 2
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                "/Resources << /Font << /F1 7 0 R >> >> /Contents 8 0 R >>"
+            ),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+            format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
+            // Page 3
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                "/Resources << /Font << /F1 10 0 R >> >> /Contents 11 0 R >>"
             ),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
@@ -570,7 +580,7 @@ mod export_worker_tests {
         bytes
     }
 
-    /// Write fixture PDF to temp file.
+    /// Write fixture PDF to temp file (1 page).
     fn write_fixture_pdf() -> PathBuf {
         let path = std::env::temp_dir().join(format!(
             "rubric_export_worker_{}_{:?}.pdf",
@@ -578,6 +588,17 @@ mod export_worker_tests {
             std::thread::current().id()
         ));
         fs::write(&path, fixture_pdf()).expect("write fixture PDF");
+        path
+    }
+
+    /// Write 3-page fixture PDF to temp file.
+    fn write_fixture_pdf_3_pages() -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "rubric_export_worker_3pg_{}_{:?}.pdf",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        fs::write(&path, fixture_pdf_3_pages()).expect("write 3-page fixture PDF");
         path
     }
 
@@ -617,11 +638,7 @@ mod export_worker_tests {
             assert_eq!(progress.page, 0);
             assert_eq!(progress.total, 1);
         }
-        assert_eq!(
-            progress_count, 1,
-            "expected 1 progress update, got {}",
-            progress_count
-        );
+        assert_eq!(progress_count, 1, "expected 1 progress update, got {}", progress_count);
 
         // Cleanup
         let _ = fs::remove_file(&pdf_path);
@@ -630,7 +647,7 @@ mod export_worker_tests {
 
     #[test]
     fn export_worker_cancel() {
-        let pdf_path = write_fixture_pdf();
+        let pdf_path = write_fixture_pdf_3_pages();
         let output_path = std::env::temp_dir().join(format!(
             "rubric_export_out_cancel_{}_{:?}.pdf",
             std::process::id(),
@@ -674,7 +691,7 @@ mod export_worker_tests {
     #[test]
     fn export_worker_cancel_at_page_boundary() {
         // Test that cancellation is checked at page boundary (not mid-page)
-        let pdf_path = write_fixture_pdf();
+        let pdf_path = write_fixture_pdf_3_pages();
         let output_path = std::env::temp_dir().join(format!(
             "rubric_export_out_cancel2_{}_{:?}.pdf",
             std::process::id(),
@@ -702,7 +719,7 @@ mod export_worker_tests {
         let first_progress = progress_rx.recv().expect("should receive first progress");
         assert_eq!(first_progress.page, 0);
         assert_eq!(first_progress.total, 2);
-
+        
         // Now cancel - worker should stop at next page boundary
         cancel_flag_for_set.store(true, Ordering::Relaxed);
 
@@ -714,10 +731,7 @@ mod export_worker_tests {
         );
 
         // Should not receive second progress update
-        assert!(
-            progress_rx.try_recv().is_err(),
-            "should not receive progress after cancel"
-        );
+        assert!(progress_rx.try_recv().is_err(), "should not receive progress after cancel");
 
         // Output file should NOT exist (cleaned up on cancel)
         assert!(
@@ -731,7 +745,7 @@ mod export_worker_tests {
 
     #[test]
     fn spawn_export_worker_progress_emission() {
-        let pdf_path = write_fixture_pdf();
+        let pdf_path = write_fixture_pdf_3_pages();
         let output_path = std::env::temp_dir().join(format!(
             "rubric_spawn_out_{}_{:?}.pdf",
             std::process::id(),
@@ -755,19 +769,10 @@ mod export_worker_tests {
 
         // Wait for completion
         let result = handle.join().expect("thread panicked");
-        assert!(
-            result.is_ok(),
-            "spawn_export_worker failed: {:?}",
-            result.err()
-        );
+        assert!(result.is_ok(), "spawn_export_worker failed: {:?}", result.err());
 
         // Should have exactly 2 progress updates (page 0 and page 1 of 2)
-        assert_eq!(
-            progress_updates.len(),
-            2,
-            "expected 2 progress updates, got {}",
-            progress_updates.len()
-        );
+        assert_eq!(progress_updates.len(), 2, "expected 2 progress updates, got {}", progress_updates.len());
         assert_eq!(progress_updates[0].page, 0);
         assert_eq!(progress_updates[0].total, 2);
         assert_eq!(progress_updates[1].page, 1);
@@ -783,7 +788,7 @@ mod export_worker_tests {
 
     #[test]
     fn spawn_export_worker_cancel() {
-        let pdf_path = write_fixture_pdf();
+        let pdf_path = write_fixture_pdf_3_pages();
         let output_path = std::env::temp_dir().join(format!(
             "rubric_spawn_out_cancel_{}_{:?}.pdf",
             std::process::id(),
