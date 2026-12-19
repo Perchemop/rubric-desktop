@@ -211,7 +211,7 @@ fn load_image_texture(ctx: &egui::Context, path: &str) -> egui::TextureHandle {
         }
         Err(_) => {
             // Fallback: 1x1 white pixel so the UI stays coherent.
-            let white = egui::ColorImage::new([1, 1], egui::Color32::WHITE);
+            let white = egui::ColorImage::new([1, 1], vec![egui::Color32::WHITE]);
             ctx.load_texture(
                 format!("image_stamp:fallback:{}", path),
                 white,
@@ -561,6 +561,7 @@ fn calibration_segment_ok(points: f32) -> bool {
 
 /// Draw a single markup.
 fn draw_markup(
+    ui: &Ui,
     painter: &Painter,
     origin: Pos2,
     pan: Vec2,
@@ -1487,6 +1488,7 @@ pub(crate) fn draw_canvas(
         .unwrap_or_default();
     for m in &paint_order {
         draw_markup(
+            ui,
             &painter,
             origin,
             pan,

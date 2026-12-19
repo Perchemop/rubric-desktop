@@ -384,6 +384,7 @@ impl Markup {
             measurement: None,
             stamp: None,
             custom_stamp: None,
+            image_stamp_path: None,
             created: now,
             modified: now,
         }
