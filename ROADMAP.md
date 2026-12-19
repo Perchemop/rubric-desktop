@@ -30,6 +30,24 @@ in `PROGRESS.md`.
 
 ## Milestones
 
+### v0.8.7 — Export flatten hardening (gap #1 completion)
+
+Production hardening train (spec `docs/specs/v0.8.7-release.spec.md`):
+worker-thread execution, progress dialog, cancellation, shortcuts, UI tests
+and docs for PDF flatten/export.
+
+- [x] **P1**: export worker infrastructure — `export_worker` /
+      `spawn_export_worker` (thread + bounded(1) progress channel +
+      cooperative cancel at tick boundaries), page-subset pruning,
+      `ExportProgress` / `DataError::Cancelled` — on main (restore chain
+      e570282..1fcff14, CI run 50542651552)
+- [ ] **P2**: progress dialog + cancel + shortcuts (Ctrl+Shift+E /
+      Ctrl+Alt+E) with kittest coverage — branch
+      `v087-p2-export-dialog` (in progress)
+- [ ] **P3**: docs slice — CHANGELOG 0.8.7, USER_GUIDE export progress +
+      shortcuts, this roadmap entry — branch `v087-p3-docs`
+- [ ] **P4**: release step (version bump, tag `v0.8.7`, measured tokens)
+
 ### v0.1.0 — first functional test build (guide §6.1 hard gate)
 
 **Status: criteria met — tag pending.**

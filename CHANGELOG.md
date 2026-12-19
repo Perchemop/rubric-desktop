@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
+## [0.8.7] - Unreleased
+
+Production hardening of PDF flatten/export: background worker execution with
+progress and cancellation (gap #1 completion; spec
+`docs/specs/v0.8.7-release.spec.md`).
+
+### Added
+
+- **P1 — export worker infrastructure**: `RubricApp::export_worker` /
+  `spawn_export_worker` (std::thread + crossbeam bounded(1) progress channel,
+  `Arc<AtomicBool>` cooperative cancellation checked at deterministic tick
+  boundaries, atomic temp-file write with page-subset pruning via
+  `prune_pdf_pages`); `ExportProgress` and `DataError::Cancelled`.
+- **P2 — export progress dialog (in progress)**: multi-page exports run on
+  the background worker with a determinate progress dialog (page X of Y), a
+  Cancel button (and Esc) that stops at the next page boundary leaving no
+  output file, filename-only status-bar confirmation on success, and
+  Ctrl+Shift+E / Ctrl+Alt+E shortcuts for Export All / Export Page.
+
 ## [0.8.6] - 2026-12-19
 
 Released 2026-12-19 (tag v0.8.6, run 50472581233). egui 0.38 compatibility fixes for snapshot tests and CI; image stamps (gap #12 complete).
