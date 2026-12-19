@@ -11,7 +11,7 @@
   with an optional pure-Rust `hayro` engine.
 - **Cross-platform desktop** targets: Linux, macOS, Windows (same Rust codebase).
 - **Domain-first architecture**: geometry, markups, measurements, documents, projects and history all pure Rust (easily unit-tested).
-- **Markup tools**: Review (Highlight, Strikeout, Underline, Squiggly, Text, Callout, Note, Stamp), Shapes (Rectangle, Ellipse, Cloud, Polygon, Polyline), Paths (Line, Arrow, Ink) and Measurements (Length, Perimeter, Area, Angle, Diameter, Radius, Count).
+- **Markup tools**: Review (Highlight, Strikeout, Underline, Squiggly, Text, Callout, Note, Stamp — including custom text stamps with an optional `%DATE%` date token and image stamps loaded from PNG/SVG), Shapes (Rectangle, Ellipse, Cloud, Polygon, Polyline), Paths (Line, Arrow, Ink) and Measurements (Length, Perimeter, Area, Angle, Diameter, Radius, Count).
 - **Review workflow**: Status (Open / In review / Approved / Rejected), Subject, Author, Comments, Layer/Toolset grouping.
 - **Measurements with scale**: Page scale (units/point), automatic recomputation for measure tools; displays values in chosen units (points/in/ft/mm/cm/m etc).
 - **Takeoff quantities**: Named takeoff conditions for measurement aggregation, including a Quantities panel that aggregates all measurement markups by kind (Linear, Area, Perimeter, WallSurface, Count), real-time totals that update on geometry/scale/unit changes, and CSV export for estimating workflows.
