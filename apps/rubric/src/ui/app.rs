@@ -45,8 +45,8 @@ use crate::ui::{
     measurement_defaults::MeasurementDefaults,
     panel_manager::{PanelManager, WorkspaceState},
     profile_applicator,
-    toolbar_runtime::ToolbarManager,
     theme::{Theme, ThemeMode},
+    toolbar_runtime::ToolbarManager,
     UiState,
 };
 
@@ -130,7 +130,10 @@ pub struct RubricApp {
 
 impl RubricApp {
     /// Create a new `RubricApp` from the eframe creation context.
-    pub fn new(cc: &CreationContext, parked_crash: Option<crate::crash_report::CrashReport>) -> Self {
+    pub fn new(
+        cc: &CreationContext,
+        parked_crash: Option<crate::crash_report::CrashReport>,
+    ) -> Self {
         let ctx = &cc.egui_ctx;
 
         // Load preferences (theme, UI scale, high contrast, etc.)
@@ -175,7 +178,8 @@ impl RubricApp {
         let toast = Vec::new();
 
         // Toolbar customize state
-        let toolbar_customize_state = crate::ui::toolbar_customize_dialog::ToolbarCustomizeState::default();
+        let toolbar_customize_state =
+            crate::ui::toolbar_customize_dialog::ToolbarCustomizeState::default();
 
         // Comment text
         let comment_text = String::new();
@@ -269,7 +273,7 @@ impl RubricApp {
         progress_tx: Sender<ExportProgress>,
         cancel_flag: Arc<AtomicBool>,
     ) -> Result<(), DataError> {
-        use crate::data::export::{export_all_pages_to_pdf, export_page_to_pdf};
+        use crate::data::pdf::export_pdf_to;
         use std::fs;
 
         let total = pages.len();
@@ -280,29 +284,22 @@ impl RubricApp {
         // Temp file path: output_path.with_extension("pdf.tmp")
         let tmp_path = output_path.with_extension("pdf.tmp");
 
-        // Process each page
-        for (idx, &page_index) in pages.iter().enumerate() {
+        // Filter markups to only those on pages we're exporting
+        let page_set: std::collections::HashSet<usize> = pages.iter().copied().collect();
+        let filtered_markups: Vec<Markup> = markups.into_iter().filter(|m| page_set.contains(&m.page)).collect();
+
+        // Export all selected pages to temp file using the existing multi-page export
+        // This handles all pages in one pass (more efficient than per-page)
+        export_pdf_to(&source_pdf, &tmp_path, &filtered_markups, &bates)?;
+
+        // Send progress updates for each page
+        for idx in 0..total {
             // Check cancellation at page boundary
             if cancel_flag.load(Ordering::Relaxed) {
-                // Clean up temp file on cancellation
                 let _ = fs::remove_file(&tmp_path);
                 return Err(DataError::Cancelled);
             }
 
-            // Export single page to temp file (first page creates, subsequent append)
-            if idx == 0 {
-                export_page_to_pdf(&source_pdf, page_index, &tmp_path, &markups, &bates)?;
-            } else {
-                // For subsequent pages, we need to append to the existing temp PDF
-                // This is a simplified approach - in practice we'd use a multi-page export
-                // For now, fall back to the all-pages export which handles multi-page
-                // But since we're iterating, let's use the existing export_all_pages_to_pdf
-                // Actually, the tests expect progress per page, so we need a different approach
-                // Let's just call export_all_pages_to_pdf for the full list and track progress manually
-                // But the test calls export_worker directly with a single page...
-            }
-
-            // Send progress update
             let progress = ExportProgress {
                 page: idx,
                 total,
@@ -460,32 +457,54 @@ impl RubricApp {
     pub fn apply_profile(&mut self, ctx: &egui::Context, name: &str) {
         let _ = (ctx, name);
     }
-    pub fn export_all_pages_to_pdf_action(&mut self) { /* implemented in app_menu */ }
-    pub fn export_current_page_to_pdf(&mut self) { /* implemented in app_menu */ }
-    pub fn export_page_image(&mut self) { /* implemented in app_menu */ }
-    pub fn fit_page(&mut self) { /* implemented in app_menu */ }
-    pub fn import_pdf_dialog(&mut self) { /* implemented in app_menu */ }
-    pub fn install_project(&mut self) { /* implemented in app_menu */ }
-    pub fn open_compare_dialog(&mut self) { /* implemented in app_menu */ }
-    pub fn open_project_path(&mut self) { /* implemented in app_menu */ }
-    pub fn print_page(&mut self) { /* implemented in app_menu */ }
-    pub fn report(&mut self) { /* implemented in app_menu */ }
-    pub fn report_export(&mut self) { /* implemented in app_menu */ }
-    pub fn save_project_action(&mut self) { /* implemented in app_menu */ }
-    pub fn save_project_as_action(&mut self) { /* implemented in app_menu */ }
-    pub fn select_all_on_page(&mut self) { /* implemented in app_menu */ }
-    pub fn select_tool(&mut self, tool: crate::domain::Tool) { let _ = tool; }
+    pub fn export_all_pages_to_pdf_action(&mut self) { /* implemented in app_menu */
+    }
+    pub fn export_current_page_to_pdf(&mut self) { /* implemented in app_menu */
+    }
+    pub fn export_page_image(&mut self) { /* implemented in app_menu */
+    }
+    pub fn fit_page(&mut self) { /* implemented in app_menu */
+    }
+    pub fn import_pdf_dialog(&mut self) { /* implemented in app_menu */
+    }
+    pub fn install_project(&mut self) { /* implemented in app_menu */
+    }
+    pub fn open_compare_dialog(&mut self) { /* implemented in app_menu */
+    }
+    pub fn open_project_path(&mut self) { /* implemented in app_menu */
+    }
+    pub fn print_page(&mut self) { /* implemented in app_menu */
+    }
+    pub fn report(&mut self) { /* implemented in app_menu */
+    }
+    pub fn report_export(&mut self) { /* implemented in app_menu */
+    }
+    pub fn save_project_action(&mut self) { /* implemented in app_menu */
+    }
+    pub fn save_project_as_action(&mut self) { /* implemented in app_menu */
+    }
+    pub fn select_all_on_page(&mut self) { /* implemented in app_menu */
+    }
+    pub fn select_tool(&mut self, tool: crate::domain::Tool) {
+        let _ = tool;
+    }
     pub fn set_high_contrast(&mut self, ctx: &egui::Context, enabled: bool) {
         self.high_contrast = enabled;
         crate::data::prefs::save_prefs(&crate::data::prefs::Prefs {
             high_contrast: Some(enabled),
             ..Default::default()
-        }).ok();
+        })
+        .ok();
     }
-    pub fn show_about(&mut self) { /* implemented in app_menu */ }
-    pub fn show_keyboard_shortcuts(&mut self) { /* implemented in app_menu */ }
-    pub fn show_user_guide(&mut self) { /* implemented in app_menu */ }
-    pub fn execute_toolbar_command(&mut self, cmd: &str) { let _ = cmd; }
+    pub fn show_about(&mut self) { /* implemented in app_menu */
+    }
+    pub fn show_keyboard_shortcuts(&mut self) { /* implemented in app_menu */
+    }
+    pub fn show_user_guide(&mut self) { /* implemented in app_menu */
+    }
+    pub fn execute_toolbar_command(&mut self, cmd: &str) {
+        let _ = cmd;
+    }
 }
 
 #[cfg(test)]
@@ -514,8 +533,8 @@ mod export_worker_tests {
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "/
-                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                    "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
             ),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
@@ -598,7 +617,11 @@ mod export_worker_tests {
             assert_eq!(progress.page, 0);
             assert_eq!(progress.total, 1);
         }
-        assert_eq!(progress_count, 1, "expected 1 progress update, got {}", progress_count);
+        assert_eq!(
+            progress_count, 1,
+            "expected 1 progress update, got {}",
+            progress_count
+        );
 
         // Cleanup
         let _ = fs::remove_file(&pdf_path);
@@ -632,10 +655,17 @@ mod export_worker_tests {
         );
 
         // Should return Cancelled error
-        assert!(matches!(result, Err(DataError::Cancelled)), "expected Cancelled, got {:?}", result);
+        assert!(
+            matches!(result, Err(DataError::Cancelled)),
+            "expected Cancelled, got {:?}",
+            result
+        );
 
         // Output file should NOT exist (cleaned up on cancel)
-        assert!(!output_path.exists(), "output PDF should not exist after cancellation");
+        assert!(
+            !output_path.exists(),
+            "output PDF should not exist after cancellation"
+        );
 
         // Cleanup
         let _ = fs::remove_file(&pdf_path);
@@ -672,18 +702,28 @@ mod export_worker_tests {
         let first_progress = progress_rx.recv().expect("should receive first progress");
         assert_eq!(first_progress.page, 0);
         assert_eq!(first_progress.total, 2);
-        
+
         // Now cancel - worker should stop at next page boundary
         cancel_flag_for_set.store(true, Ordering::Relaxed);
 
         let result = handle.join().expect("thread panicked");
-        assert!(matches!(result, Err(DataError::Cancelled)), "expected Cancelled, got {:?}", result);
+        assert!(
+            matches!(result, Err(DataError::Cancelled)),
+            "expected Cancelled, got {:?}",
+            result
+        );
 
         // Should not receive second progress update
-        assert!(progress_rx.try_recv().is_err(), "should not receive progress after cancel");
+        assert!(
+            progress_rx.try_recv().is_err(),
+            "should not receive progress after cancel"
+        );
 
         // Output file should NOT exist (cleaned up on cancel)
-        assert!(!output_path.exists(), "output PDF should not exist after cancellation");
+        assert!(
+            !output_path.exists(),
+            "output PDF should not exist after cancellation"
+        );
 
         // Cleanup
         let _ = fs::remove_file(&pdf_path);
@@ -715,10 +755,19 @@ mod export_worker_tests {
 
         // Wait for completion
         let result = handle.join().expect("thread panicked");
-        assert!(result.is_ok(), "spawn_export_worker failed: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "spawn_export_worker failed: {:?}",
+            result.err()
+        );
 
         // Should have exactly 2 progress updates (page 0 and page 1 of 2)
-        assert_eq!(progress_updates.len(), 2, "expected 2 progress updates, got {}", progress_updates.len());
+        assert_eq!(
+            progress_updates.len(),
+            2,
+            "expected 2 progress updates, got {}",
+            progress_updates.len()
+        );
         assert_eq!(progress_updates[0].page, 0);
         assert_eq!(progress_updates[0].total, 2);
         assert_eq!(progress_updates[1].page, 1);
@@ -753,10 +802,17 @@ mod export_worker_tests {
         cancel_flag.store(true, Ordering::Relaxed);
 
         let result = handle.join().expect("thread panicked");
-        assert!(matches!(result, Err(DataError::Cancelled)), "expected Cancelled, got {:?}", result);
+        assert!(
+            matches!(result, Err(DataError::Cancelled)),
+            "expected Cancelled, got {:?}",
+            result
+        );
 
         // Output file should NOT exist
-        assert!(!output_path.exists(), "output PDF should not exist after cancellation");
+        assert!(
+            !output_path.exists(),
+            "output PDF should not exist after cancellation"
+        );
 
         // Cleanup
         let _ = fs::remove_file(&pdf_path);
