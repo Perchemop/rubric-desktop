@@ -560,6 +560,7 @@ fn calibration_segment_ok(points: f32) -> bool {
 }
 
 /// Draw a single markup.
+#[allow(clippy::too_many_arguments)]
 fn draw_markup(
     ui: &Ui,
     painter: &Painter,
@@ -989,21 +990,19 @@ fn draw_markup(
                     }
                     StampPreset::Image => {
                         // Image stamp (v0.8.6 P1): load texture from cache or file.
-                        if let Some(content) = &content {
-                            if let StampContent::Image { path } = content {
-                                let tex = image_stamp_textures
-                                    .entry(path.clone())
-                                    .or_insert_with(|| load_image_texture(ui.ctx(), path));
-                                painter.image(
-                                    tex.id(),
-                                    sr,
-                                    egui::Rect::from_min_max(
-                                        egui::Pos2::new(0.0, 0.0),
-                                        egui::Pos2::new(1.0, 1.0),
-                                    ),
-                                    egui::Color32::WHITE,
-                                );
-                            }
+                        if let Some(StampContent::Image { path }) = content {
+                            let tex = image_stamp_textures
+                                .entry(path.clone())
+                                .or_insert_with(|| load_image_texture(ui.ctx(), path));
+                            painter.image(
+                                tex.id(),
+                                sr,
+                                egui::Rect::from_min_max(
+                                    egui::Pos2::new(0.0, 0.0),
+                                    egui::Pos2::new(1.0, 1.0),
+                                ),
+                                egui::Color32::WHITE,
+                            );
                         }
                     }
                     _ => {
