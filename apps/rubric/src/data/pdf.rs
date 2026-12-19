@@ -530,7 +530,7 @@ pub fn prune_pdf_pages(
     let drop_pages: Vec<u32> = doc
         .get_pages()
         .into_iter()
-        .filter(|(page_num, _)| !keep.contains(&(*page_num - 1) as usize))
+        .filter(|(page_num, _)| !keep.contains(&((*page_num - 1) as usize)))
         .map(|(page_num, _)| page_num)
         .collect();
 

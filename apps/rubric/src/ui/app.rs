@@ -5950,7 +5950,7 @@ impl RubricApp {
         progress_tx: Sender<ExportProgress>,
         cancel_flag: Arc<AtomicBool>,
     ) -> Result<(), DataError> {
-        use crate::data::pdf::export_pdf_to;
+        use crate::data::pdf::{export_pdf_to, prune_pdf_pages};
         use std::fs;
 
         let total = pages.len();
