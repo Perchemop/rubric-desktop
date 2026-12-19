@@ -464,7 +464,6 @@ pub fn render_page_hayro_direct(
 }
 
 /// Export a PDF with markups layered over the original page backgrounds.
-///
 /// Opens `source_pdf` with lopdf, appends an overlay content stream to each
 /// page that renders the project's markups, and writes the result to
 /// `output_path`. The original PDF content is preserved underneath the overlay.
@@ -512,6 +511,35 @@ pub fn export_pdf_to(
     doc.save(output_path).map_err(|e| {
         DataError::Pdf(format!("could not save PDF {}: {e}", output_path.display()))
     })?;
+
+    Ok(())
+}
+
+/// Keep only the pages whose 0-based indices appear in `keep` (a set of
+/// domain page indices). Used by the export worker so a partial-page export
+/// contains just the requested subset even though `export_pdf_to` always
+/// renders the full document. Deletes pages in descending order so the
+/// remaining 1-based page numbers stay stable during removal.
+pub fn prune_pdf_pages(
+    pdf_path: &Path,
+    keep: &std::collections::HashSet<usize>,
+) -> Result<(), DataError> {
+    let mut doc = lopdf::Document::load(pdf_path)
+        .map_err(|e| DataError::Pdf(format!("could not open PDF {}: {e}", pdf_path.display())))?;
+
+    let drop_pages: Vec<u32> = doc
+        .get_pages()
+        .into_iter()
+        .filter(|(page_num, _)| !keep.contains(&(*page_num - 1) as usize))
+        .map(|(page_num, _)| page_num)
+        .collect();
+
+    if !drop_pages.is_empty() {
+        doc.delete_pages(&drop_pages);
+        doc.save(pdf_path).map_err(|e| {
+            DataError::Pdf(format!("could not save PDF {}: {e}", pdf_path.display()))
+        })?;
+    }
 
     Ok(())
 }

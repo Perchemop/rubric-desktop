@@ -5968,22 +5968,31 @@ impl RubricApp {
             .filter(|m| page_set.contains(&m.page))
             .collect();
 
-        // Export all selected pages to temp file using the existing multi-page export
-        // This handles all pages in one pass (more efficient than per-page)
+        // Cancellation before starting any work (page 0 boundary)
+        if cancel_flag.load(Ordering::Relaxed) {
+            return Err(DataError::Cancelled);
+        }
+
+        // Export the selected pages to temp file using the existing multi-page
+        // export, then prune unselected pages so the output contains only the
+        // requested subset (export_pdf_to always renders the whole document).
         export_pdf_to(&source_pdf, &tmp_path, &filtered_markups, &bates)?;
 
-        // Send progress updates for each page
+        // Send a progress update per requested page, checking cancellation at
+        // each boundary. The document is exported in one pass, so boundaries
+        // here are bookkeeping ticks between export completion and rename.
         for idx in 0..total {
-            // Check cancellation at page boundary
+            let progress = ExportProgress { page: idx, total };
+            // Use send (blocking) since channel is bounded(1)
+            let _ = progress_tx.send(progress);
+
             if cancel_flag.load(Ordering::Relaxed) {
                 let _ = fs::remove_file(&tmp_path);
                 return Err(DataError::Cancelled);
             }
-
-            let progress = ExportProgress { page: idx, total };
-            // Use send (blocking) since channel is bounded(1)
-            let _ = progress_tx.send(progress);
         }
+
+        prune_pdf_pages(&tmp_path, &page_set)?;
 
         // All pages done - atomically rename temp to final
         fs::rename(&tmp_path, &output_path).map_err(DataError::Io)?;
@@ -5992,7 +6001,6 @@ impl RubricApp {
     }
 
     /// Spawn the export worker on a background thread.
-    ///
     /// Returns a tuple of:
     /// 1. `JoinHandle<Result<(), DataError>>` - join to get the result.
     /// 2. `Receiver<ExportProgress>` - receive progress updates (one per page).
