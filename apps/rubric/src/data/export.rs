@@ -450,7 +450,7 @@ mod tests {
     use crate::domain::geom::{Pt, Rect};
     use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind};
     use crate::domain::project::Project;
-    use crossbeam::channel::bounded;
+    use crossbeam_channel::bounded;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::thread;
@@ -1371,7 +1371,7 @@ mod tests {
 
         let markups = vec![text_markup(0, "WORKER-SUCCESS-MARKER")];
         let bates = BatesConfig::default();
-        let (handle, progress_rx, cancel_flag) = crate::ui::app::RubricApp::spawn_export_worker(
+        let (handle, progress_rx, _cancel_flag) = crate::ui::app::RubricApp::spawn_export_worker(
             source.clone(),
             vec![0],
             markups,
@@ -1422,7 +1422,7 @@ mod tests {
 
         let markups = vec![text_markup(0, "MARKER")];
         let bates = BatesConfig::default();
-        let (handle, progress_rx, cancel_flag) = crate::ui::app::RubricApp::spawn_export_worker(
+        let (handle, progress_rx, _cancel_flag) = crate::ui::app::RubricApp::spawn_export_worker(
             source.clone(),
             vec![0, 1], // Two pages to allow time for cancellation
             markups,

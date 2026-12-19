@@ -11,11 +11,11 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use eframe::{App, CreationContext, Frame};
 use egui::{vec2, Pos2, TextureHandle, Ui, Vec2};
 
+use crate::data::error::{DataError, ExportProgress};
 use crate::data::{
     autosave, autosave_due, load_prefs, load_project, load_recent, normalise_project_filename,
     save_prefs, save_project, save_recent,
 };
-use crate::data::error::{DataError, ExportProgress};
 use crate::domain::bates::BatesConfig;
 use crate::domain::style::DefaultStyles;
 use crate::domain::units::calibrate_scale;
@@ -6042,7 +6042,7 @@ mod export_worker_tests {
     //! 3. Progress emission - sends ExportProgress for each page
 
     use super::*;
-    use crate::data::error::{DataError, ExportProgress};
+    use crate::data::error::DataError;
     use crate::domain::bates::BatesConfig;
     use crossbeam_channel::bounded;
     use std::fs;
@@ -6059,7 +6059,7 @@ mod export_worker_tests {
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+                    + "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
             ),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
@@ -6077,21 +6077,21 @@ mod export_worker_tests {
             // Page 1
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+                    + "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
             ),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
             // Page 2
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                "/Resources << /Font << /F1 7 0 R >> >> /Contents 8 0 R >>"
+                    + "/Resources << /Font << /F1 7 0 R >> >> /Contents 8 0 R >>",
             ),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
             // Page 3
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                "/Resources << /Font << /F1 10 0 R >> >> /Contents 11 0 R >>"
+                    + "/Resources << /Font << /F1 10 0 R >> >> /Contents 11 0 R >>",
             ),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
             format!("<< /Length {content_len} >>\nstream\n{content}\nendstream"),
@@ -6254,13 +6254,15 @@ mod export_worker_tests {
         let cancel_flag_for_set = cancel_flag.clone();
 
         // Spawn worker in a thread so we can set cancel after first page
+        let pdf_path_for_worker = pdf_path.clone();
+        let output_path_for_worker = output_path.clone();
         let handle = std::thread::spawn(move || {
             RubricApp::export_worker(
-                pdf_path.clone(),
+                pdf_path_for_worker,
                 vec![0, 1], // 2 pages
                 vec![],
                 BatesConfig::default(),
-                output_path.clone(),
+                output_path_for_worker,
                 progress_tx,
                 cancel_flag,
             )
@@ -6306,7 +6308,7 @@ mod export_worker_tests {
         ));
 
         // Spawn the worker using the public wrapper
-        let (handle, progress_rx, cancel_flag) = RubricApp::spawn_export_worker(
+        let (handle, progress_rx, _cancel_flag) = RubricApp::spawn_export_worker(
             pdf_path.clone(),
             vec![0, 1], // 2 pages
             vec![],
@@ -6385,4 +6387,3 @@ mod export_worker_tests {
         let _ = fs::remove_file(&pdf_path);
     }
 }
-
