@@ -860,12 +860,10 @@ pub(crate) fn draw_inspector(
                                     }
                                 }
                             }
-                            }
                             if m.custom_stamp.is_some() {
                                 ui.small("Custom text replaces the preset's word or glyph");
                             }
                         }
-
                         // Layer assignment.
                         let default_id = project
                             .active()
