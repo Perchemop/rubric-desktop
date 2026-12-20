@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
+## [0.8.8] - Unreleased
+
+Multi-select and batch editing (gap #2; spec
+`docs/specs/v0.8.8-release.spec.md`).
+
+### Added
+
+- **P1 — multi-select gestures (PR #371)**: Shift+click adds/removes a
+  markup from the selection with primary tracking, Ctrl+click toggles
+  membership, and a rubber-band drag on empty canvas selects every
+  intersecting markup (short press clears). Clicking an already-selected
+  markup keeps the whole set; selection rings mark every member with a
+  stronger ring on the primary.
+- **P2 — batch operations (PR #372)**: dragging one selected markup moves
+  every selected markup by the same delta as one undoable step (one undo
+  restores all positions); Delete removes all selected markups at once
+  with a count-bearing message ("Deleted 2 markups"); the Inspector and
+  Markups List status dropdowns set every selected markup in one snapshot
+  ("Status set to X for N markups"), skipping locked markups;
+  Ctrl+A selects all markups on the current page while the Markups List
+  is hovered, Esc clears the selection; every selected row highlights in
+  the Markups List with a stronger highlight on the primary.
+
 ## [0.8.7] - 2026-12-19
 
 Production hardening of PDF flatten/export: background worker execution with
