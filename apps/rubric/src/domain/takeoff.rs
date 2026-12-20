@@ -338,12 +338,6 @@ fn compute_unassigned(documents: &[Document], conditions: &[TakeoffCondition]) -
     }
 }
 
-/// Round to 2 decimal places for display purposes.
-#[allow(dead_code)] // Planned for future quantity formatting
-fn unused_2dp(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

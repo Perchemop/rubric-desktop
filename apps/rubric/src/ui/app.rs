@@ -33,7 +33,6 @@ use uuid::Uuid;
 pub(crate) const USER_GUIDE: &str = include_str!("../../../../USER_GUIDE.md");
 
 #[derive(Debug, Clone, PartialEq)]
-#[allow(dead_code)]
 pub(crate) enum DrawState {
     /// No active draft.
     Idle,
@@ -70,8 +69,6 @@ pub(crate) enum DrawState {
         vertex: Option<Pt>,
         kind: MarkupKind,
     },
-    /// Placing a count marker.
-    Count { kind: MarkupKind },
     /// Two-click page-scale calibration (v0.4 gap #4): `start` is set by the
     /// first click, `end` tracks the cursor until the second click commits
     /// the reference segment and opens the calibration dialog.
@@ -79,7 +76,6 @@ pub(crate) enum DrawState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
 pub(crate) enum InspectorMode {
     Selection,
     Properties,

@@ -2,8 +2,7 @@
 
 use eframe::egui::{Align, Layout, Ui};
 
-use crate::domain::project::ToolSet;
-use crate::domain::{MarkupKind, Tool, ToolGroup};
+use crate::domain::Tool;
 use crate::ui::icon_button::{
     draw_arrow_icon, draw_calibrate_icon, draw_callout_icon, draw_cloud_icon, draw_ellipse_icon,
     draw_highlight_icon, draw_ink_icon, draw_length_icon, draw_line_icon, draw_measure_angle_icon,
@@ -131,17 +130,6 @@ pub(crate) fn draw_tool_groups(
         ui.separator();
         ui.small("Click canvas to place shapes; drag to move selection.");
     });
-}
-
-/// Build a tool set from a group (for future reuse).
-#[allow(dead_code)]
-fn tools_for_group(g: ToolGroup) -> Vec<MarkupKind> {
-    match g {
-        ToolGroup::Review => ToolSet::default_review().tools,
-        ToolGroup::Shapes => ToolSet::default_shapes().tools,
-        ToolGroup::Paths => vec![MarkupKind::Line, MarkupKind::Arrow, MarkupKind::Ink],
-        ToolGroup::Measure => ToolSet::default_measure().tools,
-    }
 }
 
 #[cfg(test)]

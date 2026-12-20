@@ -252,19 +252,6 @@ pub fn apply_theme(ctx: &egui::Context, theme: Theme, high_contrast: bool) {
     ctx.set_style_of(egui_theme, style);
 }
 
-/// A small, ergonomic icon/label helper.
-#[allow(dead_code)]
-pub struct IconLabel {
-    text: &'static str,
-}
-
-impl IconLabel {
-    #[allow(dead_code)]
-    pub fn new(t: &'static str) -> Self {
-        Self { text: t }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
