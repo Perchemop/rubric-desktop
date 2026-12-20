@@ -307,6 +307,29 @@ pub(crate) fn draw_minimap(
     );
 }
 
+/// Draw the plain selection ring for a selected (non-primary) markup:
+/// the same bounding-box stroke as [`draw_selection`], without handles, so
+/// the primary keeps today's stronger look (v0.8.8 P1, spec item 6).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_selection_ring(
+    painter: &Painter,
+    origin: Pos2,
+    pan: Vec2,
+    zoom: f32,
+    m: &Markup,
+    page_w: f32,
+    page_h: f32,
+    rotation: i32,
+) {
+    let b = screen_rect_page_rotated(m.bounds(), origin, pan, zoom, page_w, page_h, rotation);
+    painter.rect_stroke(
+        b,
+        egui::CornerRadius::same(4),
+        egui::Stroke::new(1.0, Color32::from_rgb(30, 144, 255)),
+        egui::StrokeKind::Middle,
+    );
+}
+
 /// Draw selection handles for a selected markup.
 ///
 /// Geometries with draggable points (segments, paths, angles) show one handle
