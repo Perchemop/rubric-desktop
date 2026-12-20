@@ -46,7 +46,15 @@ and docs for PDF flatten/export.
       6c36899, CI run 50553957945)
 - [x] **P3**: docs slice — CHANGELOG 0.8.7, USER_GUIDE export progress +
       shortcuts, this roadmap entry — on main (PR #370, 3df34e5)
-- [ ] **P4**: release step (version bump, tag `v0.8.7`, measured tokens)
+- [x] **P4**: release step — version bump, tag `v0.8.7` at 6693eab,
+      measured tokens 21,895,336 (cumulative 1,250,473,905), release
+      published with 11 assets (installers for Linux/macOS/Windows plus
+      checksums and minisign signature) at
+      https://github.com/Perchemop/rubric-desktop/releases/tag/v0.8.7.
+      Required fixing two long-broken packaging steps first: AppDir
+      top-level icon for the new appimagetool (13ef055) and a SIGPIPE
+      rejection of good tarballs in the PDFium guard (6693eab) — the
+      first release since v0.8.5 to actually ship installer assets.
 
 ### v0.1.0 — first functional test build (guide §6.1 hard gate)
 
