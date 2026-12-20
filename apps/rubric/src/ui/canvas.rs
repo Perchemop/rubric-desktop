@@ -3405,7 +3405,14 @@ pub(crate) fn draw_canvas(
                 .and_then(|pp| pick_markup_id(project, page.index, pp, hit_tolerance_page(zoom)))
                 .is_none()
         {
-            ui_state.marquee_start = Some(response.hover_pos().unwrap_or(Pos2::ZERO));
+            ui_state.marquee_start = Some(
+                // press_origin, not the pointer pos: egui fires drag_started on
+                // the first frame the pointer moves, so hover_pos() would
+                // capture the post-travel point and shrink the band.
+                response
+                    .press_origin()
+                    .unwrap_or_else(|| response.hover_pos().unwrap_or(Pos2::ZERO)),
+            );
         }
         if ui_state.marquee_start.is_some() && response.drag_stopped() {
             let start = ui_state.marquee_start.take().unwrap();
