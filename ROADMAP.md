@@ -47,10 +47,16 @@ Markups List selection highlighting, docs.
       filtering, Ctrl+A with list hover + Esc clear, selected-row
       highlighting — on main (PR #372, squashed 4605b18, CI runs
       50595622978/50595622979/50595623018)
-- [ ] **P3**: a11y + tests polish (AC-1..AC-3) — hatchling
+- [x] **P3**: a11y + tests polish (AC-1..AC-3) — real Delete-key events,
+      strengthened multi-selection control markup, Esc-latch regression
+      folded into R7 — on main (PR #374, squashed 5b0ffec, CI runs
+      50598011359/50598011360/50598011380)
 - [x] **P4**: docs slice — CHANGELOG 0.8.8, USER_GUIDE multi-select and
-      batch status paragraphs, this roadmap entry — PR pending
-- [ ] **P5**: release (version bump 0.8.8, tag, measured tokens)
+      batch status paragraphs, this roadmap entry — on main (PR #373,
+      squashed ee1286f)
+- [x] **P5**: release — this commit covers the version bump and token
+      record; tag follows merge (62,446,243 tokens this release via
+      scripts/measure-token-usage.py, cumulative 1,336,629,837)
 
 ### v0.8.7 — Export flatten hardening (gap #1 completion)
 

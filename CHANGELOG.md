@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [0.8.8] - Unreleased
+## [0.8.8] - 2026-12-20
 
 Multi-select and batch editing (gap #2; spec
 `docs/specs/v0.8.8-release.spec.md`).
@@ -24,6 +24,13 @@ Multi-select and batch editing (gap #2; spec
   Ctrl+A selects all markups on the current page while the Markups List
   is hovered, Esc clears the selection; every selected row highlights in
   the Markups List with a stronger highlight on the primary.
+
+### Fixed
+
+- **Esc latch (PR #375)**: pressing Esc no longer silently killed the
+  next rubber-band selection under the Select tool; a cancelled drag
+  now re-arms at every drag boundary for every tool while the
+  still-held drag stays suppressed (Esc, panning, Space, tool switch).
 
 ## [0.8.7] - 2026-12-19
 
