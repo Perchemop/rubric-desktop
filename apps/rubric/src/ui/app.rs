@@ -5786,6 +5786,244 @@ mod kittest_tests {
             "draw tools must not snap (spec R5)"
         );
     }
+    /// Build a three-page-point-wide shell state for multi-select tests:
+    /// two A4 pages, three rectangle markups on page 0 at well-separated
+    /// page positions (all right of the left panel's ~310 pt cover, left of
+    /// the inspector). Markup i covers page x in [40+160i, 40+160i+80].
+    fn multiselect_app() -> (egui::Context, RubricApp, Vec<uuid::Uuid>) {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let mut ids = Vec::new();
+        if let Some(doc) = app.active_doc_mut() {
+            doc.add_page(crate::domain::document::Page::a4(1));
+            for i in 0..3 {
+                let m = crate::domain::Markup::new(
+                    0,
+                    crate::domain::MarkupKind::Rectangle,
+                    crate::domain::MarkupGeometry::Bounds(crate::domain::geom::Rect::new(
+                        40.0 + 160.0 * i as f32,
+                        40.0,
+                        80.0,
+                        60.0,
+                    )),
+                    "Alice",
+                );
+                ids.push(m.id);
+                doc.add_markup(m);
+            }
+        }
+        (ctx, app, ids)
+    }
+
+    /// Screen point of page point `p` while `harness` is alive (harness holds
+    /// &mut app, so the transform is read through the query tree's canvas).
+    fn ms_page_point<State>(
+        harness: &egui_kittest::Harness<'_, State>,
+        p: (f32, f32),
+    ) -> egui::Pos2 {
+        let canvas = harness
+            .get_by_label("Canvas — page preview and markup drawing area")
+            .rect();
+        // canvas.min corresponds to page point (40, 40) minus the default
+        // page origin of (40, 40) (see canvas_click_point's +40 offset).
+        egui::Pos2::new(canvas.min.x + p.0, canvas.min.y + p.1)
+    }
+
+    /// AC-1 (spec section 4): Shift+click two markups, Delete removes both
+    /// in one snapshot, and exactly one undo restores both.
+    #[test]
+    fn shift_click_two_then_delete_removes_both_one_undo_restores() {
+        let (ctx, mut app, ids) = multiselect_app();
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        let a = ms_page_point(&harness, (80.0, 70.0));
+        let b = ms_page_point(&harness, (240.0, 70.0));
+        let c = ms_page_point(&harness, (400.0, 70.0));
+
+        // Plain click selects markup 0 (single-select behaviour unchanged).
+        harness.hover_at(a);
+        harness.run_steps(1);
+        harness.drag_at(a);
+        harness.run_steps(1);
+        harness.drop_at(a);
+        harness.run_steps(2);
+
+        // Shift+click adds markup 1; markup 2 stays unselected.
+        press_shift(&harness, true);
+        harness.hover_at(b);
+        harness.run_steps(1);
+        harness.drag_at(b);
+        harness.run_steps(1);
+        harness.drop_at(b);
+        harness.run_steps(2);
+        press_shift(&harness, false);
+
+        drop(harness);
+        assert_eq!(app.ui.selected.len(), 2, "two markups selected");
+        assert!(app.ui.selected.contains(&ids[0]));
+        assert!(app.ui.selected.contains(&ids[1]));
+        assert!(!app.ui.selected.contains(&ids[2]));
+        assert_eq!(app.ui.primary, Some(ids[1]), "clicked markup is primary");
+
+        // Delete removes both as one undo snapshot.
+        app.apply_editor_action(crate::domain::EditorAction::DeleteSelection);
+        assert_eq!(
+            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
+            1,
+            "only the third markup survives"
+        );
+        assert!(app.history.can_undo(), "delete pushed one snapshot");
+
+        // One undo restores both.
+        assert!(app.history.undo(), "undo succeeds");
+        let doc = app.active_doc().expect("doc exists");
+        assert_eq!(doc.markups.len(), 3, "one undo restores both markups");
+        assert!(doc.find_markup(ids[0]).is_some());
+        assert!(doc.find_markup(ids[1]).is_some());
+        assert_eq!(app.ui.selected.len(), 0, "undo cleared the selection");
+
+        // The untouched third markup must still be selectable at its point.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        harness.hover_at(c);
+        harness.run_steps(1);
+        harness.drag_at(c);
+        harness.run_steps(1);
+        harness.drop_at(c);
+        harness.run_steps(2);
+        drop(harness);
+        assert!(
+            app.ui.selected.contains(&ids[2]),
+            "plain click still selects after the undo"
+        );
+    }
+
+    /// AC-2 subset (spec section 4, P1): a rubber band over two of three
+    /// markups selects exactly those two, and Esc clears the selection.
+    #[test]
+    fn rubber_band_selects_intersected_and_esc_clears() {
+        let (ctx, mut app, ids) = multiselect_app();
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        // Band from an empty spot left of markup 0 over markups 0 and 1,
+        // stopping short of markup 2 (x = 360).
+        let from = ms_page_point(&harness, (20.0, 20.0));
+        let mid = ms_page_point(&harness, (200.0, 150.0));
+        let to = ms_page_point(&harness, (300.0, 150.0));
+        harness.drag_at(from);
+        harness.run_steps(1);
+        harness.hover_at(mid);
+        harness.run_steps(1);
+        harness.hover_at(to);
+        harness.run_steps(1);
+        harness.drop_at(to);
+        harness.run_steps(2);
+
+        drop(harness);
+        assert_eq!(app.ui.selected.len(), 2, "exactly the intersected pair");
+        assert!(app.ui.selected.contains(&ids[0]));
+        assert!(app.ui.selected.contains(&ids[1]));
+        assert!(!app.ui.selected.contains(&ids[2]));
+
+        // Esc clears the selection.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+        drop(harness);
+        assert!(app.ui.selected.is_empty(), "Esc clears the selection");
+        assert_eq!(
+            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
+            3,
+            "Esc deletes nothing"
+        );
+    }
+
+    /// A press with under 4 logical px of travel on empty canvas clears the
+    /// selection (v0.8.8 P1, R2 tail) and selects nothing.
+    #[test]
+    fn short_press_on_empty_canvas_clears_selection() {
+        let (ctx, mut app, _ids) = multiselect_app();
+        // Pre-select all three via the app-level command; the gesture under
+        // test must clear it.
+        app.select_all_on_page();
+        assert_eq!(app.ui.selected.len(), 3);
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        let empty = ms_page_point(&harness, (20.0, 400.0));
+        harness.drag_at(empty);
+        harness.run_steps(1);
+        // Two logical px of travel: below the rubber-band threshold.
+        harness.hover_at(egui::Pos2::new(empty.x + 2.0, empty.y));
+        harness.run_steps(1);
+        harness.drop_at(egui::Pos2::new(empty.x + 2.0, empty.y));
+        harness.run_steps(2);
+        drop(harness);
+        assert!(
+            app.ui.selected.is_empty(),
+            "a sub-threshold press on empty canvas clears the selection"
+        );
+    }
+
+    /// Ctrl+click toggles membership without touching the rest (R3): the
+    /// primary follows the toggled-on markup, and toggling the primary off
+    /// hands primary to another member instead of dropping it.
+    #[test]
+    fn ctrl_click_toggles_membership_and_primary() {
+        let (ctx, mut app, ids) = multiselect_app();
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        let a = ms_page_point(&harness, (80.0, 70.0));
+        let b = ms_page_point(&harness, (240.0, 70.0));
+
+        // Plain click A, then Ctrl+click B: both selected, B primary.
+        harness.hover_at(a);
+        harness.run_steps(1);
+        harness.drag_at(a);
+        harness.run_steps(1);
+        harness.drop_at(a);
+        harness.run_steps(2);
+
+        let mut mods = egui::Modifiers::default();
+        mods.ctrl = true;
+        harness.event(egui::Event::ModifiersChanged(mods));
+        harness.hover_at(b);
+        harness.run_steps(1);
+        harness.drag_at(b);
+        harness.run_steps(1);
+        harness.drop_at(b);
+        harness.run_steps(2);
+        harness.event(egui::Event::ModifiersChanged(egui::Modifiers::default()));
+
+        drop(harness);
+        assert_eq!(app.ui.selected.len(), 2, "A and B selected");
+        assert_eq!(
+            app.ui.primary,
+            Some(ids[1]),
+            "Ctrl+clicked markup is primary"
+        );
+
+        // Ctrl+click B again toggles it off; primary falls back to A.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        let mut mods = egui::Modifiers::default();
+        mods.ctrl = true;
+        harness.event(egui::Event::ModifiersChanged(mods));
+        harness.hover_at(b);
+        harness.run_steps(1);
+        harness.drag_at(b);
+        harness.run_steps(1);
+        harness.drop_at(b);
+        harness.run_steps(2);
+        drop(harness);
+        assert_eq!(app.ui.selected.len(), 1, "B toggled off");
+        assert!(app.ui.selected.contains(&ids[0]));
+        assert_eq!(app.ui.primary, Some(ids[0]), "primary fell back to A");
+    }
 }
 
 // ============================================================================
@@ -6722,244 +6960,5 @@ mod export_worker_tests {
         // Cleanup (project borrows the pdf path only as a String).
         drop(project);
         let _ = fs::remove_file(&pdf_path);
-    }
-
-    /// Build a three-page-point-wide shell state for multi-select tests:
-    /// two A4 pages, three rectangle markups on page 0 at well-separated
-    /// page positions (all right of the left panel's ~310 pt cover, left of
-    /// the inspector). Markup i covers page x in [40+160i, 40+160i+80].
-    fn multiselect_app() -> (egui::Context, RubricApp, Vec<uuid::Uuid>) {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-        let mut ids = Vec::new();
-        if let Some(doc) = app.active_doc_mut() {
-            doc.add_page(crate::domain::document::Page::a4(1));
-            for i in 0..3 {
-                let m = crate::domain::Markup::new(
-                    0,
-                    crate::domain::MarkupKind::Rectangle,
-                    crate::domain::MarkupGeometry::Bounds(crate::domain::geom::Rect::new(
-                        40.0 + 160.0 * i as f32,
-                        40.0,
-                        80.0,
-                        60.0,
-                    )),
-                    "Alice",
-                );
-                ids.push(m.id);
-                doc.add_markup(m);
-            }
-        }
-        (ctx, app, ids)
-    }
-
-    /// Screen point of page point `p` while `harness` is alive (harness holds
-    /// &mut app, so the transform is read through the query tree's canvas).
-    fn ms_page_point<State>(
-        harness: &egui_kittest::Harness<'_, State>,
-        p: (f32, f32),
-    ) -> egui::Pos2 {
-        let canvas = harness
-            .get_by_label("Canvas — page preview and markup drawing area")
-            .rect();
-        // canvas.min corresponds to page point (40, 40) minus the default
-        // page origin of (40, 40) (see canvas_click_point's +40 offset).
-        egui::Pos2::new(canvas.min.x + p.0, canvas.min.y + p.1)
-    }
-
-    /// AC-1 (spec section 4): Shift+click two markups, Delete removes both
-    /// in one snapshot, and exactly one undo restores both.
-    #[test]
-    fn shift_click_two_then_delete_removes_both_one_undo_restores() {
-        let (ctx, mut app, ids) = multiselect_app();
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-
-        let a = ms_page_point(&harness, (80.0, 70.0));
-        let b = ms_page_point(&harness, (240.0, 70.0));
-        let c = ms_page_point(&harness, (400.0, 70.0));
-
-        // Plain click selects markup 0 (single-select behaviour unchanged).
-        harness.hover_at(a);
-        harness.run_steps(1);
-        harness.drag_at(a);
-        harness.run_steps(1);
-        harness.drop_at(a);
-        harness.run_steps(2);
-
-        // Shift+click adds markup 1; markup 2 stays unselected.
-        press_shift(&harness, true);
-        harness.hover_at(b);
-        harness.run_steps(1);
-        harness.drag_at(b);
-        harness.run_steps(1);
-        harness.drop_at(b);
-        harness.run_steps(2);
-        press_shift(&harness, false);
-
-        drop(harness);
-        assert_eq!(app.ui.selected.len(), 2, "two markups selected");
-        assert!(app.ui.selected.contains(&ids[0]));
-        assert!(app.ui.selected.contains(&ids[1]));
-        assert!(!app.ui.selected.contains(&ids[2]));
-        assert_eq!(app.ui.primary, Some(ids[1]), "clicked markup is primary");
-
-        // Delete removes both as one undo snapshot.
-        app.apply_editor_action(crate::domain::EditorAction::DeleteSelection);
-        assert_eq!(
-            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
-            1,
-            "only the third markup survives"
-        );
-        assert!(app.history.can_undo(), "delete pushed one snapshot");
-
-        // One undo restores both.
-        assert!(app.history.undo(), "undo succeeds");
-        let doc = app.active_doc().expect("doc exists");
-        assert_eq!(doc.markups.len(), 3, "one undo restores both markups");
-        assert!(doc.find_markup(ids[0]).is_some());
-        assert!(doc.find_markup(ids[1]).is_some());
-        assert_eq!(app.ui.selected.len(), 0, "undo cleared the selection");
-
-        // The untouched third markup must still be selectable at its point.
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        harness.hover_at(c);
-        harness.run_steps(1);
-        harness.drag_at(c);
-        harness.run_steps(1);
-        harness.drop_at(c);
-        harness.run_steps(2);
-        drop(harness);
-        assert!(
-            app.ui.selected.contains(&ids[2]),
-            "plain click still selects after the undo"
-        );
-    }
-
-    /// AC-2 subset (spec section 4, P1): a rubber band over two of three
-    /// markups selects exactly those two, and Esc clears the selection.
-    #[test]
-    fn rubber_band_selects_intersected_and_esc_clears() {
-        let (ctx, mut app, ids) = multiselect_app();
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-
-        // Band from an empty spot left of markup 0 over markups 0 and 1,
-        // stopping short of markup 2 (x = 360).
-        let from = ms_page_point(&harness, (20.0, 20.0));
-        let mid = ms_page_point(&harness, (200.0, 150.0));
-        let to = ms_page_point(&harness, (300.0, 150.0));
-        harness.drag_at(from);
-        harness.run_steps(1);
-        harness.hover_at(mid);
-        harness.run_steps(1);
-        harness.hover_at(to);
-        harness.run_steps(1);
-        harness.drop_at(to);
-        harness.run_steps(2);
-
-        drop(harness);
-        assert_eq!(app.ui.selected.len(), 2, "exactly the intersected pair");
-        assert!(app.ui.selected.contains(&ids[0]));
-        assert!(app.ui.selected.contains(&ids[1]));
-        assert!(!app.ui.selected.contains(&ids[2]));
-
-        // Esc clears the selection.
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        harness.key_press(egui::Key::Escape);
-        harness.run_steps(2);
-        drop(harness);
-        assert!(app.ui.selected.is_empty(), "Esc clears the selection");
-        assert_eq!(
-            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
-            3,
-            "Esc deletes nothing"
-        );
-    }
-
-    /// A press with under 4 logical px of travel on empty canvas clears the
-    /// selection (v0.8.8 P1, R2 tail) and selects nothing.
-    #[test]
-    fn short_press_on_empty_canvas_clears_selection() {
-        let (ctx, mut app, _ids) = multiselect_app();
-        // Pre-select all three via the app-level command; the gesture under
-        // test must clear it.
-        app.select_all_on_page();
-        assert_eq!(app.ui.selected.len(), 3);
-
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        let empty = ms_page_point(&harness, (20.0, 400.0));
-        harness.drag_at(empty);
-        harness.run_steps(1);
-        // Two logical px of travel: below the rubber-band threshold.
-        harness.hover_at(egui::Pos2::new(empty.x + 2.0, empty.y));
-        harness.run_steps(1);
-        harness.drop_at(egui::Pos2::new(empty.x + 2.0, empty.y));
-        harness.run_steps(2);
-        drop(harness);
-        assert!(
-            app.ui.selected.is_empty(),
-            "a sub-threshold press on empty canvas clears the selection"
-        );
-    }
-
-    /// Ctrl+click toggles membership without touching the rest (R3): the
-    /// primary follows the toggled-on markup, and toggling the primary off
-    /// hands primary to another member instead of dropping it.
-    #[test]
-    fn ctrl_click_toggles_membership_and_primary() {
-        let (ctx, mut app, ids) = multiselect_app();
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-
-        let a = ms_page_point(&harness, (80.0, 70.0));
-        let b = ms_page_point(&harness, (240.0, 70.0));
-
-        // Plain click A, then Ctrl+click B: both selected, B primary.
-        harness.hover_at(a);
-        harness.run_steps(1);
-        harness.drag_at(a);
-        harness.run_steps(1);
-        harness.drop_at(a);
-        harness.run_steps(2);
-
-        let mut mods = egui::Modifiers::default();
-        mods.ctrl = true;
-        harness.event(egui::Event::ModifiersChanged(mods));
-        harness.hover_at(b);
-        harness.run_steps(1);
-        harness.drag_at(b);
-        harness.run_steps(1);
-        harness.drop_at(b);
-        harness.run_steps(2);
-        harness.event(egui::Event::ModifiersChanged(egui::Modifiers::default()));
-
-        drop(harness);
-        assert_eq!(app.ui.selected.len(), 2, "A and B selected");
-        assert_eq!(
-            app.ui.primary,
-            Some(ids[1]),
-            "Ctrl+clicked markup is primary"
-        );
-
-        // Ctrl+click B again toggles it off; primary falls back to A.
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        let mut mods = egui::Modifiers::default();
-        mods.ctrl = true;
-        harness.event(egui::Event::ModifiersChanged(mods));
-        harness.hover_at(b);
-        harness.run_steps(1);
-        harness.drag_at(b);
-        harness.run_steps(1);
-        harness.drop_at(b);
-        harness.run_steps(2);
-        drop(harness);
-        assert_eq!(app.ui.selected.len(), 1, "B toggled off");
-        assert!(app.ui.selected.contains(&ids[0]));
-        assert_eq!(app.ui.primary, Some(ids[0]), "primary fell back to A");
     }
 }
