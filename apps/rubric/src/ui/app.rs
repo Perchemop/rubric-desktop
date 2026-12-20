@@ -5789,7 +5789,9 @@ mod kittest_tests {
     /// Build a three-page-point-wide shell state for multi-select tests:
     /// two A4 pages, three rectangle markups on page 0 right of the left
     /// panel's ~310 pt cover (same visible band the v0.8.5 snap tests aim
-    /// at). Markup i covers page x in [360+70i, 360+70i+55], y in [40, 100].
+    /// at) and below the shell's top chrome (page y in [220, 280]; the
+    /// proven measure/snap gestures all target screen y >= ~250). Markup i
+    /// covers page x in [360+70i, 360+70i+55], y in [220, 280].
     fn multiselect_app() -> (egui::Context, RubricApp, Vec<uuid::Uuid>) {
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
@@ -5802,7 +5804,7 @@ mod kittest_tests {
                     crate::domain::MarkupKind::Rectangle,
                     crate::domain::MarkupGeometry::Bounds(crate::domain::geom::Rect::new(
                         360.0 + 70.0 * i as f32,
-                        40.0,
+                        220.0,
                         55.0,
                         60.0,
                     )),
@@ -5828,9 +5830,9 @@ mod kittest_tests {
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
-        let a = page_screen_point(&app, (387.0, 70.0));
-        let b = page_screen_point(&app, (457.0, 70.0));
-        let c = page_screen_point(&app, (527.0, 70.0));
+        let a = page_screen_point(&app, (387.0, 250.0));
+        let b = page_screen_point(&app, (457.0, 250.0));
+        let c = page_screen_point(&app, (527.0, 250.0));
 
         let mut harness = shell_harness(&mut app);
         harness.run_steps(1);
@@ -5904,9 +5906,9 @@ mod kittest_tests {
 
         // Band from an empty spot left of markup 0 over markups 0 and 1,
         // stopping short of markup 2 (page x = 500).
-        let from = page_screen_point(&app, (350.0, 30.0));
-        let mid = page_screen_point(&app, (420.0, 80.0));
-        let to = page_screen_point(&app, (490.0, 120.0));
+        let from = page_screen_point(&app, (350.0, 230.0));
+        let mid = page_screen_point(&app, (420.0, 250.0));
+        let to = page_screen_point(&app, (490.0, 300.0));
 
         let mut harness = shell_harness(&mut app);
         harness.run_steps(1);
@@ -5978,8 +5980,8 @@ mod kittest_tests {
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
-        let a = page_screen_point(&app, (387.0, 70.0));
-        let b = page_screen_point(&app, (457.0, 70.0));
+        let a = page_screen_point(&app, (387.0, 250.0));
+        let b = page_screen_point(&app, (457.0, 250.0));
 
         let mut harness = shell_harness(&mut app);
         harness.run_steps(1);
