@@ -3409,9 +3409,12 @@ pub(crate) fn draw_canvas(
                 // press_origin, not the pointer pos: egui fires drag_started on
                 // the first frame the pointer moves, so hover_pos() would
                 // capture the post-travel point and shrink the band.
-                response
-                    .press_origin()
-                    .unwrap_or_else(|| response.hover_pos().unwrap_or(Pos2::ZERO)),
+                // press_origin() lives on PointerState (input state), not on
+                // Response; verified against egui source.
+                ui.ctx()
+                    .input(|i| i.pointer.press_origin())
+                    .or_else(|| response.hover_pos())
+                    .unwrap_or(Pos2::ZERO),
             );
         }
         if ui_state.marquee_start.is_some() && response.drag_stopped() {
