@@ -6107,9 +6107,12 @@ mod kittest_tests {
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
-        let grab = page_screen_point(&app, (370.0, 245.0));
-        let release = page_screen_point(&app, (405.0, 280.0));
-        let shift_click = page_screen_point(&app, (440.0, 245.0));
+        let grab = page_screen_point(&app, (360.0, 250.0));
+        let release = page_screen_point(&app, (395.0, 285.0));
+        // Rect picking is stroke-only (click the outline), so the click
+        // points sit on each rectangle's left border, matching the P1
+        // gesture tests.
+        let shift_click = page_screen_point(&app, (430.0, 250.0));
 
         // Phase 1: plain click selects markup 0; Shift+click adds markup 1.
         let mut harness = shell_harness(&mut app);
