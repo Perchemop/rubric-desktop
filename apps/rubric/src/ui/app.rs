@@ -6002,16 +6002,24 @@ mod kittest_tests {
         assert!(app.ui.selected.contains(&ids[1]));
         assert!(!app.ui.selected.contains(&ids[2]));
 
-        // AC-2 middle: a band over ALL THREE (the previous selection stays
-        // as-is until this band's own release inserts the wider set) then
-        // the Delete key removes them with the count-bearing status message
-        // (R8). No Esc before this point: the Select tool currently keeps
-        // the Esc-cancellation latch set, which would suppress the band
-        // (noted in the PR body as a P1 follow-up bug).
+        // AC-2 middle: press Esc FIRST (R7 regression for the P3b latch
+        // fix: under Select the Esc latch used to survive past the drag and
+        // silently kill the next band), then a band over ALL THREE must
+        // still select exactly 3, and the Delete key removes them with the
+        // count-bearing status message (R8).
         let from3 = page_screen_point(&app, (340.0, 200.0));
         let to3 = page_screen_point(&app, (510.0, 320.0));
         let mut harness = shell_harness(&mut app);
         harness.run_steps(1);
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+        drop(harness);
+        assert!(
+            app.ui.selected.is_empty(),
+            "Esc cleared the earlier selection"
+        );
+
+        let mut harness = shell_harness(&mut app);
         harness.drag_at(from3);
         harness.run_steps(1);
         harness.hover_at(to3);
@@ -6019,7 +6027,11 @@ mod kittest_tests {
         harness.drop_at(to3);
         harness.run_steps(2);
         drop(harness);
-        assert_eq!(app.ui.selected.len(), 3, "the wide band selects all 3");
+        assert_eq!(
+            app.ui.selected.len(),
+            3,
+            "a fresh band after Esc selects all 3"
+        );
 
         {
             let mut harness = shell_harness(&mut app);
