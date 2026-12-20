@@ -475,23 +475,6 @@ from the ranked gap list are annotated there, not in the 57-feature table.
 
 ---
 
-### v0.8.7 — PDF flatten/export production hardening (gap #1)
-
-Production hardening of the existing PDF flatten/export (implemented in v0.4-04, PR #96) to make it viable for real-world use: worker-thread execution, progress dialog with cancellation, keyboard shortcuts, UI tests, and documentation.
-
-- [ ] **P1**: Worker thread infrastructure — `spawn_export_worker` using `std::thread::spawn`, `crossbeam::channel` for progress (`ExportProgress { page, total }`), `AtomicBool` for cooperative cancellation; writes to temp file, atomic rename on success.
-- [ ] **P2**: Progress dialog UI — modal `egui::Window` with determinate progress bar, "Page X of Y" label, Cancel button (Esc), AccessKit labels.
-- [ ] **P3**: Wire **Export All Pages to PDF…** — spawn worker, store `JoinHandle` + cancel flag + progress receiver in `ExportProgressUi`, drain progress in `run_logic`, show status on completion.
-- [ ] **P4**: Wire **Export Page to PDF…** — reuse worker infrastructure for consistency (single page).
-- [ ] **P5**: Cancellation — Cancel button sets `AtomicBool`, worker checks at page boundary, removes temp file, returns `Err(Cancelled)`, status "Export cancelled".
-- [ ] **P6**: Keyboard shortcuts — register `export_page_pdf` (Ctrl+Alt+E) and `export_all_pages_pdf` (Ctrl+Shift+E) in `ToolbarManager::register_commands()`, add to default toolbars, update `app_menu.rs` to use `menu_shortcut_button`.
-- [ ] **P7**: Hidden-markup verification — ensure `export_all_pages_to_pdf` respects layer/visibility state (filter markups before passing to data layer).
-- [ ] **P8**: UI tests — `egui_kittest` click-through for both menu items and shortcuts; assert progress dialog, status messages, no partial files on cancel/error.
-- [ ] **P9**: Docs & release — USER_GUIDE "Exporting a flattened PDF" section, CHANGELOG `[0.8.7]`, ROADMAP checkbox, capability inventory row updated with CI evidence.
-- [ ] **P10**: Performance validation — scripted 50-page + 2 000 markups test; UI frame time < 16 ms during export (manual CI job).
-
----
-
 ## Sequencing rules
 
 1. One Task = one small vertical slice; PR per Task (`.github/PULL_REQUEST_TEMPLATE.md`).
