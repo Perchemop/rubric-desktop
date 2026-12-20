@@ -5815,8 +5815,8 @@ mod kittest_tests {
         (ctx, app, ids)
     }
 
-    /// Screen point of page point `p` while `harness` is alive (harness holds
-    /// &mut app, so the transform is read through the query tree's canvas).
+    /// Screen point of page point `p` while `harness` is alive. Same mapping
+    /// as `canvas_click_point`: the page paints at `canvas.min + (40, 40)`.
     fn ms_page_point<State>(
         harness: &egui_kittest::Harness<'_, State>,
         p: (f32, f32),
@@ -5824,9 +5824,7 @@ mod kittest_tests {
         let canvas = harness
             .get_by_label("Canvas — page preview and markup drawing area")
             .rect();
-        // canvas.min corresponds to page point (40, 40) minus the default
-        // page origin of (40, 40) (see canvas_click_point's +40 offset).
-        egui::Pos2::new(canvas.min.x + p.0, canvas.min.y + p.1)
+        egui::Pos2::new(canvas.min.x + 40.0 + p.0, canvas.min.y + 40.0 + p.1)
     }
 
     /// AC-1 (spec section 4): Shift+click two markups, Delete removes both
