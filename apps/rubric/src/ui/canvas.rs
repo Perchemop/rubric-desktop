@@ -3388,6 +3388,15 @@ pub(crate) fn draw_canvas(
         }
     }
 
+    // Press origin for drag classification (marquee vs move), shared by the
+    // two drag_started handlers below. egui fires drag_started on the first
+    // frame the pointer MOVES, so the pointer position on that frame may
+    // already have travelled; the press origin is where the gesture began.
+    let drag_press_origin = ui
+        .ctx()
+        .input(|i| i.pointer.press_origin())
+        .or_else(|| response.hover_pos());
+
     // Rubber-band (marquee) selection, v0.8.8 P1 spec R2. Runs at frame level
     // for the Select tool outside text editing: a press on empty canvas starts
     // the band, travel of at least MARQUEE_MIN_TRAVEL logical px selects every
@@ -3401,21 +3410,15 @@ pub(crate) fn draw_canvas(
     {
         if response.drag_started()
             && ui_state.marquee_start.is_none()
-            && raw_pos
-                .and_then(|pp| pick_markup_id(project, page.index, pp, hit_tolerance_page(zoom)))
+            && drag_press_origin
+                .and_then(|po| pick_markup_id(project, page.index, po, hit_tolerance_page(zoom)))
                 .is_none()
         {
-            ui_state.marquee_start = Some(
-                // press_origin, not the pointer pos: egui fires drag_started on
-                // the first frame the pointer moves, so hover_pos() would
-                // capture the post-travel point and shrink the band.
-                // press_origin() lives on PointerState (input state), not on
-                // Response; verified against egui source.
-                ui.ctx()
-                    .input(|i| i.pointer.press_origin())
-                    .or_else(|| response.hover_pos())
-                    .unwrap_or(Pos2::ZERO),
-            );
+            // press_origin, not the pointer pos: hover_pos() on the
+            // drag_started frame would capture the post-travel point and
+            // shrink the band. press_origin() lives on PointerState (input
+            // state), not on Response; verified against egui source.
+            ui_state.marquee_start = Some(drag_press_origin.unwrap_or(Pos2::ZERO));
         }
         if ui_state.marquee_start.is_some() && response.drag_stopped() {
             let start = ui_state.marquee_start.take().unwrap();
@@ -3430,10 +3433,6 @@ pub(crate) fn draw_canvas(
                 ui_state.set_status(super::app::StatusKind::Info, "Selection cleared");
             } else {
                 let rect = egui::Rect::from_two_pos(start, end);
-                eprintln!(
-                    "DBG2 band release start={:?} end={:?} rect={:?}",
-                    start, end, rect
-                );
                 if let Some(doc) = project.active() {
                     for m in doc.markups_in_paint_order(page.index) {
                         let mr = screen_rect_page_rotated(
@@ -3466,7 +3465,10 @@ pub(crate) fn draw_canvas(
             // dragging from empty space must not touch the selection or history.
             // Hit-testing ignores the grid (F-405): a drag must grab the markup
             // the pointer is actually over, grid-aligned or not.
-            let picked = raw_pos.and_then(|pp| {
+            // Classify by press origin, like the marquee above: the drag
+            // moves the markup it STARTED on, not whatever the pointer has
+            // travelled to by the drag_started frame.
+            let picked = drag_press_origin.and_then(|pp| {
                 pick_markup_id(project, page.index, pp, hit_tolerance_page(ui_state.zoom))
             });
             if let Some(id) = picked {

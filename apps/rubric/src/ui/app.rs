@@ -1074,27 +1074,31 @@ impl RubricApp {
         if ids.is_empty() {
             return;
         }
-        let mut deleted = false;
+        // Snapshot BEFORE mutating: History mutations are in-place on the
+        // current snapshot, so pushing after the removal would overwrite the
+        // pre-delete state and undo would restore the post-delete document.
+        // Only deletable (existing + editable) ids count; a no-op delete must
+        // not push a stray snapshot.
+        let deletable: Vec<_> = ids
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.active_doc()
+                    .and_then(|d| d.find_markup(*id).map(|m| d.is_markup_editable(m)))
+                    .unwrap_or(false)
+            })
+            .collect();
+        if deletable.is_empty() {
+            self.set_status(StatusKind::Error, "Selection is locked");
+            return;
+        }
+        self.push_snapshot("delete markups");
         if let Some(doc) = self.active_doc_mut() {
-            for id in ids {
-                // Skip ids that no longer exist (e.g. a stale selection after an
-                // undo): only a real removal counts as a deletion.
-                let Some(m) = doc.find_markup(id) else {
-                    continue;
-                };
-                if !doc.is_markup_editable(m) {
-                    continue;
-                }
+            for id in deletable {
                 doc.remove_markup(id);
-                deleted = true;
             }
         }
-        if deleted {
-            self.clear_selection();
-            self.push_snapshot("delete markups");
-        } else {
-            self.set_status(StatusKind::Error, "Selection is locked");
-        }
+        self.clear_selection();
     }
 
     /// Duplicate the selected markups, nudged slightly, and select the clones
@@ -2277,13 +2281,9 @@ impl RubricApp {
         self.ui.dirty = true;
     }
 
-    pub(crate) fn push_snapshot(&mut self, reason: &str) {
+    pub(crate) fn push_snapshot(&mut self, _reason: &str) {
         let proj = self.history.current().clone();
         self.history.push(proj);
-        eprintln!(
-            "DBG2 push reason={reason} doc_markups={}",
-            self.active_doc().map(|d| d.markups.len()).unwrap_or(0)
-        );
         // A committed change is exactly what auto-save should persist.
         self.ui.dirty = true;
         // UI audit P1-1: do not spam the status bar with developer jargon.
@@ -2428,10 +2428,6 @@ impl RubricApp {
     pub(crate) fn push_snapshot_quiet(&mut self) {
         let proj = self.history.current().clone();
         self.history.push(proj);
-        eprintln!(
-            "DBG2 push quiet doc_markups={}",
-            self.active_doc().map(|d| d.markups.len()).unwrap_or(0)
-        );
         self.ui.dirty = true;
     }
 
@@ -5826,11 +5822,6 @@ mod kittest_tests {
         // add_page may move the canvas to the new page; the tests target
         // the markups on page 0.
         app.ui.current_page = 0;
-        // Seed the history baseline with the 3-markup document. Like a loaded
-        // file, the built doc is the state on the history stack; without this
-        // the initial snapshot is empty and one undo would erase the markups
-        // instead of restoring deleted ones.
-        app.push_snapshot_quiet();
         (ctx, app, ids)
     }
 
@@ -5878,12 +5869,6 @@ mod kittest_tests {
 
         // Delete removes both as one undo snapshot.
         app.apply_editor_action(crate::domain::EditorAction::DeleteSelection);
-        eprintln!(
-            "DBG2 shift post-delete markups={} can_undo={} can_redo={}",
-            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
-            app.history.can_undo(),
-            app.history.can_redo()
-        );
         assert_eq!(
             app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
             1,
@@ -5929,10 +5914,6 @@ mod kittest_tests {
         let from = page_screen_point(&app, (350.0, 210.0));
         let mid = page_screen_point(&app, (420.0, 260.0));
         let to = page_screen_point(&app, (495.0, 310.0));
-        eprintln!(
-            "DBG2 band from={:?} mid={:?} to={:?} zoom={:?} origin={:?}",
-            from, mid, to, app.ui.zoom, app.ui.page_origin
-        );
 
         let mut harness = shell_harness(&mut app);
         harness.run_steps(1);
