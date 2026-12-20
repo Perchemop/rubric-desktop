@@ -17,6 +17,12 @@
 - **Takeoff quantities**: Named takeoff conditions for measurement aggregation, including a Quantities panel that aggregates all measurement markups by kind (Linear, Area, Perimeter, WallSurface, Count), real-time totals that update on geometry/scale/unit changes, and CSV export for estimating workflows.
 - **PDF in, PDF out (non-destructive)**: import a PDF and mark it up read-only; export a flattened PDF (markups + optional Bates stamps baked in), a page image (PNG), a print job, and a summary report (text/JSON/CSV).
 - **Bates numbering** (optional overlay): configurable prefix/suffix/start/padding, corner placement and page range, with a ghosted canvas preview — the source PDF is never modified.
+- **Multi-select and batch editing**: Shift+click adds/removes a markup
+  from the selection, Ctrl+click toggles membership, and a rubber-band drag
+  on empty canvas selects every intersecting markup; dragging one selected
+  markup moves the whole selection as one undoable step, Delete removes all
+  selected markups, and the Inspector/Markups List can set status for every
+  selected markup at once (Ctrl+A selects all on the page, Esc clears).
 - **Selection, move/translate, undo/redo** (snapshots), hit testing, inspector for properties/comments/measurements.
 - **Persistence**: Save/load projects as pretty-printed JSON (`.rubric.json`) with timestamps and UUIDs.
 - **Accessible UI**: light/dark/high-contrast themes, keyboard-first operation, WCAG-audited text colours (see `ACCESSIBILITY.md`).
