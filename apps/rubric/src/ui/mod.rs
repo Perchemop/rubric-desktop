@@ -6,7 +6,6 @@ pub mod app_canvas;
 pub mod app_dialogs;
 pub mod app_inspector;
 pub mod app_left_panel;
-pub mod app_markups_list;
 pub mod app_menu;
 pub mod app_pages;
 pub mod app_quantities;
