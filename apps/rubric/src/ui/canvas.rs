@@ -2931,17 +2931,23 @@ pub(crate) fn draw_canvas(
                 | MarkupKind::MeasureAngle
         )
     });
+    // A drag cancelled with Esc (or by the calibration intercept, panning,
+    // or a tool switch) stays cancelled only while that drag is still held:
+    // the pointer is down, so the release must not spawn a fresh draft from
+    // it. Each drag boundary re-arms the gesture path for EVERY tool
+    // (v0.8.8 P3b): the reset used to live inside the non-Select branch, so
+    // under Select the latch survived past the drag and silently killed the
+    // next rubber band (spec R7; regression covered by the AC-2 kittest
+    // test in app.rs).
+    if response.drag_started() || response.drag_stopped() {
+        ui_state.draw_cancelled = false;
+    }
+
     if !panning
         && !matches!(ui_state.active_tool, Tool::Select | Tool::Calibrate)
         && !multi_tool
         && ui_state.text_edit.is_none()
     {
-        // A drag cancelled with Esc stays cancelled until this drag ends; the
-        // pointer is still down, so we must not spawn a fresh draft from it.
-        if response.drag_started() || response.drag_stopped() {
-            ui_state.draw_cancelled = false;
-        }
-
         if response.dragged() {
             // Start a new draw if idle and this drag was not cancelled.
             // `creation_allowed` refuses the draft when the default layer is
