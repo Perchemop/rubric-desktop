@@ -18,7 +18,6 @@ pub(crate) fn draw_markups_list_panel(
     ui: &mut Ui,
 ) -> (Option<MarkupListAction>, bool) {
     let mut list_action = None;
-    let mut status_changed = false;
     if app.ui.show_markups_list && !app.ui.focus_mode {
         let project = app.history.current_mut();
         let ui_state = &mut app.ui;
@@ -28,10 +27,8 @@ pub(crate) fn draw_markups_list_panel(
             .max_size(420.0)
             .resizable(true)
             .show(ui, |ui| {
-                let (action, sc) = markups_list::draw_markups_list(ui, project, ui_state);
-                list_action = action;
-                status_changed = sc;
+                list_action = markups_list::draw_markups_list(ui, project, ui_state);
             });
     }
-    (list_action, status_changed)
+    (list_action, false)
 }

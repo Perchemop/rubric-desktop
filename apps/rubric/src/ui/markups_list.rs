@@ -201,7 +201,7 @@ pub(crate) fn draw_markups_list(
         ui.heading("Markups List");
         ui.separator();
         ui.label("No active document.");
-        return (None, false);
+        return None;
     };
 
     let layer_names: HashMap<Uuid, String> =

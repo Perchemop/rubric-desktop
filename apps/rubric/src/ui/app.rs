@@ -6094,6 +6094,238 @@ mod kittest_tests {
         assert!(app.ui.selected.contains(&ids[0]));
         assert_eq!(app.ui.primary, Some(ids[0]), "primary fell back to A");
     }
+
+    /// AC-2 (spec section 4, P2/R4): Shift+click two markups, then drag one.
+    /// Both move by the same page-space delta as ONE undo snapshot, and one
+    /// undo restores both to their original positions. The unselected third
+    /// markup stays put.
+    #[test]
+    fn drag_selected_moves_all_selected_one_undo_restores_all() {
+        let (ctx, mut app, ids) = multiselect_app();
+        // Settle the shell, then aim at true page coordinates via the live
+        // view transform (read between harnesses; see page_screen_point).
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        drop(harness);
+        let grab = page_screen_point(&app, (370.0, 245.0));
+        let release = page_screen_point(&app, (405.0, 280.0));
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
+
+        // Plain click selects markup 0.
+        harness.hover_at(grab);
+        harness.run_steps(1);
+        harness.drag_at(grab);
+        harness.run_steps(1);
+        harness.drop_at(grab);
+        harness.run_steps(2);
+        // Shift+click adds markup 1 to the selection.
+        press_shift(&harness, true);
+        harness.hover_at(page_screen_point(&app, (440.0, 245.0)));
+        harness.run_steps(1);
+        harness.drag_at(page_screen_point(&app, (440.0, 245.0)));
+        harness.run_steps(1);
+        harness.drop_at(page_screen_point(&app, (440.0, 245.0)));
+        harness.run_steps(2);
+        press_shift(&harness, false);
+        assert_eq!(app.ui.selected.len(), 2, "two markups selected");
+
+        // Drag markup 0 by the delta (grab -> release); both selected
+        // markups must translate together.
+        let before: Vec<(f32, f32)> = ids
+            .iter()
+            .filter_map(|id| {
+                app.active_doc()
+                    .and_then(|d| d.find_markup(*id))
+                    .map(|m| match m.geometry {
+                        crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
+                        _ => (0.0, 0.0),
+                    })
+            })
+            .collect();
+        harness.hover_at(grab);
+        harness.run_steps(1);
+        harness.drag_at(grab);
+        harness.run_steps(1);
+        harness.hover_at(release);
+        harness.run_steps(1);
+        harness.drop_at(release);
+        harness.run_steps(3);
+        drop(harness);
+
+        let after: Vec<(f32, f32)> = ids
+            .iter()
+            .filter_map(|id| {
+                app.active_doc()
+                    .and_then(|d| d.find_markup(*id))
+                    .map(|m| match m.geometry {
+                        crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
+                        _ => (0.0, 0.0),
+                    })
+            })
+            .collect();
+        // Markup 0 (index 0) moved by exactly the pointer delta (page-space
+        // 35, 35); markup 1 (index 1) moved by the same delta; markup 2
+        // (index 2) did not move.
+        let dx = after[0].0 - before[0].0;
+        let dy = after[0].1 - before[0].1;
+        assert!(dx.abs() > 10.0 && dy.abs() > 10.0, "drag moved the markup");
+        assert_eq!(
+            after[1].0 - before[1].0,
+            dx,
+            "second selected markup moved the same delta"
+        );
+        assert_eq!(
+            after[1].1 - before[1].1,
+            dy,
+            "second selected markup moved the same delta"
+        );
+        assert_eq!(after[2].0, before[2].0, "unselected markup stayed put");
+        assert_eq!(after[2].1, before[2].1, "unselected markup stayed put");
+
+        // Exactly ONE undo restores BOTH to their original positions.
+        assert!(app.history.can_undo(), "batch move pushed one snapshot");
+        assert!(app.history.undo(), "undo succeeds");
+        let restored: Vec<(f32, f32)> = ids
+            .iter()
+            .filter_map(|id| {
+                app.active_doc()
+                    .and_then(|d| d.find_markup(*id))
+                    .map(|m| match m.geometry {
+                        crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
+                        _ => (0.0, 0.0),
+                    })
+            })
+            .collect();
+        assert_eq!(restored[0], before[0], "undo restores first markup");
+        assert_eq!(restored[1], before[1], "undo restores second markup");
+    }
+
+    /// AC-2 (spec section 4, P2/R5+R8): Shift+click two markups, Delete
+    /// shows the count message and removes both in one snapshot, one undo
+    /// restores both.
+    #[test]
+    fn delete_two_shows_count_message_one_undo_restores() {
+        let (ctx, mut app, ids) = multiselect_app();
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        drop(harness);
+
+        // Select markups 0 and 1 via editor actions (gesture select paths
+        // are covered by the P1 tests; this targets the batch-delete tail).
+        app.ui.selected.insert(ids[0]);
+        app.ui.selected.insert(ids[1]);
+        app.ui.primary = Some(ids[1]);
+        app.apply_editor_action(crate::domain::EditorAction::DeleteSelection);
+
+        assert_eq!(
+            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
+            1,
+            "both selected markups removed"
+        );
+        assert_eq!(
+            app.ui.status, "Deleted 2 markups",
+            "count-bearing delete message"
+        );
+        assert!(app.history.can_undo(), "delete pushed one snapshot");
+        assert!(app.history.undo(), "undo succeeds");
+        let doc = app.active_doc().expect("doc exists");
+        assert_eq!(doc.markups.len(), 3, "one undo restores both");
+        assert!(doc.find_markup(ids[0]).is_some());
+        assert!(doc.find_markup(ids[1]).is_some());
+    }
+
+    /// AC-2 (spec section 4, P2/R6): with two selected, the app-layer batch
+    /// status intent sets both statuses in ONE snapshot with a count-bearing
+    /// message, and one undo restores both. Locked markups are filtered out
+    /// (no snapshot for a fully-locked selection).
+    #[test]
+    fn batch_status_applies_to_all_selected_one_undo() {
+        let (ctx, mut app, ids) = multiselect_app();
+        app.ui.selected.insert(ids[0]);
+        app.ui.selected.insert(ids[1]);
+        app.ui.primary = Some(ids[0]);
+
+        // Batch status via the same intent path the panels use.
+        app.apply_status_intent(
+            vec![ids[0], ids[1]],
+            crate::domain::markup::ReviewStatus::Approved,
+        );
+
+        let doc = app.active_doc().expect("doc exists");
+        let s0 = doc.find_markup(ids[0]).expect("m0").status;
+        let s1 = doc.find_markup(ids[1]).expect("m1").status;
+        let s2 = doc.find_markup(ids[2]).expect("m2").status;
+        assert_eq!(s0, crate::domain::markup::ReviewStatus::Approved);
+        assert_eq!(s1, crate::domain::markup::ReviewStatus::Approved);
+        assert_ne!(s2, crate::domain::markup::ReviewStatus::Approved);
+        assert_eq!(
+            app.ui.status, "Status set to Approved for 2 markups",
+            "count-bearing batch status message"
+        );
+        assert!(app.history.can_undo(), "batch status pushed one snapshot");
+        assert!(app.history.undo(), "undo succeeds");
+        let doc = app.active_doc().expect("doc exists");
+        assert_ne!(
+            doc.find_markup(ids[0]).expect("m0").status,
+            crate::domain::markup::ReviewStatus::Approved,
+            "undo restores first status"
+        );
+        assert_ne!(
+            doc.find_markup(ids[1]).expect("m1").status,
+            crate::domain::markup::ReviewStatus::Approved,
+            "undo restores second status"
+        );
+    }
+
+    /// AC-2 (spec section 4, P2/R7): Ctrl+A while the Markups List panel has
+    /// pointer focus selects all markups on the current page (the canvas
+    /// wants-kb gate alone would swallow it), and Esc clears.
+    #[test]
+    fn ctrl_a_with_list_focus_selects_all_esc_clears() {
+        let (ctx, mut app, ids) = multiselect_app();
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        drop(harness);
+
+        // Latch the list-hover flag the way a pointer over the panel would.
+        app.ui.markups_list_hover = true;
+
+        // Send Ctrl+A as a key event (kittest: one event per frame, so
+        // modifiers land a frame before the key press).
+        let mut mods = egui::Modifiers::default();
+        mods.command = true;
+        let mut harness = shell_harness(&mut app);
+        harness.event(egui::Event::ModifiersChanged(mods));
+        harness.run_steps(1);
+        harness.event(egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: mods,
+        });
+        harness.run_steps(2);
+        drop(harness);
+
+        assert_eq!(
+            app.ui.selected.len(),
+            3,
+            "Ctrl+A with list focus selects all on page"
+        );
+        assert!(app.ui.selected.contains(&ids[0]));
+        assert!(app.ui.selected.contains(&ids[1]));
+        assert!(app.ui.selected.contains(&ids[2]));
+
+        // Esc clears the selection (R7 tail).
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+        drop(harness);
+        assert!(app.ui.selected.is_empty(), "Esc clears the selection");
+    }
 }
 
 // ============================================================================
@@ -7030,237 +7262,5 @@ mod export_worker_tests {
         // Cleanup (project borrows the pdf path only as a String).
         drop(project);
         let _ = fs::remove_file(&pdf_path);
-    }
-
-    /// AC-2 (spec section 4, P2/R4): Shift+click two markups, then drag one.
-    /// Both move by the same page-space delta as ONE undo snapshot, and one
-    /// undo restores both to their original positions. The unselected third
-    /// markup stays put.
-    #[test]
-    fn drag_selected_moves_all_selected_one_undo_restores_all() {
-        let (ctx, mut app, ids) = multiselect_app();
-        // Settle the shell, then aim at true page coordinates via the live
-        // view transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        drop(harness);
-        let grab = page_screen_point(&app, (370.0, 245.0));
-        let release = page_screen_point(&app, (405.0, 280.0));
-
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(1);
-
-        // Plain click selects markup 0.
-        harness.hover_at(grab);
-        harness.run_steps(1);
-        harness.drag_at(grab);
-        harness.run_steps(1);
-        harness.drop_at(grab);
-        harness.run_steps(2);
-        // Shift+click adds markup 1 to the selection.
-        press_shift(&harness, true);
-        harness.hover_at(page_screen_point(&app, (440.0, 245.0)));
-        harness.run_steps(1);
-        harness.drag_at(page_screen_point(&app, (440.0, 245.0)));
-        harness.run_steps(1);
-        harness.drop_at(page_screen_point(&app, (440.0, 245.0)));
-        harness.run_steps(2);
-        press_shift(&harness, false);
-        assert_eq!(app.ui.selected.len(), 2, "two markups selected");
-
-        // Drag markup 0 by the delta (grab -> release); both selected
-        // markups must translate together.
-        let before: Vec<(f32, f32)> = ids
-            .iter()
-            .filter_map(|id| {
-                app.active_doc()
-                    .and_then(|d| d.find_markup(*id))
-                    .map(|m| match m.geometry {
-                        crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
-                        _ => (0.0, 0.0),
-                    })
-            })
-            .collect();
-        harness.hover_at(grab);
-        harness.run_steps(1);
-        harness.drag_at(grab);
-        harness.run_steps(1);
-        harness.hover_at(release);
-        harness.run_steps(1);
-        harness.drop_at(release);
-        harness.run_steps(3);
-        drop(harness);
-
-        let after: Vec<(f32, f32)> = ids
-            .iter()
-            .filter_map(|id| {
-                app.active_doc()
-                    .and_then(|d| d.find_markup(*id))
-                    .map(|m| match m.geometry {
-                        crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
-                        _ => (0.0, 0.0),
-                    })
-            })
-            .collect();
-        // Markup 0 (index 0) moved by exactly the pointer delta (page-space
-        // 35, 35); markup 1 (index 1) moved by the same delta; markup 2
-        // (index 2) did not move.
-        let dx = after[0].0 - before[0].0;
-        let dy = after[0].1 - before[0].1;
-        assert!(dx.abs() > 10.0 && dy.abs() > 10.0, "drag moved the markup");
-        assert_eq!(
-            after[1].0 - before[1].0,
-            dx,
-            "second selected markup moved the same delta"
-        );
-        assert_eq!(
-            after[1].1 - before[1].1,
-            dy,
-            "second selected markup moved the same delta"
-        );
-        assert_eq!(after[2].0, before[2].0, "unselected markup stayed put");
-        assert_eq!(after[2].1, before[2].1, "unselected markup stayed put");
-
-        // Exactly ONE undo restores BOTH to their original positions.
-        assert!(app.history.can_undo(), "batch move pushed one snapshot");
-        assert!(app.history.undo(), "undo succeeds");
-        let restored: Vec<(f32, f32)> = ids
-            .iter()
-            .filter_map(|id| {
-                app.active_doc()
-                    .and_then(|d| d.find_markup(*id))
-                    .map(|m| match m.geometry {
-                        crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
-                        _ => (0.0, 0.0),
-                    })
-            })
-            .collect();
-        assert_eq!(restored[0], before[0], "undo restores first markup");
-        assert_eq!(restored[1], before[1], "undo restores second markup");
-    }
-
-    /// AC-2 (spec section 4, P2/R5+R8): Shift+click two markups, Delete
-    /// shows the count message and removes both in one snapshot, one undo
-    /// restores both.
-    #[test]
-    fn delete_two_shows_count_message_one_undo_restores() {
-        let (ctx, mut app, ids) = multiselect_app();
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        drop(harness);
-
-        // Select markups 0 and 1 via editor actions (gesture select paths
-        // are covered by the P1 tests; this targets the batch-delete tail).
-        app.ui.selected.insert(ids[0]);
-        app.ui.selected.insert(ids[1]);
-        app.ui.primary = Some(ids[1]);
-        app.apply_editor_action(crate::domain::EditorAction::DeleteSelection);
-
-        assert_eq!(
-            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
-            1,
-            "both selected markups removed"
-        );
-        assert_eq!(
-            app.ui.status, "Deleted 2 markups",
-            "count-bearing delete message"
-        );
-        assert!(app.history.can_undo(), "delete pushed one snapshot");
-        assert!(app.history.undo(), "undo succeeds");
-        let doc = app.active_doc().expect("doc exists");
-        assert_eq!(doc.markups.len(), 3, "one undo restores both");
-        assert!(doc.find_markup(ids[0]).is_some());
-        assert!(doc.find_markup(ids[1]).is_some());
-    }
-
-    /// AC-2 (spec section 4, P2/R6): with two selected, the app-layer batch
-    /// status intent sets both statuses in ONE snapshot with a count-bearing
-    /// message, and one undo restores both. Locked markups are filtered out
-    /// (no snapshot for a fully-locked selection).
-    #[test]
-    fn batch_status_applies_to_all_selected_one_undo() {
-        let (ctx, mut app, ids) = multiselect_app();
-        app.ui.selected.insert(ids[0]);
-        app.ui.selected.insert(ids[1]);
-        app.ui.primary = Some(ids[0]);
-
-        // Batch status via the same intent path the panels use.
-        app.apply_status_intent(
-            vec![ids[0], ids[1]],
-            crate::domain::markup::ReviewStatus::Approved,
-        );
-
-        let doc = app.active_doc().expect("doc exists");
-        let s0 = doc.find_markup(ids[0]).expect("m0").status;
-        let s1 = doc.find_markup(ids[1]).expect("m1").status;
-        let s2 = doc.find_markup(ids[2]).expect("m2").status;
-        assert_eq!(s0, crate::domain::markup::ReviewStatus::Approved);
-        assert_eq!(s1, crate::domain::markup::ReviewStatus::Approved);
-        assert_ne!(s2, crate::domain::markup::ReviewStatus::Approved);
-        assert_eq!(
-            app.ui.status, "Status set to Approved for 2 markups",
-            "count-bearing batch status message"
-        );
-        assert!(app.history.can_undo(), "batch status pushed one snapshot");
-        assert!(app.history.undo(), "undo succeeds");
-        let doc = app.active_doc().expect("doc exists");
-        assert_ne!(
-            doc.find_markup(ids[0]).expect("m0").status,
-            crate::domain::markup::ReviewStatus::Approved,
-            "undo restores first status"
-        );
-        assert_ne!(
-            doc.find_markup(ids[1]).expect("m1").status,
-            crate::domain::markup::ReviewStatus::Approved,
-            "undo restores second status"
-        );
-    }
-
-    /// AC-2 (spec section 4, P2/R7): Ctrl+A while the Markups List panel has
-    /// pointer focus selects all markups on the current page (the canvas
-    /// wants-kb gate alone would swallow it), and Esc clears.
-    #[test]
-    fn ctrl_a_with_list_focus_selects_all_esc_clears() {
-        let (ctx, mut app, ids) = multiselect_app();
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        drop(harness);
-
-        // Latch the list-hover flag the way a pointer over the panel would.
-        app.ui.markups_list_hover = true;
-
-        // Send Ctrl+A as a key event (kittest: one event per frame, so
-        // modifiers land a frame before the key press).
-        let mut mods = egui::Modifiers::default();
-        mods.command = true;
-        let mut harness = shell_harness(&mut app);
-        harness.event(egui::Event::ModifiersChanged(mods));
-        harness.run_steps(1);
-        harness.event(egui::Event::Key {
-            key: egui::Key::A,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: mods,
-        });
-        harness.run_steps(2);
-        drop(harness);
-
-        assert_eq!(
-            app.ui.selected.len(),
-            3,
-            "Ctrl+A with list focus selects all on page"
-        );
-        assert!(app.ui.selected.contains(&ids[0]));
-        assert!(app.ui.selected.contains(&ids[1]));
-        assert!(app.ui.selected.contains(&ids[2]));
-
-        // Esc clears the selection (R7 tail).
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        harness.key_press(egui::Key::Escape);
-        harness.run_steps(2);
-        drop(harness);
-        assert!(app.ui.selected.is_empty(), "Esc clears the selection");
     }
 }
