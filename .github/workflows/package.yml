@@ -127,6 +127,19 @@ jobs:
             cp assets/logo.svg "$APPDIR/rubric.svg"
           fi
 
+          # AppImage top-level icon: the continuous appimagetool (build 370,
+          # 2026-11-06) exits 1 when AppDir/.DirIcon is missing, even though
+          # it still writes the image. Older builds auto-created .DirIcon
+          # from the desktop Icon=rubric hint; the current one refuses, so
+          # provide both the .DirIcon and a rubric.png beside the .desktop
+          # hint explicitly. Same 256x256 raster the hicolor set uses.
+          test -f "assets/icons/icon_256.png" || {
+            echo "missing icon raster assets/icons/icon_256.png" >&2
+            exit 1
+          }
+          cp "assets/icons/icon_256.png" "$APPDIR/rubric.png"
+          cp "assets/icons/icon_256.png" "$APPDIR/.DirIcon"
+
           # Bundle PDFium next to the binary (run-time dependency, see
           # docs/pdfium.md). linuxdeploy copies it into the AppDir because it
           # is declared a library of the binary below. The library is fetched
