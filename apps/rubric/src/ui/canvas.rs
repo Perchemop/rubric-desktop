@@ -3570,7 +3570,11 @@ pub(crate) fn draw_canvas(
             if response.drag_stopped() {
                 ui_state.move_selection = false;
                 mutated |= ui_state.move_changed;
-                ui_state.move_changed = false;
+                // Keep `move_changed` set: app_canvas consumes it this same
+                // frame to rebuild [pre, moved] history. Clearing it here
+                // made that rebuild branch unreachable and double-pushed the
+                // moved state, so one undo landed on a duplicate post-move
+                // snapshot instead of the pre-drag one.
             }
         }
     }
