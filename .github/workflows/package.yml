@@ -175,7 +175,13 @@ jobs:
           chmod +x dist-portable/rubric
           tar -czf rubric-linux-x86_64.tar.gz -C dist-portable .
           # Fail loudly if the runtime did not make it into the tarball.
-          tar -tzf rubric-linux-x86_64.tar.gz | grep -q 'libpdfium\.so' || {
+          # The listing goes through a file, not a pipe: under pipefail,
+          # 'tar -tzf | grep -q' kills tar with SIGPIPE when grep exits on
+          # the first match, the pipeline reports tar's failure, and a
+          # GOOD tarball was rejected (observed on the v0.8.7 tag run
+          # 50559099078, 2026-12-20).
+          tar -tzf rubric-linux-x86_64.tar.gz > /tmp/rubric-tarball-list.txt
+          grep -q 'libpdfium\.so' /tmp/rubric-tarball-list.txt || {
             echo "portable tarball is missing libpdfium.so" >&2
             exit 1
           }
