@@ -5787,9 +5787,9 @@ mod kittest_tests {
         );
     }
     /// Build a three-page-point-wide shell state for multi-select tests:
-    /// two A4 pages, three rectangle markups on page 0 at well-separated
-    /// page positions (all right of the left panel's ~310 pt cover, left of
-    /// the inspector). Markup i covers page x in [40+160i, 40+160i+80].
+    /// two A4 pages, three rectangle markups on page 0 right of the left
+    /// panel's ~310 pt cover (same visible band the v0.8.5 snap tests aim
+    /// at). Markup i covers page x in [360+70i, 360+70i+55], y in [40, 100].
     fn multiselect_app() -> (egui::Context, RubricApp, Vec<uuid::Uuid>) {
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
@@ -5801,9 +5801,9 @@ mod kittest_tests {
                     0,
                     crate::domain::MarkupKind::Rectangle,
                     crate::domain::MarkupGeometry::Bounds(crate::domain::geom::Rect::new(
-                        40.0 + 160.0 * i as f32,
+                        360.0 + 70.0 * i as f32,
                         40.0,
-                        80.0,
+                        55.0,
                         60.0,
                     )),
                     "Alice",
@@ -5812,19 +5812,10 @@ mod kittest_tests {
                 doc.add_markup(m);
             }
         }
+        // add_page may move the canvas to the new page; the tests target
+        // the markups on page 0.
+        app.ui.current_page = 0;
         (ctx, app, ids)
-    }
-
-    /// Screen point of page point `p` while `harness` is alive. Same mapping
-    /// as `canvas_click_point`: the page paints at `canvas.min + (40, 40)`.
-    fn ms_page_point<State>(
-        harness: &egui_kittest::Harness<'_, State>,
-        p: (f32, f32),
-    ) -> egui::Pos2 {
-        let canvas = harness
-            .get_by_label("Canvas — page preview and markup drawing area")
-            .rect();
-        egui::Pos2::new(canvas.min.x + 40.0 + p.0, canvas.min.y + 40.0 + p.1)
     }
 
     /// AC-1 (spec section 4): Shift+click two markups, Delete removes both
@@ -5832,12 +5823,17 @@ mod kittest_tests {
     #[test]
     fn shift_click_two_then_delete_removes_both_one_undo_restores() {
         let (ctx, mut app, ids) = multiselect_app();
+        // Settle the shell once, then aim at true page coordinates via the
+        // live view transform (read between harnesses; see page_screen_point).
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
+        drop(harness);
+        let a = page_screen_point(&app, (387.0, 70.0));
+        let b = page_screen_point(&app, (457.0, 70.0));
+        let c = page_screen_point(&app, (527.0, 70.0));
 
-        let a = ms_page_point(&harness, (80.0, 70.0));
-        let b = ms_page_point(&harness, (240.0, 70.0));
-        let c = ms_page_point(&harness, (400.0, 70.0));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
 
         // Plain click selects markup 0 (single-select behaviour unchanged).
         harness.hover_at(a);
@@ -5904,12 +5900,16 @@ mod kittest_tests {
         let (ctx, mut app, ids) = multiselect_app();
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
+        drop(harness);
 
         // Band from an empty spot left of markup 0 over markups 0 and 1,
-        // stopping short of markup 2 (x = 360).
-        let from = ms_page_point(&harness, (20.0, 20.0));
-        let mid = ms_page_point(&harness, (200.0, 150.0));
-        let to = ms_page_point(&harness, (300.0, 150.0));
+        // stopping short of markup 2 (page x = 500).
+        let from = page_screen_point(&app, (350.0, 30.0));
+        let mid = page_screen_point(&app, (420.0, 80.0));
+        let to = page_screen_point(&app, (490.0, 120.0));
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
         harness.drag_at(from);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -5951,7 +5951,10 @@ mod kittest_tests {
 
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
-        let empty = ms_page_point(&harness, (20.0, 400.0));
+        drop(harness);
+        let empty = page_screen_point(&app, (350.0, 200.0));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
         harness.drag_at(empty);
         harness.run_steps(1);
         // Two logical px of travel: below the rubber-band threshold.
@@ -5974,9 +5977,12 @@ mod kittest_tests {
         let (ctx, mut app, ids) = multiselect_app();
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
+        drop(harness);
+        let a = page_screen_point(&app, (387.0, 70.0));
+        let b = page_screen_point(&app, (457.0, 70.0));
 
-        let a = ms_page_point(&harness, (80.0, 70.0));
-        let b = ms_page_point(&harness, (240.0, 70.0));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
 
         // Plain click A, then Ctrl+click B: both selected, B primary.
         harness.hover_at(a);
