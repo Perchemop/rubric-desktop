@@ -5857,6 +5857,10 @@ mod kittest_tests {
         press_shift(&harness, false);
 
         drop(harness);
+        eprintln!(
+            "DBG shift: selected={:?} primary={:?} status={:?}",
+            app.ui.selected, app.ui.primary, app.ui.status
+        );
         assert_eq!(app.ui.selected.len(), 2, "two markups selected");
         assert!(app.ui.selected.contains(&ids[0]));
         assert!(app.ui.selected.contains(&ids[1]));
@@ -5865,6 +5869,13 @@ mod kittest_tests {
 
         // Delete removes both as one undo snapshot.
         app.apply_editor_action(crate::domain::EditorAction::DeleteSelection);
+        eprintln!(
+            "DBG shift: after delete markups={} can_undo={} can_redo={} status={:?}",
+            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
+            app.history.can_undo(),
+            app.history.can_redo(),
+            app.ui.status
+        );
         assert_eq!(
             app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
             1,
@@ -5875,6 +5886,12 @@ mod kittest_tests {
         // One undo restores both.
         assert!(app.history.undo(), "undo succeeds");
         let doc = app.active_doc().expect("doc exists");
+        eprintln!(
+            "DBG shift: after undo markups={} doc_id={:?} pages={}",
+            doc.markups.len(),
+            doc.id,
+            doc.pages.len()
+        );
         assert_eq!(doc.markups.len(), 3, "one undo restores both markups");
         assert!(doc.find_markup(ids[0]).is_some());
         assert!(doc.find_markup(ids[1]).is_some());
@@ -5924,6 +5941,11 @@ mod kittest_tests {
         harness.run_steps(2);
 
         drop(harness);
+        eprintln!(
+            "DBG band: selected_len={} status={:?}",
+            app.ui.selected.len(),
+            app.ui.status
+        );
         assert_eq!(app.ui.selected.len(), 2, "exactly the intersected pair");
         assert!(app.ui.selected.contains(&ids[0]));
         assert!(app.ui.selected.contains(&ids[1]));
