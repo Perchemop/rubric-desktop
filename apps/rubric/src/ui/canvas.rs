@@ -3430,6 +3430,10 @@ pub(crate) fn draw_canvas(
                 ui_state.set_status(super::app::StatusKind::Info, "Selection cleared");
             } else {
                 let rect = egui::Rect::from_two_pos(start, end);
+                eprintln!(
+                    "DBG2 band release start={:?} end={:?} rect={:?}",
+                    start, end, rect
+                );
                 if let Some(doc) = project.active() {
                     for m in doc.markups_in_paint_order(page.index) {
                         let mr = screen_rect_page_rotated(
