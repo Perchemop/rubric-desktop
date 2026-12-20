@@ -6109,41 +6109,47 @@ mod kittest_tests {
         drop(harness);
         let grab = page_screen_point(&app, (370.0, 245.0));
         let release = page_screen_point(&app, (405.0, 280.0));
+        let shift_click = page_screen_point(&app, (440.0, 245.0));
 
+        // Phase 1: plain click selects markup 0; Shift+click adds markup 1.
         let mut harness = shell_harness(&mut app);
         harness.run_steps(1);
-
-        // Plain click selects markup 0.
         harness.hover_at(grab);
         harness.run_steps(1);
         harness.drag_at(grab);
         harness.run_steps(1);
         harness.drop_at(grab);
         harness.run_steps(2);
-        // Shift+click adds markup 1 to the selection.
         press_shift(&harness, true);
-        harness.hover_at(page_screen_point(&app, (440.0, 245.0)));
+        harness.hover_at(shift_click);
         harness.run_steps(1);
-        harness.drag_at(page_screen_point(&app, (440.0, 245.0)));
+        harness.drag_at(shift_click);
         harness.run_steps(1);
-        harness.drop_at(page_screen_point(&app, (440.0, 245.0)));
+        harness.drop_at(shift_click);
         harness.run_steps(2);
         press_shift(&harness, false);
+        drop(harness);
         assert_eq!(app.ui.selected.len(), 2, "two markups selected");
 
-        // Drag markup 0 by the delta (grab -> release); both selected
-        // markups must translate together.
-        let before: Vec<(f32, f32)> = ids
-            .iter()
-            .filter_map(|id| {
-                app.active_doc()
-                    .and_then(|d| d.find_markup(*id))
-                    .map(|m| match m.geometry {
-                        crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
-                        _ => (0.0, 0.0),
-                    })
-            })
-            .collect();
+        // Pre-drag positions (read with no harness alive).
+        let rects = |app: &RubricApp| -> Vec<(f32, f32)> {
+            ids.iter()
+                .filter_map(|id| {
+                    app.active_doc()
+                        .and_then(|d| d.find_markup(*id))
+                        .map(|m| match m.geometry {
+                            crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
+                            _ => (0.0, 0.0),
+                        })
+                })
+                .collect()
+        };
+        let before = rects(&app);
+
+        // Phase 2: drag markup 0 by the pointer delta (grab -> release);
+        // both selected markups must translate together.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
         harness.hover_at(grab);
         harness.run_steps(1);
         harness.drag_at(grab);
@@ -6154,17 +6160,7 @@ mod kittest_tests {
         harness.run_steps(3);
         drop(harness);
 
-        let after: Vec<(f32, f32)> = ids
-            .iter()
-            .filter_map(|id| {
-                app.active_doc()
-                    .and_then(|d| d.find_markup(*id))
-                    .map(|m| match m.geometry {
-                        crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
-                        _ => (0.0, 0.0),
-                    })
-            })
-            .collect();
+        let after = rects(&app);
         // Markup 0 (index 0) moved by exactly the pointer delta (page-space
         // 35, 35); markup 1 (index 1) moved by the same delta; markup 2
         // (index 2) did not move.
@@ -6187,17 +6183,7 @@ mod kittest_tests {
         // Exactly ONE undo restores BOTH to their original positions.
         assert!(app.history.can_undo(), "batch move pushed one snapshot");
         assert!(app.history.undo(), "undo succeeds");
-        let restored: Vec<(f32, f32)> = ids
-            .iter()
-            .filter_map(|id| {
-                app.active_doc()
-                    .and_then(|d| d.find_markup(*id))
-                    .map(|m| match m.geometry {
-                        crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
-                        _ => (0.0, 0.0),
-                    })
-            })
-            .collect();
+        let restored = rects(&app);
         assert_eq!(restored[0], before[0], "undo restores first markup");
         assert_eq!(restored[1], before[1], "undo restores second markup");
     }
