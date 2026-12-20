@@ -40,10 +40,24 @@ pub(crate) fn draw_canvas_panel(app: &mut RubricApp, ui: &mut Ui) {
         app.route_render_result(pixels, ui.ctx());
     }
     if need_snapshot {
-        if app.ui.status != prior_status {
-            app.push_snapshot_quiet();
+        let moved_a_selection = app.ui.move_changed;
+        if let Some(before) = app.ui.move_before.take_if(|_| moved_a_selection) {
+            // R4: rebuild proper history from the pre-drag stash — current
+            // becomes [.., pre], then push(moved) yields [.., pre, moved],
+            // so one undo restores every markup's pre-drag position.
+            let moved = std::mem::replace(app.history.current_mut(), before);
+            app.history.push(moved);
+            app.ui.dirty = true;
         } else {
-            app.push_snapshot("drawing");
+            // Not a committed selection move: drop any stale pre-drag stash
+            // (zero-delta drag, resize, or a fresh draw gesture) and take a
+            // normal snapshot.
+            app.ui.move_before = None;
+            if app.ui.status != prior_status {
+                app.push_snapshot_quiet();
+            } else {
+                app.push_snapshot("drawing");
+            }
         }
     }
 }

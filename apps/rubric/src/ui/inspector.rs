@@ -576,34 +576,10 @@ pub(crate) fn draw_inspector(
                                     domain_to_color32(s.color()),
                                 );
                                 if ui.selectable_label(false, s.label()).clicked() {
-                                    for id in &selected {
-                                        let doc = project.active_mut();
-                                        if let Some(doc) = doc {
-                                            // Check editability first (immutable borrow)
-                                            let editable = doc
-                                                .find_markup(*id)
-                                                .map(|m| doc.is_markup_editable(m))
-                                                .unwrap_or(false);
-                                            if editable {
-                                                if let Some(markup) = doc.find_markup_mut(*id) {
-                                                    markup.status = *s;
-                                                    markup.touch();
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if let Some(doc) = project.active_mut() {
-                                        doc.touch();
-                                    }
-                                    ui_state.set_status(
-                                        StatusKind::Success,
-                                        format!(
-                                            "Batch status → {} for {} markup(s)",
-                                            s.label(),
-                                            selected.len()
-                                        ),
-                                    );
-                                    committed = true;
+                                    // v0.8.8 R6: defer to the app layer so the
+                                    // history snapshot precedes the mutation and
+                                    // one undo covers the whole batch.
+                                    ui_state.pending_status_apply = Some((selected.clone(), *s));
                                 }
                             });
                         }
