@@ -3392,10 +3392,13 @@ pub(crate) fn draw_canvas(
     // two drag_started handlers below. egui fires drag_started on the first
     // frame the pointer MOVES, so the pointer position on that frame may
     // already have travelled; the press origin is where the gesture began.
+    // Converted to page space like `raw_pos` (press_origin is a screen Pos2;
+    // pick_markup_id expects a page-space Pt).
     let drag_press_origin = ui
         .ctx()
         .input(|i| i.pointer.press_origin())
-        .or_else(|| response.hover_pos());
+        .or_else(|| response.hover_pos())
+        .map(|h| to_page_rotated(h, pan, zoom, origin, page.width, page.height, page.rotation));
 
     // Rubber-band (marquee) selection, v0.8.8 P1 spec R2. Runs at frame level
     // for the Select tool outside text editing: a press on empty canvas starts
@@ -3417,8 +3420,19 @@ pub(crate) fn draw_canvas(
             // press_origin, not the pointer pos: hover_pos() on the
             // drag_started frame would capture the post-travel point and
             // shrink the band. press_origin() lives on PointerState (input
-            // state), not on Response; verified against egui source.
-            ui_state.marquee_start = Some(drag_press_origin.unwrap_or(Pos2::ZERO));
+            // state), not on Response; verified against egui source. Stored
+            // back in screen space: `marquee_start` is a screen Pos2.
+            ui_state.marquee_start = drag_press_origin.map(|pt| {
+                to_screen_rotated(
+                    pt,
+                    pan,
+                    zoom,
+                    origin,
+                    page.width,
+                    page.height,
+                    page.rotation,
+                )
+            });
         }
         if ui_state.marquee_start.is_some() && response.drag_stopped() {
             let start = ui_state.marquee_start.take().unwrap();
