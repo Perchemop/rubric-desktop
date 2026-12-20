@@ -3230,6 +3230,7 @@ pub(crate) fn draw_canvas(
     if ui_state.text_edit.is_some() {
         ui_state.move_selection = false;
         ui_state.move_changed = false;
+        ui_state.move_before = None;
         ui_state.resize_corner = None;
         ui_state.resize_point = None;
         ui_state.resize_changed = false;
@@ -3289,6 +3290,7 @@ pub(crate) fn draw_canvas(
                         ui_state.resize_point = picked_point;
                         ui_state.resize_corner = picked_corner;
                         ui_state.move_selection = false;
+                        ui_state.move_before = None;
                         ui_state.resize_changed = false;
                     }
                 }
@@ -3495,6 +3497,12 @@ pub(crate) fn draw_canvas(
                     if shift {
                         ui_state.selected.insert(id);
                         ui_state.primary = Some(id);
+                    } else if ui_state.selected.contains(&id) {
+                        // Dragging a member of the existing selection keeps
+                        // the whole set selected (v0.8.8 P2, R4): the move
+                        // loop below translates every member. Only the
+                        // primary follows the pressed markup.
+                        ui_state.primary = Some(id);
                     } else {
                         ui_state.selected.clear();
                         ui_state.selected.insert(id);
@@ -3519,6 +3527,11 @@ pub(crate) fn draw_canvas(
             // because egui clears `dragged()` on the release frame, so the
             // release frame itself cannot see whether the drag moved anything.
             ui_state.move_changed = false;
+            if can_move {
+                // R4: capture the pre-drag document so app_canvas can rebuild
+                // [pre, moved] history after the in-place move loop finishes.
+                ui_state.move_before = Some(project.clone());
+            }
         }
 
         if ui_state.move_selection {
@@ -3557,7 +3570,11 @@ pub(crate) fn draw_canvas(
             if response.drag_stopped() {
                 ui_state.move_selection = false;
                 mutated |= ui_state.move_changed;
-                ui_state.move_changed = false;
+                // Keep `move_changed` set: app_canvas consumes it this same
+                // frame to rebuild [pre, moved] history. Clearing it here
+                // made that rebuild branch unreachable and double-pushed the
+                // moved state, so one undo landed on a duplicate post-move
+                // snapshot instead of the pre-drag one.
             }
         }
     }

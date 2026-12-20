@@ -59,9 +59,8 @@ pub(crate) fn draw_bottom_panel(
                 BottomTab::Markups => {
                     let project = app.history.current_mut();
                     let ui_state = &mut app.ui;
-                    let (list_action, status_changed) =
+                    let list_action =
                         crate::ui::markups_list::draw_markups_list(ui, project, ui_state);
-                    let _ = status_changed;
                     if let Some(la) = list_action {
                         ui_state.selected.clear();
                         ui_state.selected.insert(la.id);

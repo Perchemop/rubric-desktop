@@ -229,6 +229,22 @@ pub(crate) struct UiState {
     /// Set when an in-progress draw is cancelled (Esc) so the still-held drag
     /// does not spawn a fresh draft; cleared when that drag starts or ends.
     pub(crate) draw_cancelled: bool,
+    /// Deferred status application (v0.8.8 R6): panels and the list row
+    /// editor set `(targets, status)` instead of mutating the document
+    /// directly, so the app layer can push the history snapshot BEFORE the
+    /// in-place mutation (History::current_mut edits the live snapshot) and
+    /// emit one count-bearing status message. UI-only; never serialized.
+    pub(crate) pending_status_apply: Option<(Vec<Uuid>, ReviewStatus)>,
+    /// Pre-drag project state captured when a selection move begins
+    /// (v0.8.8 R4). The move loop translates the live history snapshot in
+    /// place across drag frames; app_canvas rebuilds proper undo history
+    /// ([pre, moved]) from this stash when the drag commits. UI-only.
+    pub(crate) move_before: Option<Project>,
+    /// Whether the pointer is over the Markups List panel (v0.8.8 R7),
+    /// latched from the previous frame: run_logic reads it to allow Ctrl+A
+    /// while the list (not the canvas) has pointer focus. Cleared at the top
+    /// of each draw pass. UI-only.
+    pub(crate) markups_list_hover: bool,
     /// The tool that was active when the last canvas frame ran. Used to detect
     /// a tool switch and abort any draft that is still in progress.
     pub(crate) last_tool: Tool,
@@ -433,6 +449,9 @@ impl Default for UiState {
             status: "Ready".to_string(),
             status_kind: StatusKind::Info,
             draw_cancelled: false,
+            pending_status_apply: None,
+            move_before: None,
+            markups_list_hover: false,
             last_tool: Tool::Select,
             move_selection: false,
             move_changed: false,
@@ -1092,6 +1111,8 @@ impl RubricApp {
             self.set_status(StatusKind::Error, "Selection is locked");
             return;
         }
+        // R5: batch delete reports how many markups it removed.
+        let n = deletable.len();
         self.push_snapshot("delete markups");
         if let Some(doc) = self.active_doc_mut() {
             for id in deletable {
@@ -1099,6 +1120,11 @@ impl RubricApp {
             }
         }
         self.clear_selection();
+        self.set_status(
+            StatusKind::Success,
+            format!("Deleted {n} markup{}", if n == 1 { "" } else { "s" }),
+        );
+        self.ui.dirty = true;
     }
 
     /// Duplicate the selected markups, nudged slightly, and select the clones
@@ -1229,7 +1255,10 @@ impl RubricApp {
                 }
                 self.ui.pan = Vec2::ZERO;
             }
-            EditorAction::BatchStatus(status) => self.apply_batch_status(status),
+            EditorAction::BatchStatus(status) => {
+                let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
+                self.apply_status_intent(ids, status);
+            }
             EditorAction::ToggleLock => self.apply_toggle_lock(),
             EditorAction::SetAsDefault => self.apply_set_as_default(),
             EditorAction::AssignToCondition(cond_id) => self.apply_assign_condition(cond_id),
@@ -1268,9 +1297,12 @@ impl RubricApp {
         self.save_app_prefs();
     }
 
-    /// Set the review status of every selected editable markup to `status`.
-    fn apply_batch_status(&mut self, status: ReviewStatus) {
-        let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
+    /// Apply `status` to every editable markup in `ids` (v0.8.8 R6). Snapshot
+    /// BEFORE mutating: History mutations are in-place on the current
+    /// snapshot, so pushing after `apply_status_to` would overwrite the
+    /// pre-change state and undo would restore the already-changed document.
+    /// One snapshot per user action, whichever panel raised it.
+    fn apply_status_intent(&mut self, ids: Vec<Uuid>, status: ReviewStatus) {
         if ids.is_empty() {
             self.set_status(
                 StatusKind::Error,
@@ -1278,24 +1310,32 @@ impl RubricApp {
             );
             return;
         }
+        let editable: Vec<Uuid> = ids
+            .into_iter()
+            .filter(|id| {
+                self.active_doc()
+                    .and_then(|d| d.find_markup(*id).map(|m| d.is_markup_editable(m)))
+                    .unwrap_or(false)
+            })
+            .collect();
+        if editable.is_empty() {
+            self.set_status(StatusKind::Error, "No editable markups selected");
+            return;
+        }
+        self.push_snapshot("batch status");
         let changed = self
             .active_doc_mut()
-            .map(|doc| doc.apply_status_to(&ids, status))
+            .map(|doc| doc.apply_status_to(&editable, status))
             .unwrap_or(0);
-        if changed == 0 {
-            self.set_status(StatusKind::Error, "No editable markups selected");
-        } else {
-            self.push_snapshot("batch status");
-            self.set_status(
-                StatusKind::Success,
-                format!(
-                    "Status set to {} for {} markup{}",
-                    status.label(),
-                    changed,
-                    if changed == 1 { "" } else { "s" }
-                ),
-            );
-        }
+        self.set_status(
+            StatusKind::Success,
+            format!(
+                "Status set to {} for {} markup{}",
+                status.label(),
+                changed,
+                if changed == 1 { "" } else { "s" }
+            ),
+        );
     }
 
     /// Toggle `Markup.locked` on every selected markup. Lock is the edit gate
@@ -3612,9 +3652,14 @@ impl RubricApp {
             if i.modifiers.command && i.key_pressed(egui::Key::Num3) && !wants_kb {
                 self.toggle_bottom_panel();
             }
-            if i.modifiers.command && i.key_pressed(egui::Key::A) && !wants_kb {
-                // Select All on the current page (full-app audit M5/M10); the
-                // same path as Edit ▸ Select All.
+            // Select All on the current page (full-app audit M5/M10); the
+            // same path as Edit ▸ Select All. R7: also allowed when the
+            // Markups List panel has pointer focus, so Ctrl+A selects the
+            // page's markups instead of being swallowed there.
+            if i.modifiers.command
+                && i.key_pressed(egui::Key::A)
+                && (!wants_kb || self.ui.markups_list_hover)
+            {
                 if self.ui.text_edit.is_some() {
                     self.set_toast(StatusKind::Warning, "Finish or cancel text edit first");
                 } else {
@@ -3683,6 +3728,7 @@ impl RubricApp {
                     self.ui.draw_cancelled = true;
                     self.draw = DrawState::Idle;
                     self.ui.move_selection = false;
+                    self.ui.move_before = None;
                     self.clear_selection();
                 }
             }
@@ -3768,6 +3814,11 @@ impl RubricApp {
     /// can headless harnesses (guide II.27.12, gap G4 seam) — no `Frame`
     /// needed.
     pub fn draw_ui(&mut self, ui: &mut Ui) {
+        // R7: clear the one-frame Markups List hover latch; the panel re-sets
+        // it below when drawn with the pointer over it, and run_logic reads
+        // it next frame. A closed or hidden panel therefore cannot keep
+        // granting Ctrl+A.
+        self.ui.markups_list_hover = false;
         if self.title_dirty || self.title_shown_dirty != self.ui.dirty {
             let base = match &self.current_path {
                 Some(p) => format!(
@@ -3884,6 +3935,13 @@ impl RubricApp {
         // Execute any context-menu action requested this frame (spec F-603).
         if let Some(action) = self.ui.pending_action.take() {
             self.apply_editor_action(action);
+        }
+        // Apply a deferred status request from the panels (v0.8.8 R6):
+        // processed here, after the canvas frame, so the app layer owns the
+        // snapshot-before-mutation rule and one undo restores the pre-change
+        // status of every target.
+        if let Some((ids, status)) = self.ui.pending_status_apply.take() {
+            self.apply_status_intent(ids, status);
         }
 
         // Update-check result (guide §7.2): honest state — running, up to date,
@@ -6035,6 +6093,227 @@ mod kittest_tests {
         assert_eq!(app.ui.selected.len(), 1, "B toggled off");
         assert!(app.ui.selected.contains(&ids[0]));
         assert_eq!(app.ui.primary, Some(ids[0]), "primary fell back to A");
+    }
+
+    /// AC-2 (spec section 4, P2/R4): Shift+click two markups, then drag one.
+    /// Both move by the same page-space delta as ONE undo snapshot, and one
+    /// undo restores both to their original positions. The unselected third
+    /// markup stays put.
+    #[test]
+    fn drag_selected_moves_all_selected_one_undo_restores_all() {
+        let (ctx, mut app, ids) = multiselect_app();
+        // Settle the shell, then aim at true page coordinates via the live
+        // view transform (read between harnesses; see page_screen_point).
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        drop(harness);
+        let grab = page_screen_point(&app, (360.0, 250.0));
+        let release = page_screen_point(&app, (395.0, 285.0));
+        // Rect picking is stroke-only (click the outline), so the click
+        // points sit on each rectangle's left border, matching the P1
+        // gesture tests.
+        let shift_click = page_screen_point(&app, (430.0, 250.0));
+
+        // Phase 1: plain click selects markup 0; Shift+click adds markup 1.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
+        harness.hover_at(grab);
+        harness.run_steps(1);
+        harness.drag_at(grab);
+        harness.run_steps(1);
+        harness.drop_at(grab);
+        harness.run_steps(2);
+        press_shift(&harness, true);
+        harness.hover_at(shift_click);
+        harness.run_steps(1);
+        harness.drag_at(shift_click);
+        harness.run_steps(1);
+        harness.drop_at(shift_click);
+        harness.run_steps(2);
+        press_shift(&harness, false);
+        drop(harness);
+        assert_eq!(app.ui.selected.len(), 2, "two markups selected");
+
+        // Pre-drag positions (read with no harness alive).
+        let rects = |app: &RubricApp| -> Vec<(f32, f32)> {
+            ids.iter()
+                .filter_map(|id| {
+                    app.active_doc()
+                        .and_then(|d| d.find_markup(*id))
+                        .map(|m| match m.geometry {
+                            crate::domain::MarkupGeometry::Bounds(r) => (r.x, r.y),
+                            _ => (0.0, 0.0),
+                        })
+                })
+                .collect()
+        };
+        let before = rects(&app);
+
+        // Phase 2: drag markup 0 by the pointer delta (grab -> release);
+        // both selected markups must translate together.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(1);
+        harness.hover_at(grab);
+        harness.run_steps(1);
+        harness.drag_at(grab);
+        harness.run_steps(1);
+        harness.hover_at(release);
+        harness.run_steps(1);
+        harness.drop_at(release);
+        harness.run_steps(3);
+        drop(harness);
+
+        let after = rects(&app);
+        // Markup 0 (index 0) moved by exactly the pointer delta (page-space
+        // 35, 35); markup 1 (index 1) moved by the same delta; markup 2
+        // (index 2) did not move.
+        let dx = after[0].0 - before[0].0;
+        let dy = after[0].1 - before[0].1;
+        assert!(dx.abs() > 10.0 && dy.abs() > 10.0, "drag moved the markup");
+        assert_eq!(
+            after[1].0 - before[1].0,
+            dx,
+            "second selected markup moved the same delta"
+        );
+        assert_eq!(
+            after[1].1 - before[1].1,
+            dy,
+            "second selected markup moved the same delta"
+        );
+        assert_eq!(after[2].0, before[2].0, "unselected markup stayed put");
+        assert_eq!(after[2].1, before[2].1, "unselected markup stayed put");
+
+        // Exactly ONE undo restores BOTH to their original positions.
+        assert!(app.history.can_undo(), "batch move pushed one snapshot");
+        assert!(app.history.undo(), "undo succeeds");
+        let restored = rects(&app);
+        assert_eq!(restored[0], before[0], "undo restores first markup");
+        assert_eq!(restored[1], before[1], "undo restores second markup");
+    }
+
+    /// AC-2 (spec section 4, P2/R5+R8): Shift+click two markups, Delete
+    /// shows the count message and removes both in one snapshot, one undo
+    /// restores both.
+    #[test]
+    fn delete_two_shows_count_message_one_undo_restores() {
+        let (ctx, mut app, ids) = multiselect_app();
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        drop(harness);
+
+        // Select markups 0 and 1 via editor actions (gesture select paths
+        // are covered by the P1 tests; this targets the batch-delete tail).
+        app.ui.selected.insert(ids[0]);
+        app.ui.selected.insert(ids[1]);
+        app.ui.primary = Some(ids[1]);
+        app.apply_editor_action(crate::domain::EditorAction::DeleteSelection);
+
+        assert_eq!(
+            app.active_doc().map(|d| d.markups.len()).unwrap_or(0),
+            1,
+            "both selected markups removed"
+        );
+        assert_eq!(
+            app.ui.status, "Deleted 2 markups",
+            "count-bearing delete message"
+        );
+        assert!(app.history.can_undo(), "delete pushed one snapshot");
+        assert!(app.history.undo(), "undo succeeds");
+        let doc = app.active_doc().expect("doc exists");
+        assert_eq!(doc.markups.len(), 3, "one undo restores both");
+        assert!(doc.find_markup(ids[0]).is_some());
+        assert!(doc.find_markup(ids[1]).is_some());
+    }
+
+    /// AC-2 (spec section 4, P2/R6): with two selected, the app-layer batch
+    /// status intent sets both statuses in ONE snapshot with a count-bearing
+    /// message, and one undo restores both. Locked markups are filtered out
+    /// (no snapshot for a fully-locked selection).
+    #[test]
+    fn batch_status_applies_to_all_selected_one_undo() {
+        let (ctx, mut app, ids) = multiselect_app();
+        app.ui.selected.insert(ids[0]);
+        app.ui.selected.insert(ids[1]);
+        app.ui.primary = Some(ids[0]);
+
+        // Batch status via the same intent path the panels use.
+        app.apply_status_intent(
+            vec![ids[0], ids[1]],
+            crate::domain::markup::ReviewStatus::Approved,
+        );
+
+        let doc = app.active_doc().expect("doc exists");
+        let s0 = doc.find_markup(ids[0]).expect("m0").status;
+        let s1 = doc.find_markup(ids[1]).expect("m1").status;
+        let s2 = doc.find_markup(ids[2]).expect("m2").status;
+        assert_eq!(s0, crate::domain::markup::ReviewStatus::Approved);
+        assert_eq!(s1, crate::domain::markup::ReviewStatus::Approved);
+        assert_ne!(s2, crate::domain::markup::ReviewStatus::Approved);
+        assert_eq!(
+            app.ui.status, "Status set to Approved for 2 markups",
+            "count-bearing batch status message"
+        );
+        assert!(app.history.can_undo(), "batch status pushed one snapshot");
+        assert!(app.history.undo(), "undo succeeds");
+        let doc = app.active_doc().expect("doc exists");
+        assert_ne!(
+            doc.find_markup(ids[0]).expect("m0").status,
+            crate::domain::markup::ReviewStatus::Approved,
+            "undo restores first status"
+        );
+        assert_ne!(
+            doc.find_markup(ids[1]).expect("m1").status,
+            crate::domain::markup::ReviewStatus::Approved,
+            "undo restores second status"
+        );
+    }
+
+    /// AC-2 (spec section 4, P2/R7): Ctrl+A while the Markups List panel has
+    /// pointer focus selects all markups on the current page (the canvas
+    /// wants-kb gate alone would swallow it), and Esc clears.
+    #[test]
+    fn ctrl_a_with_list_focus_selects_all_esc_clears() {
+        let (ctx, mut app, ids) = multiselect_app();
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        drop(harness);
+
+        // Latch the list-hover flag the way a pointer over the panel would.
+        app.ui.markups_list_hover = true;
+
+        // Send Ctrl+A as a key event (kittest: one event per frame, so
+        // modifiers land a frame before the key press).
+        let mut mods = egui::Modifiers::default();
+        mods.command = true;
+        let mut harness = shell_harness(&mut app);
+        harness.event(egui::Event::ModifiersChanged(mods));
+        harness.run_steps(1);
+        harness.event(egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: mods,
+        });
+        harness.run_steps(2);
+        drop(harness);
+
+        assert_eq!(
+            app.ui.selected.len(),
+            3,
+            "Ctrl+A with list focus selects all on page"
+        );
+        assert!(app.ui.selected.contains(&ids[0]));
+        assert!(app.ui.selected.contains(&ids[1]));
+        assert!(app.ui.selected.contains(&ids[2]));
+
+        // Esc clears the selection (R7 tail).
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+        drop(harness);
+        assert!(app.ui.selected.is_empty(), "Esc clears the selection");
     }
 }
 

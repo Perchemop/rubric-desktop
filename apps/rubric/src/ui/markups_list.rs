@@ -191,14 +191,17 @@ pub(crate) fn draw_markups_list(
     ui: &mut Ui,
     project: &mut Project,
     state: &mut UiState,
-) -> (Option<MarkupListAction>, bool) {
-    let mut status_changed = false;
+) -> Option<MarkupListAction> {
+    // R7: latch whether the pointer is over this panel. draw_ui clears the
+    // flag at the top of each frame; run_logic reads it next frame to allow
+    // Ctrl+A while the list (not the canvas) has pointer focus.
+    state.markups_list_hover = ui.ui_contains_pointer();
 
     let Some(doc) = project.active() else {
         ui.heading("Markups List");
         ui.separator();
         ui.label("No active document.");
-        return (None, false);
+        return None;
     };
 
     let layer_names: HashMap<Uuid, String> =
@@ -467,34 +470,11 @@ pub(crate) fn draw_markups_list(
                             ui.painter()
                                 .circle_filled(rect.center(), 5.0, status_color(*s));
                             if ui.selectable_label(false, s.label()).clicked() {
-                                for id in &state.selected {
-                                    let doc = project.active_mut();
-                                    if let Some(doc) = doc {
-                                        // Check editability first (immutable borrow)
-                                        let editable = doc
-                                            .find_markup(*id)
-                                            .map(|m| doc.is_markup_editable(m))
-                                            .unwrap_or(false);
-                                        if editable {
-                                            if let Some(markup) = doc.find_markup_mut(*id) {
-                                                markup.status = *s;
-                                                markup.touch();
-                                            }
-                                        }
-                                    }
-                                }
-                                if let Some(doc) = project.active_mut() {
-                                    doc.touch();
-                                }
-                                status_changed = true;
-                                state.set_status(
-                                    StatusKind::Success,
-                                    format!(
-                                        "Batch status → {} for {} markup(s)",
-                                        s.label(),
-                                        selected_count
-                                    ),
-                                );
+                                // v0.8.8 R6: defer to the app layer so the
+                                // history snapshot precedes the mutation and
+                                // one undo covers the whole batch.
+                                state.pending_status_apply =
+                                    Some((state.selected.iter().copied().collect(), *s));
                             }
                         });
                     }
@@ -521,7 +501,7 @@ pub(crate) fn draw_markups_list(
                 state.set_status(StatusKind::Info, "Markup filters cleared");
             }
         }
-        return (None, status_changed);
+        return None;
     }
 
     let list_action = egui::ScrollArea::vertical()
@@ -534,7 +514,6 @@ pub(crate) fn draw_markups_list(
                 state,
                 &layer_name,
                 &default_layer_name,
-                &mut status_changed,
             )
         })
         .inner;
@@ -542,7 +521,7 @@ pub(crate) fn draw_markups_list(
     // Measurement totals footer over the FILTERED view.
     render_totals_footer(ui, project, &filtered);
 
-    (list_action, status_changed)
+    list_action
 }
 
 fn render_list(
@@ -552,7 +531,6 @@ fn render_list(
     state: &mut UiState,
     layer_name: &dyn Fn(Uuid) -> String,
     default_layer_name: &str,
-    status_changed: &mut bool,
 ) -> Option<MarkupListAction> {
     match state.markup_group {
         Some(key) => {
@@ -569,7 +547,7 @@ fn render_list(
                     .id_salt(format!("markup-group-{label}"))
                     .default_open(true)
                     .show(ui, |ui| {
-                        action = render_rows(ui, &group, project, state, &label, status_changed);
+                        action = render_rows(ui, &group, project, state, &label);
                     });
                 if action.is_some() {
                     return action;
@@ -577,7 +555,7 @@ fn render_list(
             }
             None
         }
-        None => render_rows(ui, list, project, state, "all", status_changed),
+        None => render_rows(ui, list, project, state, "all"),
     }
 }
 
@@ -587,7 +565,6 @@ fn render_rows(
     project: &mut Project,
     state: &mut UiState,
     id_salt: &str,
-    status_changed: &mut bool,
 ) -> Option<MarkupListAction> {
     let mut action = None;
     let dark = ui.visuals().dark_mode;
@@ -606,6 +583,16 @@ fn render_rows(
             for row in list.rows() {
                 let selected = state.selected.contains(&row.id);
                 let mut clicked = false;
+
+                // R9: every selected row shows the selection tint; secondary
+                // members draw with a weaker outline so the primary row of
+                // the batch keeps the strongest highlight.
+                let saved_selection_stroke = ui.visuals().selection.stroke;
+                if selected && state.primary != Some(row.id) {
+                    let stroke = saved_selection_stroke;
+                    ui.style_mut().visuals.selection.stroke =
+                        egui::Stroke::new(stroke.width * 0.5, stroke.color.gamma_multiply(0.6));
+                }
 
                 for col in &visible {
                     let cell_clicked: Option<bool> = match col {
@@ -738,14 +725,11 @@ fn render_rows(
                                     )
                                 });
                                 if new_status != row.status {
-                                    if let Some(doc) = project.active_mut() {
-                                        doc.apply_status_to(&[row.id], new_status);
-                                    }
-                                    *status_changed = true;
-                                    state.set_status(
-                                        StatusKind::Success,
-                                        format!("Status → {} for 1 markup", new_status.label()),
-                                    );
+                                    // v0.8.8 R6: defer to the app layer so the
+                                    // history snapshot precedes the mutation;
+                                    // the row target may differ from the
+                                    // selection, so the id rides the intent.
+                                    state.pending_status_apply = Some((vec![row.id], new_status));
                                 }
                             } else {
                                 ui.label(
@@ -764,6 +748,9 @@ fn render_rows(
 
                 ui.end_row();
 
+                if selected {
+                    ui.style_mut().visuals.selection.stroke = saved_selection_stroke;
+                }
                 if clicked {
                     action = Some(MarkupListAction {
                         id: row.id,
