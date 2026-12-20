@@ -29,6 +29,10 @@ const PAGE_BORDER: Color32 = Color32::from_rgb(200, 206, 218);
 const PAGE_INK: Color32 = Color32::from_rgb(32, 34, 48);
 /// Muted ink for secondary copy on the paper-white page.
 const PAGE_INK_MUTED: Color32 = Color32::from_rgb(110, 116, 132);
+
+/// Rubber-band drag must travel at least this many logical px before it
+/// selects (v0.8.8 P1, R2); a shorter press on empty canvas clears instead.
+const MARQUEE_MIN_TRAVEL: f32 = 4.0;
 /// First-run empty-state card background (paper white, 96% opacity at site).
 const CARD_BG: Color32 = Color32::WHITE;
 /// Draft bounding-box stroke used for empty text markups.
@@ -36,7 +40,7 @@ const DRAFT_BBOX: Color32 = Color32::from_rgba_premultiplied(30, 144, 255, 89);
 
 use crate::ui::canvas_draw::{
     draw_bates_overlay, draw_grid, draw_measure_badge, draw_minimap, draw_rulers, draw_selection,
-    draw_snap_ring,
+    draw_selection_ring, draw_snap_ring,
 };
 use crate::ui::canvas_geom::{
     hit_tolerance_page, measure_anchor, screen_rect_page_rotated, to_page_rotated,
@@ -1514,22 +1518,39 @@ pub(crate) fn draw_canvas(
 
     // Render selection. Handles are not drawn for a selected markup whose
     // layer has since been hidden: it cannot be picked or moved any more, and
-    // the selection itself is kept.
+    // the selection itself is kept. A stale primary (removed by an undo or a
+    // batch op) silently falls back to the plain ring (v0.8.8 P1).
     if let Some(doc) = project.active() {
         let selected_ids: Vec<Uuid> = ui_state.selected.iter().copied().collect();
+        let primary_live = ui_state
+            .primary
+            .is_some_and(|id| selected_ids.contains(&id) && doc.find_markup(id).is_some());
         for id in selected_ids {
             if let Some(m) = doc.find_markup(id) {
                 if doc.is_markup_visible(m) {
-                    draw_selection(
-                        &painter,
-                        origin,
-                        pan,
-                        zoom,
-                        m,
-                        page.width,
-                        page.height,
-                        page.rotation,
-                    );
+                    if primary_live && ui_state.primary == Some(id) {
+                        draw_selection(
+                            &painter,
+                            origin,
+                            pan,
+                            zoom,
+                            m,
+                            page.width,
+                            page.height,
+                            page.rotation,
+                        );
+                    } else {
+                        draw_selection_ring(
+                            &painter,
+                            origin,
+                            pan,
+                            zoom,
+                            m,
+                            page.width,
+                            page.height,
+                            page.rotation,
+                        );
+                    }
                 }
             }
         }
@@ -2306,21 +2327,37 @@ pub(crate) fn draw_canvas(
                     hit_tolerance_page(zoom),
                 ) {
                     Some(id) => {
-                        if shift {
-                            // Shift+click toggles selection without clearing.
-                            if ui_state.selected.contains(&id) {
-                                ui_state.selected.remove(&id);
-                                ui_state.set_status(
-                                    super::app::StatusKind::Info,
-                                    format!("Selected {} markup(s)", ui_state.selected.len()),
-                                );
+                        if modifiers.ctrl {
+                            // Ctrl+click toggles membership without touching
+                            // the rest of the selection (v0.8.8 P1, R3).
+                            if ui_state.selected.remove(&id) {
+                                if ui_state.primary == Some(id) {
+                                    ui_state.primary = ui_state.selected.iter().next().copied();
+                                }
                             } else {
                                 ui_state.selected.insert(id);
-                                ui_state.set_status(
-                                    super::app::StatusKind::Info,
-                                    format!("Selected {} markup(s)", ui_state.selected.len()),
-                                );
+                                ui_state.primary = Some(id);
                             }
+                            ui_state.set_status(
+                                super::app::StatusKind::Info,
+                                format!("Selected {} markup(s)", ui_state.selected.len()),
+                            );
+                        } else if shift {
+                            // Shift+click adds an unselected markup or removes
+                            // a selected one; the clicked markup becomes the
+                            // primary selection (v0.8.8 P1, R1).
+                            if ui_state.selected.remove(&id) {
+                                if ui_state.primary == Some(id) {
+                                    ui_state.primary = ui_state.selected.iter().next().copied();
+                                }
+                            } else {
+                                ui_state.selected.insert(id);
+                                ui_state.primary = Some(id);
+                            }
+                            ui_state.set_status(
+                                super::app::StatusKind::Info,
+                                format!("Selected {} markup(s)", ui_state.selected.len()),
+                            );
                         } else {
                             ui_state.selected.clear();
                             ui_state.selected.insert(id);
@@ -2385,59 +2422,11 @@ pub(crate) fn draw_canvas(
                         }
                     }
                     None => {
-                        if !shift {
+                        if !shift && !modifiers.ctrl {
                             ui_state.selected.clear();
+                            ui_state.primary = None;
                             ui_state.note_popover = None;
                         }
-                    }
-                }
-                // Marquee drag start: dragging on empty canvas space with
-                // Select tool. If a markup was under the pointer, it's a
-                // move-drag, not a marquee.
-                if response.drag_started()
-                    && ui_state.text_edit.is_none()
-                    && ui_state.marquee_start.is_none()
-                    && pick_markup_id(
-                        project,
-                        page.index,
-                        raw_pos.unwrap_or(pp),
-                        hit_tolerance_page(zoom),
-                    )
-                    .is_none()
-                {
-                    ui_state.marquee_start = Some(response.hover_pos().unwrap_or(Pos2::ZERO));
-                }
-                // Marquee drag end: select all markups whose bounds intersect
-                // the marquee rectangle.
-                if ui_state.marquee_start.is_some() && response.drag_stopped() {
-                    let start = ui_state.marquee_start.take().unwrap();
-                    let end = response.interact_pointer_pos().unwrap_or(start);
-                    let rect = egui::Rect::from_two_pos(start, end);
-
-                    if let Some(doc) = project.active() {
-                        for m in doc.markups_in_paint_order(page.index) {
-                            let mr = screen_rect_page_rotated(
-                                m.bounds(),
-                                origin,
-                                pan,
-                                zoom,
-                                page.width,
-                                page.height,
-                                page.rotation,
-                            );
-                            if rect.intersects(mr) {
-                                ui_state.selected.insert(m.id);
-                            }
-                        }
-                    }
-                    let n = ui_state.selected.len();
-                    if n > 0 {
-                        ui_state.set_status(
-                            super::app::StatusKind::Info,
-                            format!("Selected {} markup{}", n, if n == 1 { "" } else { "s" }),
-                        );
-                    } else {
-                        ui_state.set_status(super::app::StatusKind::Info, "Nothing selected");
                     }
                 }
             } else if let Some(kind) = ui_state.active_tool.to_kind() {
@@ -2912,7 +2901,9 @@ pub(crate) fn draw_canvas(
         }
     }
 
-    // Marquee selection overlay: draw while dragging on empty canvas.
+    // Marquee selection overlay: draw while dragging on empty canvas. Drag
+    // start/end is handled at frame level below (the press frame is not a
+    // click frame, so a click-scoped block can never see `drag_started`).
     if let Some(start) = ui_state.marquee_start {
         let end = response.interact_pointer_pos().unwrap_or(start);
         let rect = egui::Rect::from_two_pos(start, end);
@@ -3397,6 +3388,63 @@ pub(crate) fn draw_canvas(
         }
     }
 
+    // Rubber-band (marquee) selection, v0.8.8 P1 spec R2. Runs at frame level
+    // for the Select tool outside text editing: a press on empty canvas starts
+    // the band, travel of at least MARQUEE_MIN_TRAVEL logical px selects every
+    // markup whose bounds intersect the band on release, and a shorter press
+    // clears the selection. A press on a markup is a move/selection drag, not
+    // a band (hit-testing ignores the grid, F-405).
+    if !panning
+        && ui_state.active_tool == Tool::Select
+        && ui_state.text_edit.is_none()
+        && !ui_state.draw_cancelled
+    {
+        if response.drag_started()
+            && ui_state.marquee_start.is_none()
+            && raw_pos
+                .and_then(|pp| pick_markup_id(project, page.index, pp, hit_tolerance_page(zoom)))
+                .is_none()
+        {
+            ui_state.marquee_start = Some(response.hover_pos().unwrap_or(Pos2::ZERO));
+        }
+        if ui_state.marquee_start.is_some() && response.drag_stopped() {
+            let start = ui_state.marquee_start.take().unwrap();
+            let end = response.interact_pointer_pos().unwrap_or(start);
+            let travel = (end - start).length();
+            if travel < MARQUEE_MIN_TRAVEL {
+                // A click (not a drag) on empty canvas: clear, like plain
+                // click-selection on empty space.
+                ui_state.selected.clear();
+                ui_state.primary = None;
+                ui_state.note_popover = None;
+                ui_state.set_status(super::app::StatusKind::Info, "Selection cleared");
+            } else {
+                let rect = egui::Rect::from_two_pos(start, end);
+                if let Some(doc) = project.active() {
+                    for m in doc.markups_in_paint_order(page.index) {
+                        let mr = screen_rect_page_rotated(
+                            m.bounds(),
+                            origin,
+                            pan,
+                            zoom,
+                            page.width,
+                            page.height,
+                            page.rotation,
+                        );
+                        if rect.intersects(mr) {
+                            ui_state.selected.insert(m.id);
+                        }
+                    }
+                }
+                let n = ui_state.selected.len();
+                ui_state.set_status(
+                    super::app::StatusKind::Info,
+                    format!("Selected {} markup{}", n, if n == 1 { "" } else { "s" }),
+                );
+            }
+        }
+    }
+
     // Drag to move the selection (when not drawing/panning).
     if !panning && matches!(ui_state.active_tool, Tool::Select) && ui_state.text_edit.is_none() {
         if response.drag_started() {
@@ -3416,9 +3464,11 @@ pub(crate) fn draw_canvas(
                     let shift = ui.ctx().input(|i| i.modifiers.shift);
                     if shift {
                         ui_state.selected.insert(id);
+                        ui_state.primary = Some(id);
                     } else {
                         ui_state.selected.clear();
                         ui_state.selected.insert(id);
+                        ui_state.primary = Some(id);
                     }
                 }
             }
