@@ -110,8 +110,25 @@ Rejected. The status controls the markup's colour and appears in the
 Inspector ▸ Status legend and the Markups List.
 
 **Change status.** Select one or more markups, then use the Inspector or the
-Markups List status dropdown. To set many markups at once, multi-select them
-then right-click ▸ Batch Status.
+Markups List status dropdown. With several markups selected, one dropdown
+choice sets all of them in a single step (one Ctrl+Z undoes the whole
+batch), and locked markups in the selection are skipped rather than
+silently overridden. The status bar confirms the count, e.g. "Status set to
+Approved for 3 markups".
+
+**Select several markups.** With the Select tool (`V`), click a markup and
+the selection behaves like any editor: Shift+click adds or removes a
+markup from the selection (the last one clicked is the primary),
+Ctrl+click toggles membership without moving the primary, and dragging on
+empty canvas draws a rubber band that selects every markup it touches.
+Clicking empty canvas without a band clears the selection. Everything you
+do afterwards applies to the whole set: dragging one selected markup moves
+all of them together (one undo restores every position), Delete removes
+them all at once ("Deleted 2 markups" in the status bar, one undo brings
+both back), and the status dropdown above sets every member. Ctrl+A
+selects every markup on the current page while the Markups List has the
+pointer, and Esc always clears the selection. Selected rows highlight in
+the Markups List so you can see the set while you work.
 
 **Add comments.** Select a markup and open the Inspector ▸ Comments tab to
 add threaded replies. Sticky Note markups (`N`) are comment pins you place

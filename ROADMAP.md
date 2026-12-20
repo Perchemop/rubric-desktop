@@ -30,6 +30,28 @@ in `PROGRESS.md`.
 
 ## Milestones
 
+### v0.8.8 — Multi-select + batch editing (gap #2)
+
+Selection and batch train (spec `docs/specs/v0.8.8-release.spec.md`):
+canvas multi-select gestures, one-undo batch move/delete/status, shortcuts,
+Markups List selection highlighting, docs.
+
+- [x] **P1**: multi-select canvas gestures — Shift+click add/remove with
+      primary, Ctrl+click toggle, rubber-band selection on empty canvas,
+      press-origin drag classification, selection rings for every member —
+      on main (PR #371, squashed 2f271f7, CI runs 50577292400/50577292396/50577292331)
+- [x] **P2**: batch operations + Markups List multi-select — one-undo batch
+      move (pre-drag stash rebuilt as [pre, moved] history), batch delete
+      with "Deleted N markups" message, batch status via
+      `pending_status_apply` intent from Inspector/list with locked-row
+      filtering, Ctrl+A with list hover + Esc clear, selected-row
+      highlighting — on main (PR #372, squashed 4605b18, CI runs
+      50595622978/50595622979/50595623018)
+- [ ] **P3**: a11y + tests polish (AC-1..AC-3) — hatchling
+- [x] **P4**: docs slice — CHANGELOG 0.8.8, USER_GUIDE multi-select and
+      batch status paragraphs, this roadmap entry — PR pending
+- [ ] **P5**: release (version bump 0.8.8, tag, measured tokens)
+
 ### v0.8.7 — Export flatten hardening (gap #1 completion)
 
 Production hardening train (spec `docs/specs/v0.8.7-release.spec.md`):
