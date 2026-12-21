@@ -60,8 +60,13 @@ v0.8.4 publish 2026-12-16T10:34:30Z -> v0.8.5 publish 2026-12-17T10:29:21Z).
 || v0.8.4 | 2026-12-16 | 303_407_533 | 504_926_514 | Unscaled-page measure prompt, live measure value badge, %DATE% stamp tokens. Measured via `scripts/measure-token-usage.py 0.8.4`, window v0.8.3->v0.8.4, project sessions (coordinator + guppy + nautilus + hatchling) |
 || v0.8.5 | 2026-12-17 | 78_810_796 | 583_737_310 | Shift-ortho + endpoint snapping for measure drafts. Measured via `scripts/measure-token-usage.py 0.8.5`, window v0.8.4->v0.8.5, project sessions (coordinator + calf) |
 || v0.8.6 | 2026-12-19 | 467_067_444 | 1_078_794_163 | egui 0.38 compatibility fixes for snapshot tests and CI; image stamps (gap #12 complete). Measured via `scripts/measure-token-usage.py 0.8.6`, window v0.8.5->v0.8.6, project sessions (coordinator + stallion + poodle + dromedary) |
+|| v0.8.7 | 2026-12-20 | 21_895_336 | 1_250_473_905 | Backfill of the published release-notes token block (release published 2026-12-20T01:05:39Z; row added post-hoc from the published body). |
+|| v0.8.8 | 2026-12-20 | 62_446_243 | 1_336_629_837 | Multi-select and batch editing (gap #2). Measured via `scripts/measure-token-usage.py 0.8.8`, window v0.8.7 publish->v0.8.8 commit, project sessions (coordinator + hatchling + nautilus + p3 workers). Backfill of the published release-notes token block (release published 2026-12-20T09:29:36Z). |
+|| v0.8.9 | 2026-12-21 | 22_691_137 | 1_367_943_334 | PDF summary report (gap #10). Measured via `scripts/measure-token-usage.py 0.8.9`, window v0.8.8 publish 2026-12-20T09:29:36Z -> 2026-12-21T09:40:20Z (excludes release-notes work), project sessions (coordinator + jaguar + lizard + monkey + gorilla). Release published 2026-12-21T10:10:51Z. |
 
-Ledger updated 2026-12-19: v0.8.6 recorded with measured 467,067,444 tokens. Earlier releases predate local
+Ledger updated 2026-12-21: v0.8.7/v0.8.8/v0.8.9 rows backfilled from the published release-notes token
+blocks; v0.8.9 measured with the standard window rule (previous publish -> measurement, excluding the
+release-notes work). Earlier releases predate local
 metering and remain honest zeros. No numbers were invented.
 
 ## Relationship to `docs/tokens.json`
