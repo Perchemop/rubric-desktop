@@ -6509,7 +6509,7 @@ mod kittest_tests {
         pdf.next().unwrap().click();
         drop(pdf);
         harness.run_steps(2);
-
+        drop(harness);
         assert_eq!(
             app.report_export.as_ref().map(|s| s.format),
             Some(ReportExportFormat::Pdf),
