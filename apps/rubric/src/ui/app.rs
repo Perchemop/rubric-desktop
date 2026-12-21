@@ -170,6 +170,7 @@ pub(crate) struct TakeoffDialogState {
 pub(crate) enum ReportExportFormat {
     Text,
     Json,
+    Pdf,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -2378,6 +2379,46 @@ impl RubricApp {
         }
     }
 
+    /// Write the grouped summary `report` in `format` to an explicit path
+    /// (v0.8.9 P2, spec R1/R7). Split from the Export Report rfd save dialog
+    /// so tests can drive the real flow with an injected path (no native
+    /// dialog in CI), mirroring [`RubricApp::export_compare_diff_csv`]. PDF
+    /// writes through the P1 data-layer writer
+    /// `data::report_pdf::write_report_pdf`; Text/JSON keep using their
+    /// existing writers unchanged (AC-4). Success reports the file NAME only
+    /// (R7/NFR2: file names, never full paths, in status messages).
+    pub(crate) fn export_report_to(
+        &mut self,
+        path: std::path::PathBuf,
+        format: ReportExportFormat,
+        report: Report,
+    ) {
+        let doc_name = self
+            .active_doc()
+            .map(|d| d.title.clone())
+            .unwrap_or_else(|| report.project_title.clone());
+        let result = match format {
+            ReportExportFormat::Text => crate::data::export::write_report_text(&path, &report),
+            ReportExportFormat::Json => crate::data::export::write_report_json(&path, &report),
+            ReportExportFormat::Pdf => {
+                crate::data::report_pdf::write_report_pdf(&report, &doc_name, &path)
+            }
+        };
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.to_string_lossy().to_string());
+        match result {
+            Ok(()) => {
+                self.set_status(StatusKind::Success, format!("Report exported: {name}"));
+                self.report_export = None;
+            }
+            Err(e) => {
+                self.set_status(StatusKind::Error, format!("Export failed: {e}"));
+            }
+        }
+    }
+
     /// Single source of truth for how long a toast stays visible (UI audit
     /// P1-1-b). Used by both the show/alpha math and the auto-clear path.
     pub(crate) const TOAST_DURATION_SECS: f32 = 3.0;
@@ -4059,6 +4100,10 @@ impl RubricApp {
                         "Plain text (.txt)",
                     );
                     ui.radio_value(&mut state.format, ReportExportFormat::Json, "JSON (.json)");
+                    // v0.8.9 P2 (spec R1): PDF joins the format choices; the
+                    // save flow writes through the P1 data-layer writer
+                    // (`data::report_pdf::write_report_pdf`).
+                    ui.radio_value(&mut state.format, ReportExportFormat::Pdf, "PDF (.pdf)");
                     if ui.button("Export…").clicked() {
                         do_export = true;
                     }
@@ -4074,32 +4119,14 @@ impl RubricApp {
                 let (filter_name, ext, suggested) = match format {
                     ReportExportFormat::Text => ("Plain text", "txt", "rubric-report.txt"),
                     ReportExportFormat::Json => ("JSON", "json", "rubric-report.json"),
+                    ReportExportFormat::Pdf => ("PDF", "pdf", "rubric-report.pdf"),
                 };
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter(filter_name, &[ext])
                     .set_file_name(suggested)
                     .save_file()
                 {
-                    let result = match format {
-                        ReportExportFormat::Text => {
-                            crate::data::export::write_report_text(&path, &report)
-                        }
-                        ReportExportFormat::Json => {
-                            crate::data::export::write_report_json(&path, &report)
-                        }
-                    };
-                    match result {
-                        Ok(()) => {
-                            self.set_status(
-                                StatusKind::Success,
-                                format!("Report exported: {}", path.display()),
-                            );
-                            self.report_export = None;
-                        }
-                        Err(e) => {
-                            self.set_status(StatusKind::Error, format!("Export failed: {e}"));
-                        }
-                    }
+                    self.export_report_to(path, format, report);
                 } else {
                     // Cancelled: close without claiming success.
                     self.report_export = None;
@@ -6429,6 +6456,206 @@ mod kittest_tests {
         harness.run_steps(2);
         drop(harness);
         assert!(app.ui.selected.is_empty(), "Esc clears the selection");
+    }
+    // --- v0.8.9 P2 (spec AC-5): Export Report dialog, PDF format ---
+
+    /// Build an app whose active document carries one markup, so the
+    /// Export Report dialog can be armed exactly like the menu action does
+    /// ("report" toolbar command / app_menu.rs Export Report... button).
+    fn report_app_with_one_markup() -> RubricApp {
+        use crate::domain::document::Page;
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind};
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let doc = app.active_doc_mut().unwrap();
+        doc.title = "Recon Doc".to_string();
+        doc.add_page(Page::a4(1));
+        doc.add_markup(Markup::new(
+            0,
+            MarkupKind::Rectangle,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 5.0, 5.0)),
+            "Alice",
+        ));
+        let project = app.history.current();
+        let total_markups: usize = project.documents.iter().map(|d| d.markups.len()).sum();
+        app.report_export = Some(ReportExportUi {
+            group_key: ReportGroupKey::Status,
+            format: ReportExportFormat::Text,
+            project_title: project.name.clone(),
+            total_markups,
+        });
+        app
+    }
+
+    /// AC-5 (R1): the Export Report dialog offers the PDF choice and
+    /// clicking it selects the PDF format (visible and operable through
+    /// the AccessKit tree).
+    #[test]
+    fn export_report_dialog_shows_pdf_choice() {
+        let mut app = report_app_with_one_markup();
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        assert!(
+            harness
+                .query_all(By::new().label("PDF (.pdf)"))
+                .next()
+                .is_some(),
+            "PDF (.pdf) radio is visible in the Export Report dialog"
+        );
+        let mut pdf = harness.query_all(By::new().label("PDF (.pdf)"));
+        pdf.next().unwrap().click();
+        drop(pdf);
+        harness.run_steps(2);
+        drop(harness);
+        assert_eq!(
+            app.report_export.as_ref().map(|s| s.format),
+            Some(ReportExportFormat::Pdf),
+            "clicking the PDF radio selects the PDF format"
+        );
+    }
+
+    /// AC-5 (R1/R7): choosing PDF and saving writes a real PDF file at the
+    /// chosen path and the success status names the file only. The native
+    /// save dialog cannot run headless, so the test drives the same
+    /// path-taking export step the "Export..." button handler ends in
+    /// (`export_report_to`), like the diff-CSV kittest does.
+    #[test]
+    fn export_report_pdf_save_writes_file_and_reports_file_name() {
+        let mut app = report_app_with_one_markup();
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        // Click-through: the PDF radio is visible and selects PDF.
+        assert!(
+            harness
+                .query_all(By::new().label("PDF (.pdf)"))
+                .next()
+                .is_some(),
+            "PDF (.pdf) radio is visible in the Export Report dialog"
+        );
+        let mut pdf = harness.query_all(By::new().label("PDF (.pdf)"));
+        pdf.next().unwrap().click();
+        drop(pdf);
+        harness.run_steps(2);
+
+        // Bypass the native save dialog: call the same path-taking export
+        // step the button handler ends in, with the format the radio chose.
+        let dir = std::env::temp_dir().join(format!(
+            "rubric_kittest_report_pdf_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let path = dir.join("rubric-report.pdf");
+        drop(harness);
+        let state_format = app
+            .report_export
+            .as_ref()
+            .expect("dialog still open before export")
+            .format;
+        let report = Report::from_project(app.history.current(), ReportGroupKey::Status);
+        app.export_report_to(path.clone(), state_format, report);
+
+        // The file exists and is a PDF.
+        let written = std::fs::read(&path).expect("exported PDF exists");
+        assert!(
+            written.starts_with(b"%PDF-"),
+            "exported report is a PDF file"
+        );
+        let doc = lopdf::Document::load(&path).expect("lopdf parses the exported PDF");
+        assert!(
+            doc.get_pages().len() >= 1,
+            "exported PDF has at least the title page"
+        );
+
+        // R7/NFR2: success status shows the file NAME only, never a path.
+        assert_eq!(
+            app.ui.status, "Report exported: rubric-report.pdf",
+            "success status shows the file name only"
+        );
+        assert!(!app.ui.status.contains('/'), "no path separator in status");
+        assert!(
+            app.report_export.is_none(),
+            "a successful export closes the dialog"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// AC-4 guard: the Text and JSON paths keep working through the shared
+    /// export step, byte-identical to their writers' own output.
+    #[test]
+    fn export_report_text_and_json_paths_still_work() {
+        use crate::domain::document::Page;
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind};
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let doc = app.active_doc_mut().unwrap();
+        doc.add_page(Page::a4(1));
+        doc.add_markup(Markup::new(
+            0,
+            MarkupKind::Rectangle,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 5.0, 5.0)),
+            "Alice",
+        ));
+
+        let dir =
+            std::env::temp_dir().join(format!("rubric_kittest_report_tj_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+
+        // Text path: armed like the dialog does (default format), written
+        // through the same export step the button handler ends in.
+        let report = Report::from_project(app.history.current(), ReportGroupKey::Status);
+        app.report_export = Some(ReportExportUi {
+            group_key: ReportGroupKey::Status,
+            format: ReportExportFormat::Text,
+            project_title: report.project_title.clone(),
+            total_markups: report.total_markups,
+        });
+        let text_path = dir.join("rubric-report.txt");
+        app.export_report_to(text_path.clone(), ReportExportFormat::Text, report.clone());
+        let expected_path = dir.join("expected.txt");
+        crate::data::export::write_report_text(&expected_path, &report)
+            .expect("reference write_report_text succeeds");
+        assert_eq!(
+            std::fs::read(&text_path).expect("exported txt exists"),
+            std::fs::read(&expected_path).expect("reference txt exists"),
+            "exported text report is byte-identical to write_report_text output"
+        );
+        assert_eq!(
+            app.ui.status, "Report exported: rubric-report.txt",
+            "text success status shows the file name only"
+        );
+        assert!(app.report_export.is_none(), "text export closes the dialog");
+
+        // JSON path: re-arm and repeat.
+        app.report_export = Some(ReportExportUi {
+            group_key: ReportGroupKey::Status,
+            format: ReportExportFormat::Json,
+            project_title: report.project_title.clone(),
+            total_markups: report.total_markups,
+        });
+        let json_path = dir.join("rubric-report.json");
+        app.export_report_to(json_path.clone(), ReportExportFormat::Json, report.clone());
+        let expected_json = dir.join("expected.json");
+        crate::data::export::write_report_json(&expected_json, &report)
+            .expect("reference write_report_json succeeds");
+        assert_eq!(
+            std::fs::read(&json_path).expect("exported json exists"),
+            std::fs::read(&expected_json).expect("reference json exists"),
+            "exported JSON report is byte-identical to write_report_json output"
+        );
+        assert_eq!(
+            app.ui.status, "Report exported: rubric-report.json",
+            "json success status shows the file name only"
+        );
+        assert!(app.report_export.is_none(), "json export closes the dialog");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
