@@ -15,8 +15,19 @@ PDF summary report (gap #10; spec `docs/specs/v0.8.9-release.spec.md`).
   on every page after the title page, a safe placeholder for text outside
   Latin-1 (standard-14 fonts only), and an atomic temp-file write that
   leaves no partial file on error.
-- (P2 UI wiring: TBD)
+- **P2 - PDF in the Export Report dialog (PR #386)**: the dialog offers a
+  "PDF (.pdf)" choice next to text and JSON, saves through the new writer,
+  and the success status shows the exported file NAME only for every report
+  format (failure shows "Export failed: <reason>"); covered by the first
+  Export Report kittest tests, including a Text/JSON regression guard.
 - (P3 a11y + test hardening: TBD)
+
+### Tooling
+
+- Release-note screenshot capture (PR #387): an `#[ignore]`d kittest test
+  renders the Export Report dialog headless to a PNG (via
+  `scripts/release-screenshots.sh`) so each release's notes can embed a
+  screenshot of what is new.
 
 ## [0.8.8] - 2026-12-20
 

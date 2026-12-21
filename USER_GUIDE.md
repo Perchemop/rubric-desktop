@@ -203,8 +203,13 @@ markups to a PNG.
 
 **Print.** File ▸ Print… sends the current page to your system printer.
 
-**Report.** File ▸ Export Report… writes a text or JSON summary of all
-markups, grouped by status, author, or subject.
+**Report.** File > Export Report... writes a summary of all markups,
+grouped by status, author, or subject. Choose the format in the dialog:
+text, JSON, or PDF. The PDF report starts with a title page showing the
+document name, export date, and status counts, then one page per group
+with an entry table and "Page N of M" footers - ready to attach to an
+email or print without any other tooling. A successful export reports
+the exported file name in the status bar.
 
 ---
 
