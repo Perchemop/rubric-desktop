@@ -7595,3 +7595,42 @@ mod export_worker_tests {
         let _ = fs::remove_file(&pdf_path);
     }
 }
+
+impl RubricApp {
+    /// Release-screenshot tooling (v0.8.9): install a fixture project for the
+    /// `#[ignore]`d capture test in `tests/release_screenshot_capture.rs`,
+    /// bypassing the dirty-state confirmation that the `pub(crate)` install
+    /// path requires. A fresh headless app is never dirty, so this is just
+    /// the unconditional install with a fixed status line.
+    pub fn install_release_screenshot_project(&mut self, project: Project) {
+        self.install_project_now(project, None, "Release screenshot fixture".to_string());
+    }
+
+    /// Release-screenshot tooling (v0.8.9): current project name and total
+    /// markup count, the same values the toolbar "report" command feeds into
+    /// the Export Report dialog header. `None` only when no project is open,
+    /// which cannot happen in practice (`new_headless` installs one).
+    pub fn current_project_name_and_markup_count(&self) -> Option<(String, usize)> {
+        let project = self.history.current();
+        let total_markups = project.documents.iter().map(|d| d.markups.len()).sum();
+        Some((project.name.clone(), total_markups))
+    }
+
+    /// Release-screenshot tooling (v0.8.9): arm the Export Report dialog with
+    /// the given header values, mirroring the "report" command arm in
+    /// `execute_toolbar_command` (Status grouping, plain-text format). The
+    /// native save dialog on the Export button is never invoked by the
+    /// capture test, so this stays headless-safe.
+    pub fn arm_release_export_report_dialog(
+        &mut self,
+        project_title: String,
+        total_markups: usize,
+    ) {
+        self.report_export = Some(ReportExportUi {
+            group_key: ReportGroupKey::Status,
+            format: ReportExportFormat::Text,
+            project_title,
+            total_markups,
+        });
+    }
+}
