@@ -163,8 +163,34 @@ jobs:
   # Attaches the built artefacts to the GitHub release for the version tag.
   # `workflow_dispatch` runs (no tag) publish as a pre-release so a manual run
   # never looks like a real release.
+  # Feature screenshots for the release notes (owner preference, mem ledger):
+  # render the newest-UI pages headless via the #[ignore]d kittest capture test
+  # on the real-GPU macOS runner (same host class as the CI snapshot job; the
+  # Ubuntu lavapipe runner is still quarantined for wgpu flakiness). The PNGs
+  # are uploaded as artefacts for the publish job to attach to the release and
+  # embed in the notes. Degradation, not blockage: if this job fails, publish
+  # still ships (its gate only requires build) and the notes simply carry no
+  # feature embeds.
+  release-screenshots:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Capture release screenshots (ignored kittest test)
+        run: cargo test -p rubric --test release_screenshot_capture -- --ignored --nocapture
+        env:
+          RUBRIC_SCREENSHOT_DIR: "${{ github.workspace }}/release-screenshots"
+      - name: Upload release screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-screenshots
+          path: release-screenshots/
+          if-no-files-found: error
+
   publish:
-    needs: build
+    needs: [build, release-screenshots]
     runs-on: ubuntu-latest
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     steps:
@@ -246,6 +272,13 @@ jobs:
           dist/rubric-linux-x86_64.zip
           dist/rubric-macos-arm64.zip
           "
+          # Feature screenshots ship as release assets too, so the notes
+          # embeds resolve; they join the same declared list so the checksum
+          # manifest and the upload can never drift apart.
+          for png in dist/release-screenshots/*.png; do
+            [ -e "$png" ] || continue
+            UPLOAD_FILES="$UPLOAD_FILES $png"
+          done
           for f in $UPLOAD_FILES; do
             if [ ! -f "$f" ]; then
               echo "declared artefact missing: $f" >&2
@@ -364,11 +397,40 @@ jobs:
       - name: Scan release assets for personal data (guide II.29.3/II.29.6)
         run: bash scripts/scan-release-assets.sh dist
 
+      # Feature screenshots (owner preference): the release-screenshots job's
+      # artefacts arrive via merge-multiple download into dist/. On tag runs,
+      # generate markdown embeds (asset download URLs) for the notes step via
+      # env (never inline into run source: multi-line values re-parse as shell
+      # code). A missing artefact degrades to no embeds; it never blocks.
+      - name: Collect release screenshot embeds
+        id: shots
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            echo "not a tag run; skipping screenshot embeds"
+            exit 0
+          fi
+          if compgen -G "dist/release-screenshots/*.png" > /dev/null; then
+            {
+              echo "embeds<<EOF"
+              for f in dist/release-screenshots/*.png; do
+                name="$(basename "$f")"
+                echo "![${name%.png}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${name})"
+              done
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+            ls -la dist/release-screenshots/
+          else
+            echo "WARNING: no release-screenshots artefacts; notes ship without feature embeds" >&2
+          fi
+
       - name: Build release notes
         id: notes
         shell: bash
         env:
           RELEASE_TOKENS: ${{ inputs.release_tokens || vars.RELEASE_TOKENS || '' }}
+          SHOTS_EMBEDS: ${{ steps.shots.outputs.embeds }}
         run: |
           set -euo pipefail
           # Release notes come from CHANGELOG (guide §6.3): the section matching
@@ -392,6 +454,10 @@ jobs:
             python3 scripts/release-notes.py "${GITHUB_REF_NAME#v}" || true
             echo
             python3 scripts/token-summary.py "${GITHUB_REF_NAME#v}" "${RELEASE_TOKENS}" || true
+            if [[ -n "${SHOTS_EMBEDS//[[:space:]]/}" ]]; then
+              echo
+              echo "${SHOTS_EMBEDS}"
+            fi
             echo "CHANGELOG_EOF"
           } >> "$GITHUB_OUTPUT"
 
