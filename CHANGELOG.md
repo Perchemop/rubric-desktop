@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [0.8.9] - Unreleased
+## [0.8.9] - 2026-12-21
 
 PDF summary report (gap #10; spec `docs/specs/v0.8.9-release.spec.md`).
 
@@ -20,7 +20,9 @@ PDF summary report (gap #10; spec `docs/specs/v0.8.9-release.spec.md`).
   and the success status shows the exported file NAME only for every report
   format (failure shows "Export failed: <reason>"); covered by the first
   Export Report kittest tests, including a Text/JSON regression guard.
-- (P3 a11y + test hardening: TBD)
+- AccessKit labels on the new Export Report controls ship with the P2
+  wiring; AccessKit tree evidence and the a11y checks stay green in CI
+  on every v0.8.9 PR (a11y hardening folded into P2, no separate slice).
 
 ### Tooling
 

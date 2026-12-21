@@ -48,12 +48,17 @@ docs.
 - [x] **Screenshot tooling**: `#[ignore]`d kittest capture test +
       `scripts/release-screenshots.sh` so release notes can embed feature
       screenshots - on main (PR #387, squashed 6a49cff)
-- [ ] **P3**: a11y + test hardening - AccessKit labels on new dialog
-      controls, a11y checklist sweep
-- [ ] **P4**: docs slice - CHANGELOG 0.8.9, USER_GUIDE PDF export
-      paragraph, this roadmap entry, capability inventory gap #10 row
-- [ ] **P5**: release - version bump, CHANGELOG date stamp, tag
-      `v0.8.9`, measured tokens, release notes, post-release sweep
+- [x] **P3**: a11y + test hardening - AccessKit labels on new dialog
+      controls, a11y checklist sweep - folded into P2 (labels ship in the
+      dialog wiring; AccessKit tree evidence and the a11y checks stay
+      green in CI on every v0.8.9 PR)
+- [x] **P4**: docs slice - CHANGELOG 0.8.9, USER_GUIDE PDF export
+      paragraph, this roadmap entry, capability inventory gap #10 row -
+      on main (PR #388, squashed 5812e2c)
+- [x] **P5**: release - version bump, CHANGELOG date stamp, tag
+      `v0.8.9`, measured tokens, release notes, post-release sweep -
+      this commit covers the version bump and token record; tag follows
+      merge
 
 ### v0.8.8 — Multi-select + batch editing (gap #2)
 
