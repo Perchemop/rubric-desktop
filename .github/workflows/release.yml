@@ -274,8 +274,9 @@ jobs:
           "
           # Feature screenshots ship as release assets too, so the notes
           # embeds resolve; they join the same declared list so the checksum
-          # manifest and the upload can never drift apart.
-          for png in dist/release-screenshots/*.png; do
+          # manifest and the upload can never drift apart. merge-multiple
+          # downloads flatten the release-screenshots artefact into dist/.
+          for png in dist/*.png; do
             [ -e "$png" ] || continue
             UPLOAD_FILES="$UPLOAD_FILES $png"
           done
@@ -411,16 +412,16 @@ jobs:
             echo "not a tag run; skipping screenshot embeds"
             exit 0
           fi
-          if compgen -G "dist/release-screenshots/*.png" > /dev/null; then
+          if compgen -G "dist/*.png" > /dev/null; then
             {
               echo "embeds<<EOF"
-              for f in dist/release-screenshots/*.png; do
+              for f in dist/*.png; do
                 name="$(basename "$f")"
                 echo "![${name%.png}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${name})"
               done
               echo "EOF"
             } >> "$GITHUB_OUTPUT"
-            ls -la dist/release-screenshots/
+            ls -la dist/*.png
           else
             echo "WARNING: no release-screenshots artefacts; notes ship without feature embeds" >&2
           fi
