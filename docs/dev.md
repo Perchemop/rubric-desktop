@@ -51,3 +51,19 @@ login), commits the working tree to a branch, pushes it, opens or updates the
 pull request, waits for the required checks, and reports the CI verdict. An
 identity mismatch or a red authoritative check blocks the merge. No agent
 pushes or merges by hand.
+
+### Release-note screenshots
+
+Standing requirement: every new user-visible feature ships with release-note
+screenshots. The agreed mechanism:
+
+- Each feature slice adds one `#[ignore]`d kittest capture test that drives
+  the feature's UI end to end, reusing the existing `app.rs` fixture helpers
+  to build the app state, and saves the captured frame as a PNG.
+- The tests stay `#[ignore]`d so normal `cargo test` runs (and CI) stay fast;
+  they are run by hand at release time, not in every CI pass.
+- At release, the release agent runs the capture tests, and attaches the PNGs
+  as release assets on the GitHub release.
+- The release body embeds the images (markdown `![](asset-name.png)` relative
+  references), edited in with `gh release edit` after the auto-generated body
+  is written.
