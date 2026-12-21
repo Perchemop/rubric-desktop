@@ -30,6 +30,28 @@ in `PROGRESS.md`.
 
 ## Milestones
 
+### v0.8.9 - PDF summary report (gap #10)
+
+Report export train (spec `docs/specs/v0.8.9-release.spec.md`): PDF
+format for the grouped summary report, title page with status counts,
+per-section entry tables with page footers, UI wiring, a11y hardening,
+docs.
+
+- [x] **P1**: data-layer PDF writer - `write_report_pdf` in
+      `data/report_pdf.rs` (lopdf standard-14 fonts, title page, section
+      tables, "Page N of M" footers, non-Latin-1 placeholder, atomic
+      temp-file write), lopdf-parsed unit tests - on main (PR #384,
+      squashed db72ee7)
+- [ ] **P2**: UI wiring - Export Report dialog format choice (Text /
+      JSON / PDF), write-through menu action, status messages, kittest
+      coverage
+- [ ] **P3**: a11y + test hardening - AccessKit labels on new dialog
+      controls, a11y checklist sweep
+- [ ] **P4**: docs slice - CHANGELOG 0.8.9, USER_GUIDE PDF export
+      paragraph, this roadmap entry, capability inventory gap #10 row
+- [ ] **P5**: release - version bump, CHANGELOG date stamp, tag
+      `v0.8.9`, measured tokens, release notes, post-release sweep
+
 ### v0.8.8 — Multi-select + batch editing (gap #2)
 
 Selection and batch train (spec `docs/specs/v0.8.8-release.spec.md`):

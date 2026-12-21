@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
+## [0.8.9] - Unreleased
+
+PDF summary report (gap #10; spec `docs/specs/v0.8.9-release.spec.md`).
+
+### Added
+
+- **P1 - PDF report writer (PR #384)**: the grouped summary report
+  (File > Export Report) can be saved as a PDF alongside text and JSON:
+  a title page with the document name, export date, and status counts,
+  one section per report group with an entry table, "Page N of M" footers
+  on every page after the title page, a safe placeholder for text outside
+  Latin-1 (standard-14 fonts only), and an atomic temp-file write that
+  leaves no partial file on error.
+- (P2 UI wiring: TBD)
+- (P3 a11y + test hardening: TBD)
+
 ## [0.8.8] - 2026-12-20
 
 Multi-select and batch editing (gap #2; spec
