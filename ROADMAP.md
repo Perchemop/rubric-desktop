@@ -42,9 +42,12 @@ docs.
       tables, "Page N of M" footers, non-Latin-1 placeholder, atomic
       temp-file write), lopdf-parsed unit tests - on main (PR #384,
       squashed db72ee7)
-- [ ] **P2**: UI wiring - Export Report dialog format choice (Text /
+- [x] **P2**: UI wiring - Export Report dialog format choice (Text /
       JSON / PDF), write-through menu action, status messages, kittest
-      coverage
+      coverage - on main (PR #386, squashed 80d823d)
+- [x] **Screenshot tooling**: `#[ignore]`d kittest capture test +
+      `scripts/release-screenshots.sh` so release notes can embed feature
+      screenshots - on main (PR #387, squashed 6a49cff)
 - [ ] **P3**: a11y + test hardening - AccessKit labels on new dialog
       controls, a11y checklist sweep
 - [ ] **P4**: docs slice - CHANGELOG 0.8.9, USER_GUIDE PDF export

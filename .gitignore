@@ -48,3 +48,7 @@ Thumbs.db
 # personal-data leak in a public repository (guide II.29).
 __pycache__/
 *.pyc
+
+# Release-note screenshots produced by scripts/release-screenshots.sh at
+# release time are untracked build artifacts, not repo assets.
+scripts/release-screenshots/
