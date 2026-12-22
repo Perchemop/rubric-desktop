@@ -134,6 +134,15 @@ the Markups List so you can see the set while you work.
 add threaded replies. Sticky Note markups (`N`) are comment pins you place
 directly on the canvas.
 
+**Placing a legend.** Pick the Legend tool in the markup palette and drag a
+box on the page: the legend lands where you drop it, showing one row per
+status (Open, In review, Approved, Rejected) with a swatch, the label, and
+the count of markups in that status across the whole document. The counts
+are live - change a markup's status anywhere and every legend updates on
+the next repaint, with no refresh. Legends behave like any other markup:
+move, resize, delete, and undo them normally, and they save and reload with
+the project.
+
 **Custom text stamps.** Alongside the five preset stamps (Approved, Rejected,
 Draft, Check, Cross), the Stamp tool (`M`) accepts your own verdict text —
 up to 32 characters, drawn in amber like the Draft stamp. Type the text in
