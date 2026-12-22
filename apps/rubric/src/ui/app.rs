@@ -6833,9 +6833,13 @@ mod kittest_tests {
         // end the draft on the same point, and the commit drops it as
         // degenerate. Move through a midpoint so the draft spans a distance
         // (same pattern as the calibrated-page measure test above).
-        let a = canvas_click_point(&harness, egui::vec2(100.0, 150.0));
-        let mid = canvas_click_point(&harness, egui::vec2(180.0, 230.0));
-        let b = canvas_click_point(&harness, egui::vec2(260.0, 310.0));
+        // The targets stay within ~140 pt of the page origin: the headless
+        // shell paints the A4 page (595x842 pt) at a fit zoom smaller than
+        // 1, so far-flung targets would map off the page (the page-space
+        // origin is unreadable while the harness borrows the app).
+        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
+        let mid = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
+        let b = canvas_click_point(&harness, egui::vec2(110.0, 95.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -6859,14 +6863,14 @@ mod kittest_tests {
         match placed.geometry {
             crate::domain::markup_geometry::MarkupGeometry::Bounds(r) => {
                 // The draft spans first-move (the midpoint) .. b, so the
-                // committed rect is exactly the dragged extent. The absolute
-                // page-space origin depends on the shell's live fit/pan
-                // (panel widths, zoom), which is only readable between two
-                // harnesses, so the invariant here is the extent: an 80x80
-                // box (80 screen px at zoom 1.0), placed inside the page.
+                // committed rect is exactly the dragged extent: 35x35 pt at
+                // the headless fit zoom. The absolute page-space origin
+                // depends on the shell's live fit/pan (panel widths, zoom),
+                // which is only readable between two harnesses, so the
+                // invariant here is the extent, placed inside the page.
                 let approx = |a: f32, b: f32| (a - b).abs() < 1.5;
                 assert!(
-                    approx(r.w, 80.0) && approx(r.h, 80.0),
+                    approx(r.w, 35.0) && approx(r.h, 35.0),
                     "the markup carries the dragged extent, got {r:?}"
                 );
                 let page = app
