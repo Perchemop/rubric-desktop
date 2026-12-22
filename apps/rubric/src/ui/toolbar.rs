@@ -5,11 +5,12 @@ use eframe::egui::{Align, Layout, Ui};
 use crate::domain::Tool;
 use crate::ui::icon_button::{
     draw_arrow_icon, draw_calibrate_icon, draw_callout_icon, draw_cloud_icon, draw_ellipse_icon,
-    draw_highlight_icon, draw_ink_icon, draw_length_icon, draw_line_icon, draw_measure_angle_icon,
-    draw_measure_area_icon, draw_measure_count_icon, draw_measure_diameter_icon,
-    draw_measure_perimeter_icon, draw_measure_radius_icon, draw_note_icon, draw_polygon_icon,
-    draw_polyline_icon, draw_rectangle_icon, draw_select_icon, draw_squiggly_icon, draw_stamp_icon,
-    draw_strikeout_icon, draw_text_icon, draw_underline_icon, icon_button,
+    draw_highlight_icon, draw_ink_icon, draw_legend_icon, draw_length_icon, draw_line_icon,
+    draw_measure_angle_icon, draw_measure_area_icon, draw_measure_count_icon,
+    draw_measure_diameter_icon, draw_measure_perimeter_icon, draw_measure_radius_icon,
+    draw_note_icon, draw_polygon_icon, draw_polyline_icon, draw_rectangle_icon, draw_select_icon,
+    draw_squiggly_icon, draw_stamp_icon, draw_strikeout_icon, draw_text_icon, draw_underline_icon,
+    icon_button,
 };
 
 /// Map a tool to its icon drawing function.
@@ -24,6 +25,7 @@ fn tool_icon(tool: Tool) -> fn(&eframe::egui::Painter, eframe::egui::Rect, efram
         Tool::Callout => draw_callout_icon,
         Tool::Note => draw_note_icon,
         Tool::Stamp => draw_stamp_icon,
+        Tool::Legend => draw_legend_icon,
         Tool::Rectangle => draw_rectangle_icon,
         Tool::Ellipse => draw_ellipse_icon,
         Tool::Cloud => draw_cloud_icon,
@@ -73,7 +75,13 @@ const TOOL_FAMILIES: &[(&str, &[Tool])] = &[
     ),
     (
         "Review",
-        &[Tool::Text, Tool::Callout, Tool::Note, Tool::Stamp],
+        &[
+            Tool::Text,
+            Tool::Callout,
+            Tool::Note,
+            Tool::Stamp,
+            Tool::Legend,
+        ],
     ),
     (
         "Shapes",
@@ -141,7 +149,7 @@ mod tests {
     /// pickers. This is the single source of truth for the left panel
     /// Toolbox and the toolbar command labels.
     #[test]
-    fn tool_families_contains_all_25_tools_including_calibrate() {
+    fn tool_families_contains_all_26_tools_including_calibrate() {
         let mut found: Vec<Tool> = Vec::new();
         for (_family, tools) in TOOL_FAMILIES.iter() {
             for tool in tools.iter() {
@@ -160,6 +168,7 @@ mod tests {
             Tool::Callout,
             Tool::Note,
             Tool::Stamp,
+            Tool::Legend,
             Tool::Rectangle,
             Tool::Ellipse,
             Tool::Cloud,
@@ -181,7 +190,7 @@ mod tests {
         assert_eq!(
             found.len(),
             expected.len(),
-            "TOOL_FAMILIES must contain exactly 25 tools"
+            "TOOL_FAMILIES must contain exactly 26 tools"
         );
 
         for tool in &expected {

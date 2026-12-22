@@ -37,6 +37,7 @@ pub mod icon {
     pub const ARROW: &str = "arrow";
     pub const INK: &str = "ink";
     pub const STAMP_PRESET: &str = "stamp";
+    pub const LEGEND: &str = "legend";
 
     // Measurement Tools
     pub const LENGTH: &str = "ln";
@@ -136,6 +137,7 @@ pub fn commands_by_category() -> HashMap<CommandCategory, Vec<CommandId>> {
             CommandId::new(icon::ARROW),
             CommandId::new(icon::INK),
             CommandId::new(icon::STAMP_PRESET),
+            CommandId::new(icon::LEGEND),
         ],
     );
 
@@ -431,6 +433,17 @@ pub fn command_registry() -> HashMap<String, CommandInfo> {
             "M",
             CommandCategory::MarkupTools,
             "Apply stamp presets",
+        ),
+    );
+    registry.insert(
+        icon::LEGEND.to_string(),
+        CommandInfo::new(
+            icon::LEGEND,
+            "Legend",
+            icon::LEGEND,
+            "G",
+            CommandCategory::MarkupTools,
+            "Place an on-page live status legend",
         ),
     );
     registry.insert(
@@ -1059,8 +1072,8 @@ mod tests {
 
     #[test]
     fn command_count_test() {
-        // 10 + 16 + 9 + 6 + 8 + 7 + 9 + 5 = 70 commands
-        assert_eq!(command_count(), 70);
+        // 10 + 17 + 9 + 6 + 8 + 7 + 9 + 5 = 71 commands
+        assert_eq!(command_count(), 71);
     }
 
     #[test]
@@ -1098,13 +1111,13 @@ mod tests {
             10
         );
 
-        // Markup Tools: 16 commands (includes Stamp Preset)
+        // Markup Tools: 17 commands (includes Stamp Preset and Legend)
         assert_eq!(
             by_cat
                 .get(&CommandCategory::MarkupTools)
                 .map(|v| v.len())
                 .unwrap_or(0),
-            16
+            17
         );
 
         // Measurement Tools: 9 commands
@@ -1173,7 +1186,7 @@ mod tests {
     #[test]
     fn get_all_command_ids_test() {
         let all_ids = get_all_command_ids();
-        assert_eq!(all_ids.len(), 70);
+        assert_eq!(all_ids.len(), 71);
         assert!(all_ids.iter().any(|c| c.0 == icon::SELECT));
         assert!(all_ids.iter().any(|c| c.0 == "save"));
     }

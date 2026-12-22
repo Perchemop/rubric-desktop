@@ -263,6 +263,42 @@ pub(crate) fn draw_stamp_icon(painter: &Painter, rect: Rect, stroke_color: Color
     );
 }
 
+/// Icon: legend (bordered box with a title line and two swatch rows),
+/// echoing the on-page live legend markup it places (v0.8.10 gap #11).
+pub(crate) fn draw_legend_icon(painter: &Painter, rect: Rect, stroke_color: Color32) {
+    let stroke = Stroke::new(1.5, stroke_color);
+    painter.rect_stroke(rect, 3.0, stroke, StrokeKind::Middle);
+    // title line under the top edge.
+    let inset = rect.width() * 0.18;
+    painter.line_segment(
+        [
+            Pos2::new(rect.left() + inset, rect.top() + rect.height() * 0.3),
+            Pos2::new(rect.right() - inset, rect.top() + rect.height() * 0.3),
+        ],
+        stroke,
+    );
+    // two swatch rows: small filled square + short line each.
+    let swatch = 3.0;
+    for frac in [0.55, 0.78] {
+        let y = rect.top() + rect.height() * frac;
+        painter.rect_filled(
+            Rect::from_min_size(
+                Pos2::new(rect.left() + inset, y - swatch * 0.5),
+                Vec2::splat(swatch),
+            ),
+            0.0,
+            stroke_color,
+        );
+        painter.line_segment(
+            [
+                Pos2::new(rect.left() + inset + swatch + 2.0, y),
+                Pos2::new(rect.right() - inset, y),
+            ],
+            stroke,
+        );
+    }
+}
+
 /// Icon: cloud (bumpy outline).
 pub(crate) fn draw_cloud_icon(painter: &Painter, rect: Rect, stroke_color: Color32) {
     let stroke = Stroke::new(1.5, stroke_color);
