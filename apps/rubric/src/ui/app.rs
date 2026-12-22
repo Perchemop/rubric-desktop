@@ -6824,11 +6824,6 @@ mod kittest_tests {
         harness.run_steps(2);
         harness.get_by_label("Legend").click();
         harness.run_steps(2);
-        assert_eq!(
-            app.ui.active_tool,
-            Tool::Legend,
-            "the palette click arms the Legend tool"
-        );
 
         // Drag a rubber band on the page: the existing box-kind creation
         // flow commits it as one Legend markup with the dragged bounds.
@@ -6842,6 +6837,12 @@ mod kittest_tests {
         harness.run_steps(2);
         drop(harness);
 
+        // The palette click armed the Legend tool, and the drag committed.
+        assert_eq!(
+            app.ui.active_tool,
+            Tool::Legend,
+            "the palette click arms the Legend tool"
+        );
         let doc = app.active_doc().expect("document open");
         assert_eq!(doc.markups.len(), 1, "the drag placed exactly one markup");
         let placed = &doc.markups[0];
