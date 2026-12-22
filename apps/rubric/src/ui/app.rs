@@ -6657,6 +6657,148 @@ mod kittest_tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// v0.8.10 P1 (spec R2/R3/R7): a Legend markup placed through the domain
+    /// API paints its live status counts on the page, and the counts track a
+    /// status change with no refresh step. The rows are painter-only (no
+    /// AccessKit node in P1), so the paint probe reads the frame's Text
+    /// shapes: the title "Legend" plus the four status labels are painted,
+    /// the four live counts are painted, and after flipping one markup from
+    /// Open to Approved the count text changes from "4" to "3".
+    #[test]
+    fn placing_a_legend_shows_live_status_counts() {
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        // Place the Legend plus three review markups through the domain API
+        // (the palette entry is the P2 slice; the kind must still be
+        // constructible and paintable without it).
+        let mut legend_id = None;
+        let mut flip_id = None;
+        if let Some(doc) = app.active_doc_mut() {
+            let legend = Markup::new(
+                0,
+                MarkupKind::Legend,
+                MarkupGeometry::Bounds(Rect::new(400.0, 200.0, 160.0, 120.0)),
+                "Alice",
+            );
+            legend_id = Some(legend.id);
+            doc.add_markup(legend);
+            for i in 0..3 {
+                let m = Markup::new(
+                    0,
+                    MarkupKind::Rectangle,
+                    MarkupGeometry::Bounds(Rect::new(60.0 + 60.0 * i as f32, 500.0, 40.0, 40.0)),
+                    "Alice",
+                );
+                flip_id = Some(m.id);
+                doc.add_markup(m);
+            }
+        }
+        let legend_id = legend_id.expect("legend placed");
+        let flip_id = flip_id.expect("flip target placed");
+
+        /// Collect every text string the frame paints, from the raw shapes.
+        fn painted_texts(out: &egui::FullOutput) -> Vec<String> {
+            let mut texts = Vec::new();
+            for shape in &out.shapes {
+                if let egui::Shape::Text(t) = shape {
+                    texts.push(t.galley.job.text.clone());
+                }
+            }
+            texts
+        }
+
+        // Frame 1: the legend paints with the initial counts (Open 4,
+        // the rest zero). "Legend", "In review" and "Rejected" are painted
+        // only by the on-page legend (the side-panel legend is collapsed;
+        // the Markups List shows kind/author/subject columns, not the
+        // status rows), so their presence proves the legend painted.
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        let texts = painted_texts(&out);
+        out.textures_delta.clear();
+        assert!(
+            texts.iter().any(|t| t == "Legend"),
+            "the legend title is painted, got {texts:?}"
+        );
+        for label in ["Open", "In review", "Approved", "Rejected"] {
+            assert!(
+                texts.iter().any(|t| t == label),
+                "the {label:?} row label is painted, got {texts:?}"
+            );
+        }
+        assert!(
+            texts.iter().any(|t| t == "4"),
+            "the live Open count (4) is painted, got {texts:?}"
+        );
+        let before: Vec<(String, usize)> = ["0", "1", "2", "3", "4", "5"]
+            .iter()
+            .map(|d| (d.to_string(), texts.iter().filter(|t| *t == d).count()))
+            .collect();
+
+        // Flip one markup from Open to Approved through the same app-layer
+        // status intent the panels use, then repaint: the legend must show
+        // the shifted counts with no refresh step (spec R2). The Open row
+        // drops 4 -> 3 and the Approved row gains 0 -> 1.
+        app.apply_status_intent(vec![flip_id], ReviewStatus::Approved);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        let texts = painted_texts(&out);
+        out.textures_delta.clear();
+        assert!(
+            texts.iter().any(|t| t == "3"),
+            "the Open count shifted 4 -> 3 after the status change; got {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|t| t == "1"),
+            "the Approved count shifted 0 -> 1 after the status change; got {texts:?}"
+        );
+        // Differential proof: across the whole frame the "4" and "0"
+        // texts each lost exactly one occurrence and "3"/"1" each gained
+        // exactly one - the two legend rows the flip touches, even though
+        // ruler/panel chrome contributes its own digits unchanged.
+        let after: Vec<(String, usize)> = ["0", "1", "2", "3", "4", "5"]
+            .iter()
+            .map(|d| (d.to_string(), texts.iter().filter(|t| *t == d).count()))
+            .collect();
+        let count_of = |v: &[(String, usize)], d: &str| {
+            v.iter().find(|(s, _)| s == d).map(|(_, n)| *n).unwrap_or(0)
+        };
+        assert_eq!(
+            count_of(&after, "4"),
+            count_of(&before, "4") - 1,
+            "the legend's Open count text dropped by one"
+        );
+        assert_eq!(
+            count_of(&after, "0"),
+            count_of(&before, "0") - 1,
+            "the legend's zero count text dropped by one"
+        );
+        assert_eq!(
+            count_of(&after, "3"),
+            count_of(&before, "3") + 1,
+            "the legend's Approved count text gained one"
+        );
+        assert_eq!(
+            count_of(&after, "1"),
+            count_of(&before, "1") + 1,
+            "the legend's 1-count text gained one"
+        );
+        // The legend markup itself is still on the page and untouched.
+        assert!(
+            app.active_doc()
+                .and_then(|d| d.find_markup(legend_id))
+                .is_some_and(|m| m.kind == MarkupKind::Legend),
+            "the legend survived the repaint"
+        );
+    }
 }
 
 // ============================================================================
