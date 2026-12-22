@@ -36,19 +36,19 @@ Markup train (spec `docs/specs/v0.8.10-release.spec.md`): new `Legend`
 markup kind placed by drag, rendering live whole-document status counts
 at paint time, palette placement, a11y hardening, docs.
 
-- [ ] **P1**: domain + paint - `MarkupKind::Legend` (`domain/markup.rs`,
+- [x] **P1**: domain + paint - `MarkupKind::Legend` (`domain/markup.rs`,
       spec R1), `legend_rows` paint-time whole-document counts helper
       (spec R2), canvas paint path (spec R3), live-count unit/kittest
       tests (spec R7)
-- [ ] **P2**: UI wiring - palette entry + drag-to-place via the existing
+- [x] **P2**: UI wiring - palette entry + drag-to-place via the existing
       rubber-band flow (spec R4), Markups List/Inspector labels and
       generic select/move/resize/delete/undo (spec R5), sidecar
       persistence round-trip (spec R6)
-- [ ] **P3**: a11y hardening - AccessKit labels on the new palette entry
+- [x] **P3**: a11y hardening - AccessKit labels on the new palette entry
       and the placed markup, combined legend text label
       ("Legend: Open 3, ..."), swatch contrast check against the page
       background (a11y-contrast CI is the gate)
-- [ ] **P4**: docs slice - CHANGELOG 0.8.10, USER_GUIDE "Placing a
+- [x] **P4**: docs slice - CHANGELOG 0.8.10, USER_GUIDE "Placing a
       legend" paragraph, this roadmap entry, capability inventory +
       gap-analysis item 11 closure note (spec section 5 P4)
 - [ ] **P5**: release - version bump, dated CHANGELOG, measured tokens,
