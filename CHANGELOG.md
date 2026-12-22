@@ -16,8 +16,20 @@ On-page live legend markup (gap #11; spec
   legend as a titled box with one row per status (swatch, label,
   count), recomputed every frame, so a status change anywhere in the
   document is reflected by every legend after the next repaint.
-- (P2 palette placement + UI wiring: TBD)
-- (P3 a11y hardening: TBD)
+- **P2 - Palette entry + placement + persistence (PR #395)**: the Legend
+  tool joins the Review group of the tool palette with an AccessKit-labelled
+  button and a collision-free keyboard shortcut; dragging on the page with
+  the Legend tool armed commits one Legend markup with the dragged bounds,
+  it round-trips through the sidecar as `"legend"` with zero special-casing,
+  and the Markups List / Inspector / delete / undo flows handle it like any
+  other kind.
+- **P3 - Legend a11y hardening + contrast (PR #396)**: legend swatch colours
+  are a darkened variant clearing WCAG AA-large (>= 3:1) against the paper
+  page and legend box fill, with a thin ink outline keeping swatch boundaries
+  legible; a domain audit test covers all four swatches on both backgrounds;
+  placed legends expose their combined label ("Legend: Open 3, In review 1,
+  ...") through AccessKit with live counts; and a release screenshot capture
+  test (`release-feature-legend.png`) joins the existing glob.
 
 ## [0.8.9] - 2026-12-21
 
