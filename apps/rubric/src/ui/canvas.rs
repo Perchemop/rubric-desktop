@@ -1625,7 +1625,7 @@ pub(crate) fn draw_canvas(
                     page.height,
                     page.rotation,
                 );
-                let id = egui::Id::new(("legend_a11y", m.id));
+                let id = egui::Id::unique(("legend_a11y", m.id));
                 let resp = ui.interact(sr, id, egui::Sense::hover());
                 resp.widget_info(|| {
                     egui::WidgetInfo::labeled(
