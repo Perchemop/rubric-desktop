@@ -668,6 +668,7 @@ pub enum Tool {
     Callout,
     Note,
     Stamp,
+    Legend,
     // Shapes/paths
     Rectangle,
     Ellipse,
@@ -696,7 +697,7 @@ impl Tool {
     /// Every tool variant, in enum declaration order.
     ///
     /// Useful for tests, keyboard-shortcut legends and UI palette grids.
-    pub const ALL: [Tool; 25] = [
+    pub const ALL: [Tool; 26] = [
         Tool::Select,
         Tool::Highlight,
         Tool::Strikeout,
@@ -706,6 +707,7 @@ impl Tool {
         Tool::Callout,
         Tool::Note,
         Tool::Stamp,
+        Tool::Legend,
         Tool::Rectangle,
         Tool::Ellipse,
         Tool::Cloud,
@@ -769,6 +771,7 @@ impl Tool {
             Tool::Callout => MarkupKind::Callout,
             Tool::Note => MarkupKind::Note,
             Tool::Stamp => MarkupKind::Stamp,
+            Tool::Legend => MarkupKind::Legend,
             Tool::Rectangle => MarkupKind::Rectangle,
             Tool::Ellipse => MarkupKind::Ellipse,
             Tool::Cloud => MarkupKind::Cloud,
@@ -844,7 +847,7 @@ pub struct ToolMeta {
 }
 
 /// Canonical table of all tool metadata, in `Tool::ALL` order.
-pub const TOOL_METADATA: &[ToolMeta; 25] = &[
+pub const TOOL_METADATA: &[ToolMeta; 26] = &[
     ToolMeta {
         tool: Tool::Select,
         label: "Select",
@@ -898,6 +901,14 @@ pub const TOOL_METADATA: &[ToolMeta; 25] = &[
         label: "Stamp",
         shortcut: Some('m'),
         kind: Some(MarkupKind::Stamp),
+    },
+    ToolMeta {
+        tool: Tool::Legend,
+        label: "Legend",
+        // 'g' for "legend" keycap: no other tool binds it (checked against
+        // the whole table; the uniqueness tests guard it).
+        shortcut: Some('g'),
+        kind: Some(MarkupKind::Legend),
     },
     ToolMeta {
         tool: Tool::Rectangle,
@@ -1341,8 +1352,8 @@ mod tests {
     }
 
     #[test]
-    fn tool_all_contains_all_25_variants_exactly_once() {
-        assert_eq!(Tool::ALL.len(), 25);
+    fn tool_all_contains_all_26_variants_exactly_once() {
+        assert_eq!(Tool::ALL.len(), 26);
         for (i, tool) in Tool::ALL.iter().enumerate() {
             for other in Tool::ALL.iter().skip(i + 1) {
                 assert_ne!(tool, other, "duplicate variant in Tool::ALL: {tool:?}");
@@ -1364,6 +1375,7 @@ mod tests {
                 Tool::Callout,
                 Tool::Note,
                 Tool::Stamp,
+                Tool::Legend,
                 Tool::Rectangle,
                 Tool::Ellipse,
                 Tool::Cloud,
@@ -1459,6 +1471,7 @@ mod tests {
             (Tool::Callout, 'c'),
             (Tool::Note, 'n'),
             (Tool::Stamp, 'm'),
+            (Tool::Legend, 'g'),
             (Tool::Rectangle, 'r'),
             (Tool::Ellipse, 'o'),
             (Tool::Cloud, 'd'),

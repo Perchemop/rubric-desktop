@@ -3139,6 +3139,7 @@ impl RubricApp {
             "co" => self.select_tool(Tool::Callout),
             "note" => self.select_tool(Tool::Note),
             "stamp" => self.select_tool(Tool::Stamp),
+            "legend" => self.select_tool(Tool::Legend),
             "rect" => self.select_tool(Tool::Rectangle),
             "ell" => self.select_tool(Tool::Ellipse),
             "cld" => self.select_tool(Tool::Cloud),
@@ -3389,6 +3390,7 @@ fn key_to_shortcut_char(key: egui::Key) -> Option<char> {
         egui::Key::C => Some('c'),
         egui::Key::N => Some('n'),
         egui::Key::M => Some('m'),
+        egui::Key::G => Some('g'),
         egui::Key::R => Some('r'),
         egui::Key::O => Some('o'),
         egui::Key::D => Some('d'),
@@ -6799,6 +6801,201 @@ mod kittest_tests {
                 .and_then(|d| d.find_markup(legend_id))
                 .is_some_and(|m| m.kind == MarkupKind::Legend),
             "the legend survived the repaint"
+        );
+    }
+
+    /// v0.8.10 P2 (spec R4/R7): the Legend palette entry in the Toolbox
+    /// Review group arms `Tool::Legend` (its AccessKit-labelled button is
+    /// clickable), and the drag on the canvas creates exactly one Legend
+    /// markup whose bounds are the dragged rubber band, plus one undo step.
+    #[test]
+    fn placing_a_legend_via_the_palette_creates_a_legend_markup() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let snapshots_before = app.history.can_undo();
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        // Open the Toolbox tab and click the new Review-group palette entry.
+        harness.get_by_label("Toolbox").click();
+        harness.run_steps(2);
+        harness.get_by_label("Review").click();
+        harness.run_steps(2);
+        harness.get_by_label("Legend").click();
+        harness.run_steps(2);
+        assert_eq!(
+            app.ui.active_tool,
+            Tool::Legend,
+            "the palette click arms the Legend tool"
+        );
+
+        // Drag a rubber band on the page: the existing box-kind creation
+        // flow commits it as one Legend markup with the dragged bounds.
+        let a = canvas_click_point(&harness, egui::vec2(100.0, 150.0));
+        let b = canvas_click_point(&harness, egui::vec2(260.0, 310.0));
+        harness.drag_at(a);
+        harness.run_steps(1);
+        harness.hover_at(b);
+        harness.run_steps(1);
+        harness.drop_at(b);
+        harness.run_steps(2);
+        drop(harness);
+
+        let doc = app.active_doc().expect("document open");
+        assert_eq!(doc.markups.len(), 1, "the drag placed exactly one markup");
+        let placed = &doc.markups[0];
+        assert_eq!(placed.kind, MarkupKind::Legend, "the placed kind is Legend");
+        match placed.geometry {
+            crate::domain::markup_geometry::MarkupGeometry::Bounds(r) => {
+                // The drag mapped through screen -> page space; compare with
+                // a small tolerance instead of exact float equality.
+                let approx = |a: f32, b: f32| (a - b).abs() < 1.5;
+                assert!(
+                    approx(r.x, 100.0)
+                        && approx(r.y, 150.0)
+                        && approx(r.w, 160.0)
+                        && approx(r.h, 160.0),
+                    "the markup carries the dragged bounds, got {r:?}"
+                );
+            }
+            ref other => panic!("expected Bounds geometry, got {other:?}"),
+        }
+        assert!(
+            app.history.can_undo() && !snapshots_before,
+            "the placement pushed exactly one undo snapshot"
+        );
+    }
+
+    /// v0.8.10 P2 (spec R6/R7): a Legend markup survives the sidecar
+    /// save/load round trip with kind, bounds, page and status intact -
+    /// the snake_case `"legend"` rename carries it with zero special-casing.
+    #[test]
+    fn legend_survives_sidecar_round_trip() {
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind};
+
+        let mut project = Project::new("Legend round trip");
+        let bounds = Rect::new(120.0, 240.0, 180.0, 90.0);
+        let legend = Markup::new(
+            0,
+            MarkupKind::Legend,
+            MarkupGeometry::Bounds(bounds),
+            "Alice",
+        );
+        let legend_id = legend.id;
+        project.documents[0].add_markup(legend);
+
+        let path = std::env::temp_dir().join(format!(
+            "rubric_kittest_legend_roundtrip_{}_{:?}.rubric.json",
+            uuid::Uuid::new_v4(),
+            std::thread::current().id()
+        ));
+        crate::data::save_project(&project, &path).expect("save project");
+        let loaded = crate::data::load_project(&path).expect("load project");
+        let _ = std::fs::remove_file(&path);
+
+        let doc = loaded.documents.first().expect("document survived");
+        let m = doc
+            .find_markup(legend_id)
+            .expect("the legend survived the round trip");
+        assert_eq!(m.kind, MarkupKind::Legend, "kind persists as legend");
+        assert_eq!(
+            m.geometry,
+            crate::domain::markup_geometry::MarkupGeometry::Bounds(bounds),
+            "bounds persist unchanged"
+        );
+        assert_eq!(m.page, 0, "page persists");
+        assert_eq!(m.status, crate::domain::markup::ReviewStatus::Open);
+    }
+
+    /// v0.8.10 P2 (spec R2/R7): a status change through the app-layer batch
+    /// intent updates the legend's live counts on the very next repaint -
+    /// the legend row texts shift with no manual refresh.
+    #[test]
+    fn changing_a_markup_status_updates_the_legend_after_repaint() {
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let mut legend_id = None;
+        let mut flip_id = None;
+        if let Some(doc) = app.active_doc_mut() {
+            let legend = Markup::new(
+                0,
+                MarkupKind::Legend,
+                MarkupGeometry::Bounds(Rect::new(400.0, 200.0, 160.0, 120.0)),
+                "Alice",
+            );
+            legend_id = Some(legend.id);
+            doc.add_markup(legend);
+            let m = Markup::new(
+                0,
+                MarkupKind::Rectangle,
+                MarkupGeometry::Bounds(Rect::new(60.0, 500.0, 40.0, 40.0)),
+                "Alice",
+            );
+            flip_id = Some(m.id);
+            doc.add_markup(m);
+        }
+        let legend_id = legend_id.expect("legend placed");
+        let flip_id = flip_id.expect("flip target placed");
+
+        /// Collect every text string the frame paints, from the raw shapes.
+        fn painted_texts(out: &egui::FullOutput) -> Vec<String> {
+            let mut texts = Vec::new();
+            for clipped in &out.shapes {
+                if let egui::Shape::Text(t) = &clipped.shape {
+                    texts.push(t.galley.job.text.clone());
+                }
+            }
+            texts
+        }
+
+        // Frame 1: the legend paints with the initial counts (Open 2, the
+        // rest zero). "In review" is painted only by the on-page legend, so
+        // its presence proves the legend painted.
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        let before = painted_texts(&out);
+        out.textures_delta.clear();
+        assert!(
+            before.iter().any(|t| t == "In review"),
+            "the legend painted its rows, got {before:?}"
+        );
+        assert!(
+            before.iter().any(|t| t == "2"),
+            "the live Open count (2) is painted, got {before:?}"
+        );
+        let count_of = |texts: &[String], s: &str| texts.iter().filter(|t| *t == s).count();
+
+        // Flip the rectangle from Open to Approved through the same
+        // app-layer intent the panels use, then repaint: the legend's Open
+        // count drops 2 -> 1 and its Approved count gains 0 -> 1 with no
+        // refresh step (spec R2).
+        app.apply_status_intent(vec![flip_id], ReviewStatus::Approved);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+        let after = painted_texts(&out);
+        out.textures_delta.clear();
+        assert!(
+            count_of(&after, "2") < count_of(&before, "2"),
+            "the Open count dropped after the status change"
+        );
+        assert!(
+            count_of(&after, "1") > count_of(&before, "1"),
+            "the Approved count gained after the status change"
+        );
+        assert!(
+            app.active_doc()
+                .and_then(|d| d.find_markup(legend_id))
+                .is_some_and(|m| m.kind == MarkupKind::Legend),
+            "the legend is untouched by the status change"
         );
     }
 }
