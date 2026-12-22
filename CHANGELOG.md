@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [0.8.10] - Unreleased
+## [0.8.10] - 2026-12-22
 
 On-page live legend markup (gap #11; spec
 `docs/specs/v0.8.10-release.spec.md`).
