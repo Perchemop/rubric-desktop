@@ -124,9 +124,11 @@ fn capture_release_feature_export_report() {
 
 /// Build a project for the Legend release screenshot (v0.8.10 P3): one
 /// Legend markup on the A4 page plus review markups in different statuses so
-/// the live counts the legend paints are non-trivial (Open 3, In review 1,
-/// Approved 2, Rejected 1). ASCII-only labels: the bundled fonts lack
-/// non-ASCII glyphs and kittest panics on missing glyphs.
+/// the live counts the legend paints are non-trivial (Open 2, In review 1,
+/// Approved 2, Rejected 1). `legend_counts` counts every markup including
+/// the Legend itself (default status Open), so the two Opens are the Legend
+/// and the Rectangle. ASCII-only labels: the bundled fonts lack non-ASCII
+/// glyphs and kittest panics on missing glyphs.
 fn legend_project() -> rubric::Project {
     use rubric::domain::ReviewStatus;
 
@@ -184,7 +186,7 @@ fn capture_release_feature_legend() {
     let mut app = rubric::RubricApp::new_headless(&ctx, None);
 
     // Install the fixture project so the canvas paints the legend with live
-    // non-trivial counts (Open 3, In review 1, Approved 2, Rejected 1).
+    // non-trivial counts (Open 2, In review 1, Approved 2, Rejected 1).
     let project = legend_project();
     app.install_release_screenshot_project(project);
 
@@ -201,13 +203,13 @@ fn capture_release_feature_legend() {
     harness.run_steps(2);
 
     // The legend must actually be on the page before we capture it: its
-    // combined accessible name ("Legend: Open 3, ...") is registered over
+    // combined accessible name ("Legend: Open 2, ...") is registered over
     // the markup bounds by the canvas a11y path.
     assert!(
         harness
             .query_all(
                 egui_kittest::kittest::By::new()
-                    .label("Legend: Open 3, In review 1, Approved 2, Rejected 1")
+                    .label("Legend: Open 2, In review 1, Approved 2, Rejected 1")
             )
             .next()
             .is_some(),
