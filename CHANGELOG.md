@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
+## [0.8.10] - Unreleased
+
+On-page live legend markup (gap #11; spec
+`docs/specs/v0.8.10-release.spec.md`).
+
+### Added
+
+- **P1 - Legend markup + paint**: `MarkupKind::Legend` (serde
+  `"legend"`, bounds-only geometry, nothing baked into the sidecar)
+  plus a paint-time helper that returns the four statuses and their
+  whole-document counts in canonical order; the canvas paints a placed
+  legend as a titled box with one row per status (swatch, label,
+  count), recomputed every frame, so a status change anywhere in the
+  document is reflected by every legend after the next repaint.
+- (P2 palette placement + UI wiring: TBD)
+- (P3 a11y hardening: TBD)
+
 ## [0.8.9] - 2026-12-21
 
 PDF summary report (gap #10; spec `docs/specs/v0.8.9-release.spec.md`).
