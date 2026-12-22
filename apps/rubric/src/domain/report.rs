@@ -154,6 +154,22 @@ impl StatusCounts {
     }
 }
 
+/// Live whole-document status counts for the on-page Legend markup
+/// (v0.8.10 spec R2).
+///
+/// Counts every markup of every document, in canonical status order. The
+/// canvas Legend arm calls this each frame; nothing is cached anywhere, so a
+/// status change anywhere in the document is reflected by the next repaint.
+pub fn legend_counts(project: &Project) -> StatusCounts {
+    let mut counts = StatusCounts::default();
+    for document in &project.documents {
+        for markup in &document.markups {
+            counts.add(markup.status);
+        }
+    }
+    counts
+}
+
 /// A complete summary report for a project.
 ///
 /// Build reports from a [`Project`] with [`Report::from_project`] (current
@@ -1331,5 +1347,102 @@ mod tests {
             generated, "Generated: 2026-01-02T03:04:05Z",
             "RFC3339 timestamp must carry the 'Z' UTC marker"
         );
+    }
+
+    /// v0.8.10 P1 (spec R2): the live legend counts helper agrees with the
+    /// document's markups for every status, including the zeroes.
+    #[test]
+    fn legend_counts_match_document_statuses() {
+        let mut project = Project::new("t");
+        add(
+            &mut project,
+            sample_markup(
+                1,
+                0,
+                MarkupKind::Rectangle,
+                "Alice",
+                "a",
+                ReviewStatus::Open,
+            ),
+        );
+        add(
+            &mut project,
+            sample_markup(2, 0, MarkupKind::Note, "Alice", "b", ReviewStatus::Open),
+        );
+        add(
+            &mut project,
+            sample_markup(
+                3,
+                0,
+                MarkupKind::Highlight,
+                "Bob",
+                "c",
+                ReviewStatus::InReview,
+            ),
+        );
+        add(
+            &mut project,
+            sample_markup(4, 0, MarkupKind::Legend, "Bob", "d", ReviewStatus::Approved),
+        );
+
+        let counts = legend_counts(&project);
+        assert_eq!(counts.count(ReviewStatus::Open), 2);
+        assert_eq!(counts.count(ReviewStatus::InReview), 1);
+        assert_eq!(counts.count(ReviewStatus::Approved), 1);
+        assert_eq!(counts.count(ReviewStatus::Rejected), 0);
+        assert_eq!(counts.total(), 4);
+
+        // Every status is always present, including zeroes: the whole
+        // struct is the stable shape the legend rows read.
+        let expected = StatusCounts {
+            open: 2,
+            in_review: 1,
+            approved: 1,
+            rejected: 0,
+        };
+        assert_eq!(counts, expected);
+    }
+
+    /// v0.8.10 P1 (spec R2, R8): the counts are live whole-document state:
+    /// flipping one markup's status shifts exactly those two rows, and an
+    /// empty project counts zero everywhere. Nothing is cached anywhere.
+    #[test]
+    fn legend_counts_shift_when_a_markup_status_changes() {
+        let mut project = Project::new("t");
+        add(
+            &mut project,
+            sample_markup(
+                1,
+                0,
+                MarkupKind::Rectangle,
+                "Alice",
+                "a",
+                ReviewStatus::Open,
+            ),
+        );
+        add(
+            &mut project,
+            sample_markup(2, 0, MarkupKind::Note, "Alice", "b", ReviewStatus::Open),
+        );
+        assert_eq!(legend_counts(&project).count(ReviewStatus::Open), 2);
+        assert_eq!(legend_counts(&project).count(ReviewStatus::Approved), 0);
+
+        // Flip the first markup from Open to Approved, the way a reviewer
+        // would: the very next call must reflect it (no refresh step).
+        let id = project.documents[0].markups[0].id;
+        project.documents[0].find_markup_mut(id).unwrap().status = ReviewStatus::Approved;
+
+        let counts = legend_counts(&project);
+        assert_eq!(counts.count(ReviewStatus::Open), 1, "one Open flipped");
+        assert_eq!(
+            counts.count(ReviewStatus::Approved),
+            1,
+            "one Approved arrived"
+        );
+        assert_eq!(counts.total(), 2, "the total is unchanged");
+
+        // An empty project counts zero everywhere, never a stale number.
+        let empty = Project::new("empty");
+        assert_eq!(legend_counts(&empty), StatusCounts::default());
     }
 }

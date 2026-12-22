@@ -48,6 +48,66 @@ use crate::ui::canvas_geom::{
 };
 use crate::ui::canvas_hit::{handle_at, pick_markup_id, point_handle_at};
 
+/// Draw the on-page Legend markup content (v0.8.10 P1, spec R3): a titled
+/// box with one row per status - swatch, label, live count. The counts come
+/// from `crate::domain::legend_counts` and must be recomputed by the caller
+/// on every frame; nothing is cached. `project` supplies the whole-document
+/// counts (every markup of every document, not just the visible page).
+fn draw_legend(painter: &Painter, project: &Project, sr: egui::Rect, zoom: f32) {
+    // The box itself is already filled and bordered by the shared Bounds
+    // paint arm; here we only paint the title and the four status rows.
+    // Everything below is clipped to the markup bounds so a small box
+    // stays legible instead of spilling (spec R3: clip, no ellipsis).
+    let painter = painter.with_clip_rect(sr);
+    let scale = zoom.max(0.35);
+    let pad = 8.0 * scale;
+    let text_h = 11.0 * scale;
+    let row_h = text_h + 3.0 * scale;
+    let title_h = text_h + 4.0 * scale;
+    // Title "Legend": bold enough to read as a header at small sizes.
+    painter.text(
+        Pos2::new(sr.min.x + pad, sr.min.y + pad),
+        Align2::LEFT_TOP,
+        "Legend",
+        FontId::proportional(12.0 * scale),
+        PAGE_INK,
+    );
+    // One row per status in canonical order (ReviewStatus::ALL) with the
+    // status swatch colour the side panel legend uses (spec R3), the label
+    // and the live whole-document count (spec R2).
+    let counts = crate::domain::legend_counts(project);
+    let swatch = 8.0 * scale;
+    let mut y = sr.min.y + pad + title_h;
+    for status in ReviewStatus::ALL {
+        let row_mid = y + row_h * 0.5;
+        let swatch_c = egui::Rect::from_min_size(
+            Pos2::new(sr.min.x + pad, row_mid - swatch * 0.5),
+            egui::vec2(swatch, swatch),
+        );
+        painter.rect_filled(
+            swatch_c,
+            egui::CornerRadius::same(2),
+            to_color32(status.color()),
+        );
+        let label_x = sr.min.x + pad + swatch + 5.0 * scale;
+        painter.text(
+            Pos2::new(label_x, row_mid),
+            Align2::LEFT_CENTER,
+            status.label(),
+            FontId::proportional(text_h),
+            PAGE_INK,
+        );
+        painter.text(
+            Pos2::new(sr.max.x - pad, row_mid),
+            Align2::RIGHT_CENTER,
+            counts.count(status).to_string(),
+            FontId::proportional(text_h),
+            PAGE_INK,
+        );
+        y += row_h;
+    }
+}
+
 /// Refuse to begin a draft when the markup it would create could not be edited.
 ///
 /// New markups always land on the default layer (`layer_id = None`), so a
@@ -575,6 +635,7 @@ fn draw_markup(
     page: &crate::domain::Page,
     image_stamp_textures: &mut std::collections::HashMap<String, egui::TextureHandle>,
     ctx: &egui::Context,
+    project: &Project,
 ) {
     let style = m.style;
     let stroke_c = to_color32(style.stroke);
@@ -608,6 +669,18 @@ fn draw_markup(
                         stroke_eg,
                         egui::StrokeKind::Middle,
                     );
+                }
+                MarkupKind::Legend => {
+                    // Solid panel-coloured fill with a border (spec R3):
+                    // the neutral box style the default style carries.
+                    painter.rect_filled(sr, egui::CornerRadius::ZERO, fill_c);
+                    painter.rect_stroke(
+                        sr,
+                        egui::CornerRadius::ZERO,
+                        stroke_eg,
+                        egui::StrokeKind::Middle,
+                    );
+                    draw_legend(painter, project, sr, zoom);
                 }
                 MarkupKind::Ellipse => {
                     let radius = Vec2::new(sr.width() * 0.5, sr.height() * 0.5);
@@ -1500,6 +1573,7 @@ pub(crate) fn draw_canvas(
             &page,
             image_stamp_textures,
             ui.ctx(),
+            project,
         );
     }
 

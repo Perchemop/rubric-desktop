@@ -37,6 +37,7 @@ pub enum MarkupKind {
     Callout,
     Note,
     Stamp,
+    Legend,
     // Shape markups
     Rectangle,
     Ellipse,
@@ -67,7 +68,7 @@ pub enum ToolGroup {
 }
 
 impl MarkupKind {
-    pub const ALL: [MarkupKind; 23] = [
+    pub const ALL: [MarkupKind; 24] = [
         MarkupKind::Highlight,
         MarkupKind::Strikeout,
         MarkupKind::Underline,
@@ -76,6 +77,7 @@ impl MarkupKind {
         MarkupKind::Callout,
         MarkupKind::Note,
         MarkupKind::Stamp,
+        MarkupKind::Legend,
         MarkupKind::Rectangle,
         MarkupKind::Ellipse,
         MarkupKind::Cloud,
@@ -103,6 +105,7 @@ impl MarkupKind {
             MarkupKind::Callout => "Callout",
             MarkupKind::Note => "Sticky Note",
             MarkupKind::Stamp => "Stamp",
+            MarkupKind::Legend => "Legend",
             MarkupKind::Rectangle => "Rectangle",
             MarkupKind::Ellipse => "Ellipse",
             MarkupKind::Cloud => "Cloud",
@@ -130,7 +133,8 @@ impl MarkupKind {
             | MarkupKind::Text
             | MarkupKind::Callout
             | MarkupKind::Note
-            | MarkupKind::Stamp => ToolGroup::Review,
+            | MarkupKind::Stamp
+            | MarkupKind::Legend => ToolGroup::Review,
             MarkupKind::Rectangle
             | MarkupKind::Ellipse
             | MarkupKind::Cloud
@@ -195,6 +199,15 @@ impl MarkupKind {
                 base.with_stroke(palette::BLACK)
             }
             MarkupKind::Stamp => base.with_stroke(palette::GREEN).with_width(3.0),
+            // v0.8.10 P1 (spec R3): the legend is a neutral panel-coloured
+            // box with a border; the status swatches keep their own colours.
+            MarkupKind::Legend => MarkupStyle {
+                stroke: palette::GREY,
+                fill: Color::rgb(246, 247, 250),
+                fill_mode: FillMode::Solid,
+                width: 1.5,
+                ..base
+            },
             MarkupKind::Cloud => base
                 .with_stroke(palette::BLUE)
                 .with_width(2.0)
