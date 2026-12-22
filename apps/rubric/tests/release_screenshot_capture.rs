@@ -121,3 +121,113 @@ fn capture_release_feature_export_report() {
         .expect("writing the release screenshot PNG must succeed");
     println!("release screenshot written: {}", path.display());
 }
+
+/// Build a project for the Legend release screenshot (v0.8.10 P3): one
+/// Legend markup on the A4 page plus review markups in different statuses so
+/// the live counts the legend paints are non-trivial (Open 3, In review 1,
+/// Approved 2, Rejected 1). ASCII-only labels: the bundled fonts lack
+/// non-ASCII glyphs and kittest panics on missing glyphs.
+fn legend_project() -> rubric::Project {
+    use rubric::domain::ReviewStatus;
+
+    let mut doc = Document::empty("Plan Set A");
+    doc.add_page(Page::a4(1));
+    // The legend itself (upper-left area of the page).
+    doc.add_markup(Markup::new(
+        0,
+        MarkupKind::Legend,
+        MarkupGeometry::Bounds(Rect::new(60.0, 60.0, 190.0, 130.0)),
+        "Alice",
+    ));
+    // Review markups in the three non-default statuses.
+    let mut in_review = Markup::new(
+        0,
+        MarkupKind::Rectangle,
+        MarkupGeometry::Bounds(Rect::new(300.0, 80.0, 160.0, 110.0)),
+        "Bob",
+    );
+    in_review.status = ReviewStatus::InReview;
+    doc.add_markup(in_review);
+    let mut approved_a = Markup::new(
+        0,
+        MarkupKind::Ellipse,
+        MarkupGeometry::Bounds(Rect::new(320.0, 240.0, 120.0, 90.0)),
+        "Carol",
+    );
+    approved_a.status = ReviewStatus::Approved;
+    doc.add_markup(approved_a);
+    let mut approved_b = Markup::new(
+        0,
+        MarkupKind::Highlight,
+        MarkupGeometry::Bounds(Rect::new(80.0, 300.0, 200.0, 60.0)),
+        "Alice",
+    );
+    approved_b.status = ReviewStatus::Approved;
+    doc.add_markup(approved_b);
+    let mut rejected = Markup::new(
+        0,
+        MarkupKind::Note,
+        MarkupGeometry::Bounds(Rect::new(360.0, 400.0, 110.0, 80.0)),
+        "Dave",
+    );
+    rejected.status = ReviewStatus::Rejected;
+    doc.add_markup(rejected);
+    let mut project = rubric::Project::new("Release Screenshot Project");
+    project.documents = vec![doc];
+    project
+}
+
+#[ignore]
+#[test]
+fn capture_release_feature_legend() {
+    let ctx = egui::Context::default();
+    let mut app = rubric::RubricApp::new_headless(&ctx, None);
+
+    // Install the fixture project so the canvas paints the legend with live
+    // non-trivial counts (Open 3, In review 1, Approved 2, Rejected 1).
+    let project = legend_project();
+    app.install_release_screenshot_project(project);
+
+    // Build the harness over the real shell exactly like the kittest tests
+    // in src/ui/app.rs (logic pass, then paint pass with the root Ui).
+    let mut harness = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1100.0, 720.0))
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .build_ui(|ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+    harness.run_steps(2);
+
+    // The legend must actually be on the page before we capture it: its
+    // combined accessible name ("Legend: Open 3, ...") is registered over
+    // the markup bounds by the canvas a11y path.
+    assert!(
+        harness
+            .query_all(
+                egui_kittest::kittest::By::new()
+                    .label("Legend: Open 3, In review 1, Approved 2, Rejected 1")
+            )
+            .next()
+            .is_some(),
+        "the placed legend must be visible in the captured frame"
+    );
+    // Let hover/cursor state settle so the capture is not mid-interaction.
+    harness.remove_cursor();
+    harness.run_steps(1);
+
+    // Render the current frame with the harness renderer (wgpu software
+    // path, same as snapshot tests) and write it as a PNG.
+    let image = harness
+        .render()
+        .expect("harness render must succeed for screenshot capture");
+
+    let dir = screenshot_dir();
+    std::fs::create_dir_all(&dir).expect("screenshot output dir must be creatable");
+    let path = dir.join("release-feature-legend.png");
+    image
+        .save(&path)
+        .expect("writing the release screenshot PNG must succeed");
+    println!("release screenshot written: {}", path.display());
+}

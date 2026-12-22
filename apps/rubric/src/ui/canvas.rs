@@ -48,6 +48,22 @@ use crate::ui::canvas_geom::{
 };
 use crate::ui::canvas_hit::{handle_at, pick_markup_id, point_handle_at};
 
+/// Build the AccessKit accessible name for a placed Legend markup
+/// (v0.8.10 P3, spec R7): the combined text label the painted rows carry,
+/// e.g. `"Legend: Open 4, In review 0, Approved 0, Rejected 0"`. The counts
+/// are the same live whole-document counts the paint shows, so the name is
+/// only attached while the markup actually paints (the caller skips markups
+/// on hidden layers and export frames).
+pub(crate) fn legend_accessible_name(project: &Project) -> String {
+    let counts = crate::domain::legend_counts(project);
+    let rows = ReviewStatus::ALL
+        .iter()
+        .map(|s| format!("{} {}", s.label(), counts.count(*s)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("Legend: {rows}")
+}
+
 /// Draw the on-page Legend markup content (v0.8.10 P1, spec R3): a titled
 /// box with one row per status - swatch, label, live count. The counts come
 /// from `crate::domain::legend_counts` and must be recomputed by the caller
@@ -84,10 +100,20 @@ fn draw_legend(painter: &Painter, project: &Project, sr: egui::Rect, zoom: f32) 
             Pos2::new(sr.min.x + pad, row_mid - swatch * 0.5),
             egui::vec2(swatch, swatch),
         );
+        // v0.8.10 P3 (spec R3/R7): the darkened swatch variant keeps every
+        // status hue clear of WCAG AA-large (>= 3:1) on the box fill, and the
+        // thin ink outline keeps each swatch's boundary legible on the
+        // paper-white page even where a light hue would sit faintly.
         painter.rect_filled(
             swatch_c,
             egui::CornerRadius::same(2),
-            to_color32(status.color()),
+            to_color32(status.swatch_color()),
+        );
+        painter.rect_stroke(
+            swatch_c,
+            egui::CornerRadius::same(2),
+            egui::Stroke::new(1.0, PAGE_INK),
+            egui::StrokeKind::Inside,
         );
         let label_x = sr.min.x + pad + swatch + 5.0 * scale;
         painter.text(
@@ -1575,6 +1601,35 @@ pub(crate) fn draw_canvas(
             ui.ctx(),
             project,
         );
+        // v0.8.10 P3 (spec R7): expose the placed Legend's combined text
+        // label to screen readers. The legend rows are painter-only shapes,
+        // so this registers a hover-sense AccessKit node over the markup
+        // bounds carrying the same live counts the paint shows. `paint_order`
+        // already holds only the markups that paint on this page (hidden
+        // layers excluded), and export frames have no accessibility tree, so
+        // the node is skipped there.
+        if m.kind == crate::domain::MarkupKind::Legend && !is_export {
+            if let crate::domain::markup_geometry::MarkupGeometry::Bounds(r) = m.geometry {
+                let sr = screen_rect_page_rotated(
+                    r,
+                    origin,
+                    pan,
+                    zoom,
+                    page.width,
+                    page.height,
+                    page.rotation,
+                );
+                let id = egui::Id::new(("legend_a11y", m.id));
+                let resp = ui.interact(sr, id, egui::Sense::hover());
+                resp.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::Image,
+                        true,
+                        legend_accessible_name(project),
+                    )
+                });
+            }
+        }
     }
 
     // Bates numbering overlay (spec F-804/F-805): a ghosted preview on the live

@@ -7023,6 +7023,70 @@ mod kittest_tests {
             "the legend is untouched by the status change"
         );
     }
+
+    /// v0.8.10 P3 (spec R7, gap #11): a placed Legend exposes its combined
+    /// text label ("Legend: Open 2, In review 0, ...") through the AccessKit
+    /// tree, and the counts track a status change on the next repaint - the
+    /// same live whole-document counts the painted rows show. The legend rows
+    /// themselves are painter-only shapes; this is the screen-reader surface
+    /// the P3 slice adds over the markup bounds.
+    #[test]
+    fn placed_legend_exposes_combined_accessible_name_with_live_counts() {
+        use crate::domain::geom::Rect;
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind, ReviewStatus};
+
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let mut flip_id = None;
+        if let Some(doc) = app.active_doc_mut() {
+            let legend = Markup::new(
+                0,
+                MarkupKind::Legend,
+                MarkupGeometry::Bounds(Rect::new(400.0, 200.0, 160.0, 120.0)),
+                "Alice",
+            );
+            doc.add_markup(legend);
+            let m = Markup::new(
+                0,
+                MarkupKind::Rectangle,
+                MarkupGeometry::Bounds(Rect::new(60.0, 500.0, 40.0, 40.0)),
+                "Alice",
+            );
+            flip_id = Some(m.id);
+            doc.add_markup(m);
+        }
+        let flip_id = flip_id.expect("flip target placed");
+
+        // Frame pair: the first builds the AccessKit tree, the second runs
+        // with settled state (same pattern as the other AccessKit evidence
+        // tests). The initial counts are the legend itself plus the flip
+        // target: Open 2, everything else zero.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness
+                .query_all(By::new().label("Legend: Open 2, In review 0, Approved 0, Rejected 0"))
+                .next()
+                .is_some(),
+            "the placed legend exposes its combined accessible name"
+        );
+        drop(harness);
+
+        // Flip the rectangle Open -> Approved through the same app-layer
+        // intent the panels use: the accessible name must carry the shifted
+        // counts on the next frame, with no refresh step (spec R2/R7).
+        app.apply_status_intent(vec![flip_id], ReviewStatus::Approved);
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness
+                .query_all(By::new().label("Legend: Open 1, In review 0, Approved 1, Rejected 0"))
+                .next()
+                .is_some(),
+            "the accessible name tracks the live counts after the status change"
+        );
+        drop(harness);
+    }
 }
 
 // ============================================================================
