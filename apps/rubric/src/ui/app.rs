@@ -6701,10 +6701,12 @@ mod kittest_tests {
         let flip_id = flip_id.expect("flip target placed");
 
         /// Collect every text string the frame paints, from the raw shapes.
+        /// `FullOutput.shapes` is a `Vec<ClippedShape>` (each carries its own
+        /// scissor rect), so match on the inner `shape`.
         fn painted_texts(out: &egui::FullOutput) -> Vec<String> {
             let mut texts = Vec::new();
-            for shape in &out.shapes {
-                if let egui::Shape::Text(t) = shape {
+            for clipped in &out.shapes {
+                if let egui::Shape::Text(t) = &clipped.shape {
                     texts.push(t.galley.job.text.clone());
                 }
             }
