@@ -295,6 +295,24 @@ impl ReviewStatus {
             ReviewStatus::Rejected => Color::rgb(170, 30, 25),
         }
     }
+
+    /// The on-page Legend swatch colour (v0.8.10 P3, spec R3/R7): same hue as
+    /// [`ReviewStatus::color`] but every variant is darkened far enough to
+    /// clear WCAG AA-large (>= 3:1, non-text contrast per WCAG 1.4.11) against
+    /// the always-paper-white page and the Legend box fill (246, 247, 250).
+    /// The bright status hues do not: amber is only about 1.8:1 and green
+    /// about 2.8:1 on the box fill. The side panel legend keeps the bright
+    /// [`color()`] on its panel surface (unchanged); only the canvas Legend
+    /// paint uses this variant, and the canvas outline keeps each swatch's
+    /// boundary legible even where a light hue would sit faintly on white.
+    pub fn swatch_color(self) -> Color {
+        match self {
+            ReviewStatus::Open => Color::rgb(107, 114, 128),
+            ReviewStatus::InReview => Color::rgb(146, 64, 14),
+            ReviewStatus::Approved => Color::rgb(21, 128, 61),
+            ReviewStatus::Rejected => Color::rgb(153, 27, 27),
+        }
+    }
 }
 
 /// A corner of a bounding-box markup that can be dragged to resize it
@@ -1491,6 +1509,69 @@ mod tests {
                 "{status:?} text colour fails AA on the light stripe"
             );
         }
+    }
+
+    /// v0.8.10 P3 (spec R7, gap #11): the on-page Legend swatch colours must
+    /// clear WCAG AA-large (>= 3:1, non-text contrast per WCAG 1.4.11) against
+    /// both the always-paper-white page and the Legend box fill, and the
+    /// legend title/label/count ink (PAGE_INK in `ui/canvas.rs`, equal to the
+    /// light theme body text) must clear AA normal text (>= 4.5:1) on both.
+    /// The page is paper-white in every theme (dark mode and high-contrast
+    /// included - `ui/theme.rs` keeps the page light by design), so these two
+    /// backgrounds cover every theme the Legend can be seen in. The CI
+    /// `a11y-contrast-tests` job audits the `ui-egui` design tokens; this is
+    /// the rubric-side counterpart for the domain legend colours (same audit
+    /// engine as `review_status_text_colors_meet_wcag_aa_on_light_chrome`).
+    #[test]
+    fn legend_swatch_colors_meet_wcag_non_text_contrast_on_paper() {
+        use crate::domain::a11y::{audit, AuditPair, WcagLevel};
+        use crate::domain::style::Color;
+
+        // The page background (canvas.rs PAGE_BG) and the Legend box fill
+        // (MarkupKind::Legend default style). The page stays paper-white in
+        // every theme; the box fill is the swatch backdrop inside the box.
+        let page_white = Color::rgb(255, 255, 255);
+        let legend_fill = Color::rgb(246, 247, 250);
+        // The legend ink: canvas.rs PAGE_INK (32, 34, 48), documented as
+        // equal to the light theme LIGHT_TEXT body ink.
+        let legend_ink = Color::rgb(32, 34, 48);
+
+        let mut pairs = Vec::new();
+        for status in ReviewStatus::ALL {
+            let swatch = status.swatch_color();
+            pairs.push(AuditPair::new(
+                format!("{status:?} legend swatch on the paper page"),
+                swatch,
+                page_white,
+                WcagLevel::AaLarge,
+            ));
+            pairs.push(AuditPair::new(
+                format!("{status:?} legend swatch on the legend box fill"),
+                swatch,
+                legend_fill,
+                WcagLevel::AaLarge,
+            ));
+            pairs.push(AuditPair::new(
+                format!("{status:?} legend label ink on the legend box fill"),
+                legend_ink,
+                legend_fill,
+                WcagLevel::AaNormal,
+            ));
+            pairs.push(AuditPair::new(
+                format!("{status:?} legend label ink on the paper page"),
+                legend_ink,
+                page_white,
+                WcagLevel::AaNormal,
+            ));
+        }
+
+        let issues = audit(&pairs);
+        let report = issues
+            .iter()
+            .map(|i| i.describe())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(issues.is_empty(), "WCAG failures:\n{report}");
     }
 
     #[test]

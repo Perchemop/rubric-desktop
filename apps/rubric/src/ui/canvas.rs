@@ -48,6 +48,25 @@ use crate::ui::canvas_geom::{
 };
 use crate::ui::canvas_hit::{handle_at, pick_markup_id, point_handle_at};
 
+/// Format the combined AccessKit accessible name for a placed Legend markup
+/// (v0.8.10 P3, spec R7): the combined text label the painted rows carry,
+/// e.g. `"Legend: Open 4, In review 0, Approved 0, Rejected 0"`. The counts
+/// are the same live whole-document counts the paint shows, so the name is
+/// only attached while the markup actually paints (the caller skips markups
+/// on hidden layers and export frames). The canvas paint loop clones the
+/// counts out of the project so this closure captures owned data only; the
+/// unit test below asserts the exact wording through `legend_counts`.
+pub(crate) fn legend_accessible_name_from_counts(
+    counts: &crate::domain::report::StatusCounts,
+) -> String {
+    let rows = ReviewStatus::ALL
+        .iter()
+        .map(|s| format!("{} {}", s.label(), counts.count(*s)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("Legend: {rows}")
+}
+
 /// Draw the on-page Legend markup content (v0.8.10 P1, spec R3): a titled
 /// box with one row per status - swatch, label, live count. The counts come
 /// from `crate::domain::legend_counts` and must be recomputed by the caller
@@ -84,10 +103,20 @@ fn draw_legend(painter: &Painter, project: &Project, sr: egui::Rect, zoom: f32) 
             Pos2::new(sr.min.x + pad, row_mid - swatch * 0.5),
             egui::vec2(swatch, swatch),
         );
+        // v0.8.10 P3 (spec R3/R7): the darkened swatch variant keeps every
+        // status hue clear of WCAG AA-large (>= 3:1) on the box fill, and the
+        // thin ink outline keeps each swatch's boundary legible on the
+        // paper-white page even where a light hue would sit faintly.
         painter.rect_filled(
             swatch_c,
             egui::CornerRadius::same(2),
-            to_color32(status.color()),
+            to_color32(status.swatch_color()),
+        );
+        painter.rect_stroke(
+            swatch_c,
+            egui::CornerRadius::same(2),
+            egui::Stroke::new(1.0, PAGE_INK),
+            egui::StrokeKind::Inside,
         );
         let label_x = sr.min.x + pad + swatch + 5.0 * scale;
         painter.text(
@@ -1575,6 +1604,38 @@ pub(crate) fn draw_canvas(
             ui.ctx(),
             project,
         );
+        // v0.8.10 P3 (spec R7): expose the placed Legend's combined text
+        // label to screen readers. The legend rows are painter-only shapes,
+        // so this registers a hover-sense AccessKit node over the markup
+        // bounds carrying the same live counts the paint shows. `paint_order`
+        // already holds only the markups that paint on this page (hidden
+        // layers excluded), and export frames have no accessibility tree, so
+        // the node is skipped there.
+        if m.kind == crate::domain::MarkupKind::Legend && !is_export {
+            if let crate::domain::markup_geometry::MarkupGeometry::Bounds(r) = m.geometry {
+                // Clone the counts out so the a11y closure captures owned
+                // data only (no borrow of `project` inside the loop body).
+                let counts = crate::domain::legend_counts(project);
+                let sr = screen_rect_page_rotated(
+                    r,
+                    origin,
+                    pan,
+                    zoom,
+                    page.width,
+                    page.height,
+                    page.rotation,
+                );
+                let id = egui::Id::unique(("legend_a11y", m.id));
+                let resp = ui.interact(sr, id, egui::Sense::hover());
+                resp.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::Image,
+                        true,
+                        legend_accessible_name_from_counts(&counts),
+                    )
+                });
+            }
+        }
     }
 
     // Bates numbering overlay (spec F-804/F-805): a ghosted preview on the live
@@ -3707,6 +3768,41 @@ mod tests {
     use crate::domain::MeasureUnit;
     use crate::ui::app::DrawState;
     use crate::ui::app::UiState;
+
+    /// v0.8.10 P3 (spec R7): the combined accessible name the canvas a11y
+    /// node carries is built from the same live `legend_counts` the paint
+    /// shows, in the spec's wording ("Legend: Open 3, In review 1, ...").
+    #[test]
+    fn legend_accessible_name_matches_the_painted_rows_wording() {
+        let mut project = Project::new("t");
+        {
+            let doc = project.documents.first_mut().expect("default document");
+            doc.add_page(crate::domain::Page::a4(0));
+            let mut m = crate::domain::Markup::new(
+                0,
+                crate::domain::MarkupKind::Rectangle,
+                crate::domain::MarkupGeometry::Bounds(crate::domain::geom::Rect::new(
+                    10.0, 10.0, 40.0, 40.0,
+                )),
+                "Alice",
+            );
+            m.status = crate::domain::ReviewStatus::InReview;
+            doc.add_markup(m);
+            doc.add_markup(crate::domain::Markup::new(
+                0,
+                crate::domain::MarkupKind::Ellipse,
+                crate::domain::MarkupGeometry::Bounds(crate::domain::geom::Rect::new(
+                    80.0, 10.0, 40.0, 40.0,
+                )),
+                "Bob",
+            ));
+        }
+        let counts = crate::domain::legend_counts(&project);
+        assert_eq!(
+            legend_accessible_name_from_counts(&counts),
+            "Legend: Open 1, In review 1, Approved 0, Rejected 0"
+        );
+    }
 
     #[test]
     fn measure_prompt_fires_only_for_measure_tools_on_paper_pages_unsuppressed() {
