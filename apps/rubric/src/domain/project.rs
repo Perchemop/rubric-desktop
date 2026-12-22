@@ -1670,9 +1670,9 @@ mod tests {
 
     #[test]
     fn tool_metadata_labels_are_unique_and_match_tool_label() {
-        // (a) Every TOOL_METADATA label is non-empty and unique across the 25 entries.
+        // (a) Every TOOL_METADATA label is non-empty and unique across the 26 entries.
         let labels: Vec<&str> = TOOL_METADATA.iter().map(|meta| meta.label).collect();
-        assert_eq!(labels.len(), 25);
+        assert_eq!(labels.len(), 26);
         for label in &labels {
             assert!(!label.is_empty(), "empty label in TOOL_METADATA");
         }

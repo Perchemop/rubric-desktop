@@ -6827,9 +6827,18 @@ mod kittest_tests {
 
         // Drag a rubber band on the page: the existing box-kind creation
         // flow commits it as one Legend markup with the dragged bounds.
+        // egui only reports a drag once the pointer leaves the click radius
+        // (max_click_dist = 6 pt), and a Bounds draft starts at the cursor
+        // when dragged() first fires: one jump straight to b would start and
+        // end the draft on the same point, and the commit drops it as
+        // degenerate. Move through a midpoint so the draft spans a distance
+        // (same pattern as the calibrated-page measure test above).
         let a = canvas_click_point(&harness, egui::vec2(100.0, 150.0));
+        let mid = canvas_click_point(&harness, egui::vec2(180.0, 230.0));
         let b = canvas_click_point(&harness, egui::vec2(260.0, 310.0));
         harness.drag_at(a);
+        harness.run_steps(1);
+        harness.hover_at(mid);
         harness.run_steps(1);
         harness.hover_at(b);
         harness.run_steps(1);
@@ -6849,14 +6858,15 @@ mod kittest_tests {
         assert_eq!(placed.kind, MarkupKind::Legend, "the placed kind is Legend");
         match placed.geometry {
             crate::domain::markup_geometry::MarkupGeometry::Bounds(r) => {
-                // The drag mapped through screen -> page space; compare with
-                // a small tolerance instead of exact float equality.
+                // The draft starts at the midpoint (where dragged() first
+                // fires) and ends at b; compare with a small tolerance
+                // instead of exact float equality.
                 let approx = |a: f32, b: f32| (a - b).abs() < 1.5;
                 assert!(
-                    approx(r.x, 100.0)
-                        && approx(r.y, 150.0)
-                        && approx(r.w, 160.0)
-                        && approx(r.h, 160.0),
+                    approx(r.x, 180.0)
+                        && approx(r.y, 230.0)
+                        && approx(r.w, 80.0)
+                        && approx(r.h, 80.0),
                     "the markup carries the dragged bounds, got {r:?}"
                 );
             }
