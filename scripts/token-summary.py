@@ -30,8 +30,15 @@ def main(argv: list[str]) -> int:
         return 2
 
     data = json.loads(LEDGER.read_text(encoding="utf-8")) if LEDGER.exists() else {}
-    prior = int(data.get("total_tokens_since_start", 0))
-    cumulative = prior + this_release
+    # The ledger's total_tokens_since_start is the authoritative cumulative and
+    # already includes this release's row (update-token-ledger.py bumps it when
+    # it records the release). Adding this_release on top double-counts it, so
+    # use the ledger value verbatim. Fall back to prior + this_release only
+    # when the ledger has no total yet (first release ever, ledger absent).
+    if "total_tokens_since_start" in data:
+        cumulative = int(data["total_tokens_since_start"])
+    else:
+        cumulative = int(data.get("total_tokens_since_start", 0)) + this_release
 
     print("### Token usage")
     print()
