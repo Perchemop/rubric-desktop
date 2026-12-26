@@ -51,7 +51,7 @@ at paint time, palette placement, a11y hardening, docs.
 - [x] **P4**: docs slice - CHANGELOG 0.8.10, USER_GUIDE "Placing a
       legend" paragraph, this roadmap entry, capability inventory +
       gap-analysis item 11 closure note (spec section 5 P4)
-- [ ] **P5**: release - version bump, dated CHANGELOG, measured tokens,
+- [x] **P5**: release - version bump, dated CHANGELOG, measured tokens,
       tag `v0.8.10`, release notes with an embedded screenshot of a
       placed legend, post-release sweep (spec section 5 P5)
 

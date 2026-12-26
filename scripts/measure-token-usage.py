@@ -51,6 +51,11 @@ PROJECT_SESSIONS = {
     "session_calf_1797418894834_1f61aef076f8af34",
     "session_stallion_1797499062178_7649c198a952060e",
     "session_poodle_1797507714227_95ea511727d4b112",
+    "session_rabbit_1797839781922_8da62cb2be71125a",
+    "session_elephant_1797920702566_b109300df848d217",
+    "session_rhino_1797921344466_21a445163fd2824c",
+    "session_hippo_1797926517197_a90dd78b78e630cb",
+    "session_boar_1797934932862_70d8c8c944524649",
 }
 
 DEFAULT_SESSIONS_DIR = os.path.expanduser("~/.jcode/sessions")
