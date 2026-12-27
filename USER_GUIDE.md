@@ -23,6 +23,13 @@ measure). Click or drag on the canvas to place a markup.
 **Save.** File ▸ Save Project (`Ctrl+S`) writes your `.rubric.json` sidecar.
 Reopen it later to continue reviewing.
 
+**First launch.** With no document open, the canvas shows a welcome panel:
+one line on what Rubric is and three pointers - open a PDF from the File
+menu (or `Ctrl+I`), where your markups live (a sidecar project file next
+to the PDF), and where the tools are (the toolbar and the tool chest).
+Click Open on the panel to pick your first PDF; the panel disappears as
+soon as a document is open.
+
 ---
 
 ## 2. Tools (toolbar & shortcuts)
@@ -239,6 +246,12 @@ touched.
 - **Pan:** hold `Space` and drag, or middle-drag.
 - **Pages:** Page Up / Page Down, or the Pages sidebar (View ▸ Show Pages).
 - **Full screen:** View ▸ Full Screen.
+
+**Navigating pages.** Besides Page Up / Page Down and the Pages sidebar,
+type a page number into the page box in the top bar and press Enter to
+jump straight to it - out-of-range numbers are clamped to the first or
+last page, and Escape restores the page you were on. The box follows the
+current page as you scroll or move between pages.
 
 ---
 
