@@ -359,3 +359,18 @@ records.
 ROADMAP already records v0.3-02 Phases 1–3 merged (PRs #66, #67, #74; ≥95%
 corpus fidelity). Added `docs/design/gui-stack.md` recording the resolved
 toolkit versions and shell shape per guide II.30.2. No code change.
+
+## 2026-12-28 — deny.toml: ignore RUSTSEC-2026-0724 (zbus 5.x local DoS)
+- Advisory: RUSTSEC-2026-0724 / GHSA-pw6x-mf6v-82h4 — zbus: a message with an
+  unknown header field can cut a program off from D-Bus. CVSS 5.5 MEDIUM
+  (AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H): LOCAL attack, availability impact only.
+- Why ignore (not upgrade): the fix landed in zbus >= 6.9.0, a MAJOR-version
+  jump from the tree's zbus 5.19.0, pulled transitively through the a11y
+  stack (egui -> accesskit -> accesskit_unix -> atspi -> atspi-common).
+  Upgrading requires upstream accesskit/eframe to allow zbus 6 — future work,
+  not a patch-level fix.
+- Risk accepted: zbus is used solely for Linux accessibility (accesskit_unix);
+  local-only availability issue; no core PDF workflow or data-integrity impact.
+- Precedent: the chrono ignore (RUSTSEC-2026-0543), same "no safe upgrade" pattern.
+- Revisit: when accesskit/eframe ship zbus-6-compatible releases, drop this
+  ignore and re-run cargo-deny.

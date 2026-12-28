@@ -8118,7 +8118,6 @@ mod export_worker_tests {
     /// open. Full cycle: UI click flips the map, `save_app_prefs` records it
     /// through `build_prefs`, the restarted app re-seeds from the map.
 
-
     /// v0.8.11 P2 (spec R3/R4): the fresh-app empty state shows the welcome
     /// panel (an accesskit Group labelled "Rubric welcome" with a labelled
     /// Open action) instead of a bare page, and the panel disappears once a

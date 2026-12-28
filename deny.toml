@@ -44,7 +44,16 @@ yanked = "deny"
 # migration, but lopdf and pdfium-render pull chrono transitively, so the
 # dependency cannot be removed from the tree today. Revisit this ignore when
 # lopdf/pdfium-render drop chrono (tracked in ROADMAP dependency hygiene).
-ignore = ["RUSTSEC-2026-0543"]
+# RUSTSEC-2026-0724: zbus 5.x local DoS — a message with an unknown header
+# field can cut a program off from D-Bus. CVSS 5.5 MEDIUM
+# (AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H): LOCAL attack, availability impact
+# only. Patched only in zbus >= 6.9.0 — a MAJOR-version jump from the tree's
+# zbus 5.19.0, which is pulled transitively through the accessibility stack
+# (egui -> accesskit -> accesskit_unix -> atspi -> atspi-common) and cannot
+# be upgraded without an upstream toolkit release. zbus is used solely for
+# Linux accessibility (accesskit_unix); no core PDF path is affected.
+# Revisit when accesskit/eframe ship zbus-6-compatible releases.
+ignore = ["RUSTSEC-2026-0543", "RUSTSEC-2026-0724"]
 
 [sources]
 unknown-registry = "deny"
