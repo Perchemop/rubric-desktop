@@ -7103,6 +7103,12 @@ mod kittest_tests {
         );
         drop(harness);
     }
+    /// v0.8.11 P2 (spec R2): collapsing a toolbar group persists its
+    /// open/closed state in `AppPrefs::tool_group_open` and a restarted app
+    /// (same prefs injected via `new_with_prefs`, no disk I/O) reopens the
+    /// Tools tab with that group still collapsed while the other groups stay
+    /// open. Full cycle: UI click flips the map, `save_app_prefs` records it
+    /// through `build_prefs`, the restarted app re-seeds from the map.
     #[test]
     fn toolbar_group_state_survives_restart() {
         let ctx = egui::Context::default();
@@ -8144,14 +8150,6 @@ mod export_worker_tests {
         drop(project);
         let _ = fs::remove_file(&pdf_path);
     }
-
-    /// v0.8.11 P2 (spec R2): collapsing a toolbar group persists its
-    /// open/closed state in `AppPrefs::tool_group_open` and a restarted app
-    /// (same prefs injected via `new_with_prefs`, no disk I/O) reopens the
-    /// Tools tab with that group still collapsed while the other groups stay
-    /// open. Full cycle: UI click flips the map, `save_app_prefs` records it
-    /// through `build_prefs`, the restarted app re-seeds from the map.
-
 }
 
 impl RubricApp {
