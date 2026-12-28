@@ -61,7 +61,7 @@ prohibited (AGENTS.md); all crates above are permissively licensed.
   the asset-attribution rule; not shipped as separate files by Rubric, and
   permitted for bundling/redistribution by their terms. System fonts beyond
   those are not bundled. Branding typography suggestions in
-  `assets/branding.md` are optional references, not bundled files.
+  `docs/design/brand.md` are optional references, not bundled files.
 - `assets/logo.svg`, `assets/icons/*` and the generated icon set are
   original Rubric artwork (`scripts/gen-icons.sh`).
 - No Creative-Commons or "non-commercial" licensed assets are bundled

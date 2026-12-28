@@ -65,9 +65,7 @@ requires a token to be embedded in the app. See the privacy note in `README.md`.
 ## Conduct and support
 
 - Behaviour expectations and the report path: `CODE_OF_CONDUCT.md`.
-- How decisions are made: `GOVERNANCE.md`; what the product is for:
-  `VISION.md`.
-- Every merged contribution is credited in `CONTRIBUTORS.md`.
+- Every merged contribution is credited in `contributors/people.toml`.
 - Human contributors who consent to being shown in the app are listed in
   `contributors/people.toml` (guide §24.2); AI models are credited separately
   under About ▸ Models.

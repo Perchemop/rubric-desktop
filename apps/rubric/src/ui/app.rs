@@ -370,7 +370,7 @@ pub(crate) struct UiState {
     /// the "resize markups" snapshot so a zero-delta drag pushes nothing.
     pub(crate) resize_changed: bool,
     /// Show the release notes popup (guide §9): version history, app usage per
-    /// release, token usage totals / per-release metrics.
+    /// release notes.
     pub(crate) show_release_notes: bool,
     /// Open calibration dialog, if any (v0.4 gap #4). Set by the canvas when
     /// the user finishes the two-click reference segment; drawn as a window by

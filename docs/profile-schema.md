@@ -2,7 +2,7 @@
 
 This document defines the on-disk format of `.rubric-profile` files used by the
 Profile/Workspace System (feature F-606). It follows the functional requirements
-in [`docs/spec/profile-workspace-system.spec.md`](spec/profile-workspace-system.spec.md),
+
 in particular FR-14–FR-17 and FR-24–FR-26.
 
 - **Schema version:** `1` (integer, matching `CURRENT_PROFILE_SCHEMA_VERSION` in code)

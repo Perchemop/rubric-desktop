@@ -5,7 +5,7 @@
 //! a document set (for example `SMITH000001`, `SMITH000002`). Rubric applies it
 //! as a **non-destructive overlay**: the stamp is drawn into the composed page
 //! image on export/print and previewed on the canvas; the source PDF is never
-//! modified. Capability-level research lives in `docs/research/bates-numbering.md`.
+//! modified.
 
 use serde::{Deserialize, Serialize};
 
