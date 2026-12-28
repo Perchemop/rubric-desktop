@@ -1561,7 +1561,7 @@ pub(crate) fn draw_canvas(
             egui::StrokeKind::Middle,
         );
         let inner = card.shrink2(egui::vec2(16.0, 12.0));
-        let welcome = ui.new_child(
+        let mut welcome = ui.new_child(
             egui::UiBuilder::new()
                 .id_salt("rubric_welcome")
                 .max_rect(inner)
