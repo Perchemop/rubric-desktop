@@ -27,9 +27,6 @@ const PAGE_BORDER: Color32 = Color32::from_rgb(200, 206, 218);
 /// Fixed dark ink used on the always-paper-white page. Equals the theme's
 /// `LIGHT_TEXT` (32, 34, 48) so empty-state copy stays legible on the sheet.
 const PAGE_INK: Color32 = Color32::from_rgb(32, 34, 48);
-/// Muted ink for secondary copy on the paper-white page.
-const PAGE_INK_MUTED: Color32 = Color32::from_rgb(110, 116, 132);
-
 /// Rubber-band drag must travel at least this many logical px before it
 /// selects (v0.8.8 P1, R2); a shorter press on empty canvas clears instead.
 const MARQUEE_MIN_TRAVEL: f32 = 4.0;

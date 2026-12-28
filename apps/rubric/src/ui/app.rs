@@ -7173,6 +7173,40 @@ mod kittest_tests {
         );
         drop(harness2);
     }
+    /// v0.8.11 P2 (spec R3/R4): the fresh-app empty state shows the welcome
+    /// panel (an accesskit Group labelled "Rubric welcome" with a labelled
+    /// Open action) instead of a bare page, and the panel disappears once a
+    /// document with a source PDF is open. The Open button is never clicked
+    /// here: the import dialog is a blocking native file picker.
+    #[test]
+    fn welcome_panel_shows_when_no_document_is_open() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        // Fresh app: no PDF imported, empty active document -> welcome panel.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness.query(By::new().label("Rubric welcome")).is_some(),
+            "fresh app shows the welcome panel group"
+        );
+        assert!(
+            harness.query(By::new().label("Open PDF...")).is_some(),
+            "welcome panel exposes a labelled Open action"
+        );
+        drop(harness);
+
+        // Open a real (synthetic) document: panel must disappear.
+        let project = Project::from_pdf("Welcome test", "plan.pdf", &[(595.0, 842.0)]);
+        assert!(app.install_project(project, None, "Opened test document".to_string()));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness.query(By::new().label("Rubric welcome")).is_none(),
+            "welcome panel is gone once a PDF-backed document is open"
+        );
+        drop(harness);
+    }
 }
 
 // ============================================================================
@@ -8118,40 +8152,6 @@ mod export_worker_tests {
     /// open. Full cycle: UI click flips the map, `save_app_prefs` records it
     /// through `build_prefs`, the restarted app re-seeds from the map.
 
-    /// v0.8.11 P2 (spec R3/R4): the fresh-app empty state shows the welcome
-    /// panel (an accesskit Group labelled "Rubric welcome" with a labelled
-    /// Open action) instead of a bare page, and the panel disappears once a
-    /// document with a source PDF is open. The Open button is never clicked
-    /// here: the import dialog is a blocking native file picker.
-    #[test]
-    fn welcome_panel_shows_when_no_document_is_open() {
-        let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
-
-        // Fresh app: no PDF imported, empty active document -> welcome panel.
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        assert!(
-            harness.query(By::new().label("Rubric welcome")).is_some(),
-            "fresh app shows the welcome panel group"
-        );
-        assert!(
-            harness.query(By::new().label("Open PDF...")).is_some(),
-            "welcome panel exposes a labelled Open action"
-        );
-        drop(harness);
-
-        // Open a real (synthetic) document: panel must disappear.
-        let project = Project::from_pdf("Welcome test", "plan.pdf", &[(595.0, 842.0)]);
-        assert!(app.install_project(project, None, "Opened test document".to_string()));
-        let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-        assert!(
-            harness.query(By::new().label("Rubric welcome")).is_none(),
-            "welcome panel is gone once a PDF-backed document is open"
-        );
-        drop(harness);
-    }
 }
 
 impl RubricApp {
