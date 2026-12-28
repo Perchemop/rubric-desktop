@@ -5,6 +5,7 @@
 //! directory — never inside a `.rubric.json` project file, which is
 //! shareable and must not embed machine-local choices.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
