@@ -74,6 +74,7 @@ pub fn save_prefs_to<P: AsRef<Path>>(path: P, prefs: &AppPrefs) -> Result<(), Da
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
     use crate::domain::{
         markup::MarkupKind,
         style::{palette, DefaultStyles, MarkupStyle},
