@@ -111,12 +111,20 @@ const TOOL_FAMILIES: &[(&str, &[Tool])] = &[
 
 /// Draw the "Tools" list in the left panel, grouped by family in collapsible
 /// sections. Single source of truth with the main toolbar runtime.
+///
+/// v0.8.11 P2 (spec R2): each group's open/closed state is persisted in the
+/// prefs store (`AppPrefs::tool_group_open`) so it survives restarts. The
+/// panel records clicks into the caller-owned map (absent keys default to
+/// open) and returns `true` when any header was toggled this frame so the
+/// caller can save through the standard prefs path.
 pub(crate) fn draw_tool_groups(
     ui: &mut Ui,
     active: &mut Tool,
     _mode: &mut super::app::InspectorMode,
     hint: &mut String,
-) {
+    tool_group_open: &mut std::collections::BTreeMap<String, bool>,
+) -> bool {
+    let mut any_toggled = false;
     ui.with_layout(Layout::top_down(Align::Min), |ui| {
         ui.heading("Tools");
         ui.separator();
@@ -126,18 +134,33 @@ pub(crate) fn draw_tool_groups(
         // context menu. Calibrate is included via its own family in
         // TOOL_FAMILIES.
         for (family_name, tools) in TOOL_FAMILIES.iter() {
-            ui.collapsing(*family_name, |ui| {
-                for tool in tools.iter() {
-                    if tool_button(ui, active, *tool, tool.label()) {
-                        *hint = format!("Using {}", tool.label());
+            // Absent keys (first run, upgraded profile, corrupt file) fall
+            // back to today's default: the group starts open. `default_open`
+            // seeds egui's per-context collapsing state on the first frame;
+            // egui then toggles natively on click and this code only mirrors
+            // the flip into the persisted map (v0.8.11 P2 spec R2). Note
+            // `.open(Some(_))` cannot be used here: in egui 0.38 that
+            // override wins every frame and clicks would stop toggling.
+            let stored_open = tool_group_open.get(*family_name).copied().unwrap_or(true);
+            let response = egui::CollapsingHeader::new(*family_name)
+                .default_open(stored_open)
+                .show(ui, |ui| {
+                    for tool in tools.iter() {
+                        if tool_button(ui, active, *tool, tool.label()) {
+                            *hint = format!("Using {}", tool.label());
+                        }
                     }
-                }
-            });
+                });
+            if response.header_response.clicked() {
+                tool_group_open.insert((*family_name).to_string(), !stored_open);
+                any_toggled = true;
+            }
         }
 
         ui.separator();
         ui.small("Click canvas to place shapes; drag to move selection.");
     });
+    any_toggled
 }
 
 #[cfg(test)]

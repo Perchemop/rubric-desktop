@@ -149,12 +149,19 @@ fn draw_pages_content(app: &mut RubricApp, ui: &mut Ui) {
 
 /// Tools tab content: the tool families.
 fn draw_tools_content(app: &mut RubricApp, ui: &mut Ui) {
-    crate::ui::toolbar::draw_tool_groups(
+    // v0.8.11 P2 (spec R2): the group open/closed map lives in UiState (seeded
+    // from prefs at startup); when a header is toggled this frame the whole
+    // map is saved through the standard save_app_prefs path.
+    let toggled = crate::ui::toolbar::draw_tool_groups(
         ui,
         &mut app.ui.active_tool,
         &mut app.ui.inspector_mode,
         &mut app.ui.hint,
+        &mut app.ui.tool_group_open,
     );
+    if toggled {
+        app.save_app_prefs();
+    }
 }
 
 /// Tool Chest tab content: reusable style presets.

@@ -6,6 +6,7 @@
 
 use crate::domain::workspace::WorkspaceState;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use crate::domain::style::DefaultStyles;
 use crate::domain::style_preset::StylePresetLibrary;
@@ -106,6 +107,11 @@ pub struct AppPrefs {
     /// (gap #3: Recent Tools). Session-temporary list; the cap is persisted.
     #[serde(default = "default_max_recents")]
     pub tool_chest_max_recents: usize,
+    /// Persistent per-family tool-group open state (v0.8.11 P2 spec R2).
+    /// Keyed by family name as shown in the tool chest; absent keys mean
+    /// the group has never been toggled and opens by default.
+    #[serde(default)]
+    pub tool_group_open: BTreeMap<String, bool>,
     /// Active profile name for UI layout persistence.
     #[serde(default)]
     pub active_profile: String,
@@ -160,6 +166,7 @@ impl Default for AppPrefs {
             default_styles: DefaultStyles::default(),
             default_measure_unit: MeasureUnit::default(),
             tool_chest_max_recents: default_max_recents(),
+            tool_group_open: BTreeMap::new(),
             active_profile: String::new(),
             workspace: WorkspaceState::default(),
             self_update_error: None,
@@ -221,6 +228,7 @@ mod tests {
             default_styles: DefaultStyles::default(),
             default_measure_unit: MeasureUnit::Inch,
             tool_chest_max_recents: 12,
+            tool_group_open: BTreeMap::new(),
             active_profile: String::new(),
             workspace: WorkspaceState::default(),
             self_update_error: Some("previous self-update failed".to_string()),
@@ -258,6 +266,7 @@ mod tests {
             default_styles: DefaultStyles::default(),
             default_measure_unit: MeasureUnit::Point,
             tool_chest_max_recents: 8,
+            tool_group_open: BTreeMap::new(),
             active_profile: String::new(),
             workspace: WorkspaceState::default(),
             self_update_error: None,

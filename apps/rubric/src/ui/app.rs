@@ -409,6 +409,9 @@ pub(crate) struct UiState {
     pub(crate) recent_tools: Vec<StylePreset>,
     /// Max recent entries (persisted via prefs; seeded at startup).
     pub(crate) tool_chest_max_recents: usize,
+    /// Per-family tool-group open state (v0.8.11 P2 spec R2). Seeded from
+    /// prefs at startup and updated when a group header is toggled.
+    pub(crate) tool_group_open: std::collections::BTreeMap<String, bool>,
     /// Open Compare Project… dialog, if any (v0.8.2 P1). Set by the File menu;
     /// drawn as a window by app_dialogs::draw_compare_dialog. UI-only, never
     /// serialized.
@@ -509,6 +512,7 @@ impl Default for UiState {
             tool_chest_set_delete: None,
             recent_tools: Vec::new(),
             tool_chest_max_recents: 8,
+            tool_group_open: std::collections::BTreeMap::new(),
             compare_dialog: None,
         }
     }
@@ -781,7 +785,17 @@ impl RubricApp {
         egui_ctx: &egui::Context,
         parked_crash: Option<crash_report::CrashReport>,
     ) -> Self {
-        let prefs = load_prefs();
+        Self::new_with_prefs(egui_ctx, load_prefs(), parked_crash)
+    }
+
+    /// Same construction path as [`Self::new_headless`] but with caller-
+    /// supplied preferences. Tests use this to seed persisted state (e.g.
+    /// toolbar group open/closed) without touching the real config dir.
+    pub fn new_with_prefs(
+        egui_ctx: &egui::Context,
+        prefs: AppPrefs,
+        parked_crash: Option<crash_report::CrashReport>,
+    ) -> Self {
         theme::apply_theme(egui_ctx, prefs.theme, prefs.high_contrast);
         egui_ctx.set_pixels_per_point(prefs.ui_scale);
         // A previous portable install leaves a `rubric.old` backup beside the
@@ -817,6 +831,7 @@ impl RubricApp {
                     crate::ui::app_bottom_panel::BottomTab::Markups
                 },
                 tool_chest_max_recents: prefs.tool_chest_max_recents.clamp(1, 32),
+                tool_group_open: prefs.tool_group_open,
                 ..UiState::default()
             },
             draw: DrawState::Idle,
@@ -2676,6 +2691,7 @@ impl RubricApp {
             default_styles: self.ui.default_styles.clone(),
             default_measure_unit: self.ui.unit,
             tool_chest_max_recents: self.ui.tool_chest_max_recents.clamp(1, 32),
+            tool_group_open: self.ui.tool_group_open.clone(),
             active_profile: self.active_profile.clone(),
             workspace: self.persisted_workspace.clone(),
             self_update_error: self
@@ -7087,6 +7103,110 @@ mod kittest_tests {
         );
         drop(harness);
     }
+    #[test]
+    fn toolbar_group_state_survives_restart() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        // Open the Toolbox tab so the collapsible group headers render and
+        // join the AccessKit tree (the shell starts on Pages).
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        harness.get_by_label("Toolbox").click();
+        harness.run_steps(2);
+
+        // The "Measure" family header is present (open) on first run; the
+        // get below would panic if it were missing.
+        let _measure_header = harness.get_by_label("Measure");
+
+        // Click the header to collapse the group. The click is the real user
+        // path: `draw_tool_groups` flips the map entry and the panel saves
+        // prefs when any header toggled.
+        harness.get_by_label("Measure").click();
+        harness.run_steps(2);
+        drop(harness);
+
+        // The prefs map now records Measure as closed.
+        assert_eq!(
+            app.ui.tool_group_open.get("Measure"),
+            Some(&false),
+            "clicking the Measure header collapses the group in the prefs map"
+        );
+        // Round-trip through build_prefs like save_app_prefs does, so the
+        // assertion covers the actual persisted shape (no disk write).
+        assert_eq!(
+            app.build_prefs().tool_group_open.get("Measure"),
+            Some(&false),
+            "build_prefs carries the collapsed state"
+        );
+
+        // Restart: a fresh app constructed from the same prefs must keep the
+        // group collapsed (default_open(false)) while untouched groups still
+        // default to open.
+        let prefs = app.build_prefs();
+        let restarted = RubricApp::new_with_prefs(&ctx, prefs, None);
+        assert_eq!(
+            restarted.ui.tool_group_open.get("Measure"),
+            Some(&false),
+            "restart re-seeds the collapsed group from prefs"
+        );
+        assert_eq!(
+            restarted.ui.tool_group_open.get("Select"),
+            None,
+            "untouched groups stay unseeded and keep the default-open fallback"
+        );
+
+        // Render the restarted app and confirm the collapsed group hides its
+        // tool buttons ("Diameter" lives inside Measure) while an open group
+        // still exposes its tools ("Pen" lives inside Paths).
+        let mut harness2 = shell_harness(&mut restarted);
+        harness2.run_steps(2);
+        harness2.get_by_label("Toolbox").click();
+        harness2.run_steps(2);
+        assert!(
+            harness2.query(By::new().label("Diameter")).is_none(),
+            "collapsed Measure group hides its tool buttons after restart"
+        );
+        assert!(
+            harness2.query(By::new().label("Pen")).is_some(),
+            "untouched Paths group still exposes its tools"
+        );
+        drop(harness2);
+    }
+    /// v0.8.11 P2 (spec R3/R4): the fresh-app empty state shows the welcome
+    /// panel (an accesskit Group labelled "Rubric welcome" with a labelled
+    /// Open action) instead of a bare page, and the panel disappears once a
+    /// document with a source PDF is open. The Open button is never clicked
+    /// here: the import dialog is a blocking native file picker.
+    #[test]
+    fn welcome_panel_shows_when_no_document_is_open() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+
+        // Fresh app: no PDF imported, empty active document -> welcome panel.
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness.query(By::new().label("Rubric welcome")).is_some(),
+            "fresh app shows the welcome panel group"
+        );
+        assert!(
+            harness.query(By::new().label("Open PDF...")).is_some(),
+            "welcome panel exposes a labelled Open action"
+        );
+        drop(harness);
+
+        // Open a real (synthetic) document: panel must disappear.
+        let project = Project::from_pdf("Welcome test", "plan.pdf", &[(595.0, 842.0)]);
+        assert!(app.install_project(project, None, "Opened test document".to_string()));
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        assert!(
+            harness.query(By::new().label("Rubric welcome")).is_none(),
+            "welcome panel is gone once a PDF-backed document is open"
+        );
+        drop(harness);
+    }
 }
 
 // ============================================================================
@@ -8024,6 +8144,14 @@ mod export_worker_tests {
         drop(project);
         let _ = fs::remove_file(&pdf_path);
     }
+
+    /// v0.8.11 P2 (spec R2): collapsing a toolbar group persists its
+    /// open/closed state in `AppPrefs::tool_group_open` and a restarted app
+    /// (same prefs injected via `new_with_prefs`, no disk I/O) reopens the
+    /// Tools tab with that group still collapsed while the other groups stay
+    /// open. Full cycle: UI click flips the map, `save_app_prefs` records it
+    /// through `build_prefs`, the restarted app re-seeds from the map.
+
 }
 
 impl RubricApp {

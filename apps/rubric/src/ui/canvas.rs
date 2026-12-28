@@ -16,7 +16,7 @@ use crate::domain::{
     StylePreset, Tool,
 };
 
-use super::theme::{to_color32, TEXT_SIZE_BODY_SMALL, TEXT_SIZE_LARGE};
+use super::theme::{to_color32, TEXT_SIZE_BODY_SMALL};
 
 /// Paper-white page background painted when no PDF texture is available.
 /// Dark mode keeps the page paper-white by design (theme.rs); only the
@@ -27,14 +27,9 @@ const PAGE_BORDER: Color32 = Color32::from_rgb(200, 206, 218);
 /// Fixed dark ink used on the always-paper-white page. Equals the theme's
 /// `LIGHT_TEXT` (32, 34, 48) so empty-state copy stays legible on the sheet.
 const PAGE_INK: Color32 = Color32::from_rgb(32, 34, 48);
-/// Muted ink for secondary copy on the paper-white page.
-const PAGE_INK_MUTED: Color32 = Color32::from_rgb(110, 116, 132);
-
 /// Rubber-band drag must travel at least this many logical px before it
 /// selects (v0.8.8 P1, R2); a shorter press on empty canvas clears instead.
 const MARQUEE_MIN_TRAVEL: f32 = 4.0;
-/// First-run empty-state card background (paper white, 96% opacity at site).
-const CARD_BG: Color32 = Color32::WHITE;
 /// Draft bounding-box stroke used for empty text markups.
 const DRAFT_BBOX: Color32 = Color32::from_rgba_premultiplied(30, 144, 255, 89);
 
@@ -1539,50 +1534,55 @@ pub(crate) fn draw_canvas(
         );
     }
 
-    // First-run empty state (UI audit P0-2): a project with no imported PDF
-    // and nothing drawn yet teaches the next step instead of showing a blank
-    // page. The card sits on the always-paper-white page, so its ink is a
-    // fixed dark paper ink (matching the theme's light-text value) rather
-    // than a theme-following colour that would vanish on the white sheet.
+    // First-run empty state (UI audit P0-2; welcome panel redesign in
+    // v0.8.11 P2 spec R3/R4): a project with no imported PDF and nothing
+    // drawn yet shows the centred welcome panel instead of a blank page.
+    // Deterministic content (no timestamps, no version strings) so snapshot
+    // tests stay stable. Theme colours only: window fill surface, normal
+    // text colour, so the a11y contrast gate passes in both themes.
+    // Structure (accesskit group named "Rubric welcome"; reading order
+    // title, description, pointers, then the labelled Open button) is
+    // exposed to screen readers via real egui widgets laid over the painted
+    // card, not painter-only shapes.
     if !is_export && !has_pdf && project.active().is_some_and(|d| d.markups.is_empty()) {
-        let card = egui::Rect::from_center_size(page_rect.center(), egui::vec2(300.0, 132.0));
-        painter.rect_filled(
-            card,
-            egui::CornerRadius::same(8),
-            CARD_BG.gamma_multiply(0.96),
-        );
+        let card_size = egui::vec2(380.0, 220.0);
+        let card = egui::Rect::from_center_size(response.rect.center(), card_size);
+        // Painted surface (theme colours only) so the card is exactly centred
+        // regardless of content flow; the widgets on top carry the a11y tree
+        // and the action.
+        painter.rect_filled(card, egui::CornerRadius::same(8), ui.visuals().window_fill);
         painter.rect_stroke(
             card,
             egui::CornerRadius::same(8),
-            egui::Stroke::new(1.0, PAGE_BORDER),
+            egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Middle,
         );
-        let paper_ink = PAGE_INK;
-        let muted_ink = PAGE_INK_MUTED;
-        painter.text(
-            card.left_top() + Vec2::new(card.width() / 2.0, 22.0),
-            Align2::CENTER_CENTER,
-            "Import a PDF to begin",
-            FontId::proportional(TEXT_SIZE_LARGE),
-            paper_ink,
+        let inner = card.shrink2(egui::vec2(16.0, 12.0));
+        let mut welcome = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("rubric_welcome")
+                .max_rect(inner)
+                .accessibility_role(egui::accesskit::Role::Group)
+                .accessibility_label("Rubric welcome"),
         );
-        painter.text(
-            card.left_top() + Vec2::new(card.width() / 2.0, 46.0),
-            Align2::CENTER_CENTER,
-            "Drag a PDF file here, or use the button below.\nMarkups are stored separately — the PDF is never modified.",
-            FontId::proportional(TEXT_SIZE_BODY_SMALL),
-            muted_ink,
-        );
-        let button_rect = egui::Rect::from_center_size(
-            card.center() + Vec2::new(0.0, 36.0),
-            egui::vec2(150.0, 30.0),
-        );
-        if ui
-            .put(button_rect, egui::Button::new("Import PDF…"))
-            .clicked()
-        {
-            ui_state.request_import = true;
-        }
+        welcome.vertical_centered_justified(|ui| {
+            ui.add_space(10.0);
+            ui.heading("Rubric");
+            ui.add_space(2.0);
+            ui.label("A measurement and markup tool for PDF plans.");
+            ui.add_space(6.0);
+            ui.label("Open a PDF: File menu, Ctrl+I, or the button below.");
+            ui.label("Markups save to a sidecar file next to the PDF.");
+            ui.label("Tools live in the toolbar and the Tool Chest panel.");
+            ui.add_space(8.0);
+            if ui
+                .button("Open PDF...")
+                .on_hover_text("Opens the PDF import dialog (Ctrl+I)")
+                .clicked()
+            {
+                ui_state.request_import = true;
+            }
+        });
     }
 
     // Render markups in paint order (layer-major, then vector order). Computed
