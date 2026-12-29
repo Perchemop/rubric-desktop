@@ -278,6 +278,10 @@ pub(crate) struct UiState {
     pub(crate) markup_list_columns: Vec<crate::ui::markups_list::MarkupListColumn>,
     /// Currently displayed page index (session state; never snapshotted).
     pub(crate) current_page: usize,
+    /// Draft text of the top-bar page-number entry (spec v0.8.11 R1, gap
+    /// #15). Session state; mirrors the current page whenever the field is
+    /// not focused.
+    pub(crate) page_entry: String,
     /// True when a committed project change has not reached disk yet (save or
     /// autosave). Session-only; it drives autosave and the save path.
     pub(crate) dirty: bool,
@@ -464,6 +468,7 @@ impl Default for UiState {
             unit: MeasureUnit::default(),
             markup_list_columns: crate::ui::markups_list::DEFAULT_VISIBLE_COLUMNS.to_vec(),
             current_page: 0,
+            page_entry: "1".to_string(),
             dirty: false,
             scale_paper_inches: 1.0,
             scale_real_units: 10.0,
@@ -820,6 +825,7 @@ impl RubricApp {
                 quantities_tab_selected: prefs.quantities_tab_selected,
                 zoom: prefs.zoom,
                 current_page: prefs.current_page,
+                page_entry: (prefs.current_page + 1).to_string(),
                 default_styles: prefs.default_styles.clone(),
                 unit: prefs.default_measure_unit,
                 show_pages: prefs.show_pages,
@@ -7206,6 +7212,59 @@ mod kittest_tests {
             "welcome panel is gone once a PDF-backed document is open"
         );
         drop(harness);
+
+    /// v0.8.11 spec R5 (gap #15): typing a page number into the top-bar
+    /// page-entry field and pressing Enter jumps to that page.
+    #[test]
+    fn typing_a_page_number_jumps_to_that_page() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        // Three-page synthetic document (no real PDF needed): the same
+        // Project::from_pdf constructor the import path uses.
+        let project = Project::from_pdf("Three pages", "fixture.pdf", &[(612.0, 792.0); 3]);
+        app.install_project(project, None, "test fixture".to_string());
+        assert_eq!(app.active_doc().map(|d| d.page_count()), Some(3));
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        // Click focuses the field, then assistive-tech SetValue fills it.
+        harness.get_by_label("Page number").click();
+        harness.run_steps(2);
+        let field = harness.get_by_label("Page number");
+        field.set_text_value_accesskit("3");
+        drop(field);
+        harness.run_steps(2);
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(2);
+        drop(harness);
+        assert_eq!(app.ui.current_page, 2, "typing 3 and Enter lands on page 3");
+    }
+
+    /// v0.8.11 spec R5 (gap #15): an out-of-range page number clamps to the
+    /// last page with no error noise.
+    #[test]
+    fn out_of_range_page_entry_clamps_to_the_last_page() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let project = Project::from_pdf("Three pages", "fixture.pdf", &[(612.0, 792.0); 3]);
+        app.install_project(project, None, "test fixture".to_string());
+        assert_eq!(app.active_doc().map(|d| d.page_count()), Some(3));
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        harness.get_by_label("Page number").click();
+        harness.run_steps(2);
+        let field = harness.get_by_label("Page number");
+        field.set_text_value_accesskit("999");
+        drop(field);
+        harness.run_steps(2);
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(2);
+        drop(harness);
+        assert_eq!(
+            app.ui.current_page, 2,
+            "999 clamps to the last page (3 of 3)"
+        );
     }
 }
 

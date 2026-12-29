@@ -9,6 +9,68 @@ use crate::ui::app_status::severity_text_color;
 use crate::ui::icon_button::{triangle_button, TriangleDir};
 use crate::ui::toolbar_runtime::ToolbarDock;
 
+/// Stable id salt for the page-entry field (spec v0.8.11 R1, gap #15).
+const PAGE_ENTRY_ID_SALT: &str = "page_number_entry";
+
+/// Accessible name of the page-entry field (spec R4); kittest and screen
+/// readers query it by this label.
+const PAGE_ENTRY_A11Y_LABEL: &str = "Page number";
+
+/// Draw the small editable page-number field at the end of the page nav
+/// (spec v0.8.11 R1, gap #15).
+///
+/// The draft text mirrors the current 1-based page whenever the field is not
+/// focused, so prev/next, canvas scrolling and jumps all reflect instantly.
+/// Enter commits (clamped by `jump_to_page`), Escape cancels, blur alone
+/// just resyncs the draft; invalid or empty input does nothing (R5).
+fn draw_page_entry(app: &mut RubricApp, ui: &mut Ui, current: usize, count: usize) {
+    // Frame-stable, ui-scoped id for the page-entry TextEdit (spec v0.8.11 R1):
+    // the topbar Ui's id + salt (the repo's `id_salt` derivation) so focus
+    // tracking (Enter-to-commit) works across frames. `Id::new` is deprecated
+    // (denied) and a NULL-base id leaked painted state into the legend test.
+    let field_id = ui.id().with(egui::IdSalt::new(PAGE_ENTRY_ID_SALT));
+    let focused = ui.ctx().memory(|mem| mem.has_focus(field_id));
+    if !focused {
+        app.ui.page_entry = (current + 1).to_string();
+    }
+    let response = ui.add(
+        egui::TextEdit::singleline(&mut app.ui.page_entry)
+            .id(field_id)
+            .desired_width(48.0)
+            .hint_text((current + 1).to_string()),
+    );
+    // The field's accessible name is "Page number" (R4). `WidgetInfo`
+    // overrides registered earlier in the frame win over egui's own
+    // `text_edit` info (label None), and the value/selection details stay
+    // intact because the override only sets the label.
+    response.widget_info(|| {
+        let enabled = response.enabled();
+        let current_text = app.ui.page_entry.clone();
+        let mut info = egui::WidgetInfo::text_edit(enabled, &current_text, &current_text, "");
+        info.label = Some(PAGE_ENTRY_A11Y_LABEL.to_owned());
+        info
+    });
+    // `response.has_focus()` cannot gate the Enter commit: a singleline
+    // TextEdit treats Enter as its `return_key` and surrenders focus *inside*
+    // `ui.add`, so a live focus read afterwards is always false (and in a
+    // headless kittest harness `input.focused` may be false regardless). The
+    // `focused` snapshot captured before `ui.add` is the focus state the key
+    // press actually lands on, matching the `escape` branch below.
+    let enter = focused && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let escape = ui.ctx().input(|i| i.key_pressed(egui::Key::Escape));
+    if escape && focused {
+        app.ui.page_entry = (current + 1).to_string();
+        ui.ctx().memory_mut(|mem| mem.surrender_focus(field_id));
+    } else if enter {
+        let requested = app.ui.page_entry.trim().parse::<usize>().ok();
+        if let Some(page_1based) = requested {
+            let target = page_1based.saturating_sub(1).min(count - 1);
+            app.jump_to_page(target);
+        }
+        ui.ctx().memory_mut(|mem| mem.surrender_focus(field_id));
+    }
+}
+
 /// Draw the top bar: document tabs, main toolbar, quick access, active-tool chip, status, zoom, page nav.
 pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
     // Document tab bar (Bluebeam audit gap #11): one tab per document.
@@ -129,6 +191,11 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
             if triangle_button(ui, TriangleDir::Left, current > 0, "Previous page") {
                 app.jump_to_page(current.saturating_sub(1));
             }
+            // Editable page-number entry (spec v0.8.11 R1, gap #15). Sits left
+            // of the arrows in this right-to-left layout; commits through the
+            // existing jump_to_page path so text edits, snapshots and prefs
+            // saving stay on one route.
+            draw_page_entry(app, ui, current, count);
         }
 
         // Toast notification (UI audit P1-1-b): transient, auto-clears after 3s.
