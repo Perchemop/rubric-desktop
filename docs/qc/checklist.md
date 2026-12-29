@@ -20,7 +20,6 @@ CI run.
       evidence only (CI run or recorded hands-on check).
 - [ ] No fake success states / dead controls / placeholder-only data.
 - [ ] `CHANGELOG.md`, `PROGRESS.md` updated with **exact** CI results.
-- [ ] `REQUIREMENTS_TRACEABILITY.md` statuses match reality.
 - [ ] Change is small and reviewable (per guide §8).
 - [ ] UI changes only: the PR template's accessibility items are checked
       (keyboard path, visible focus, announced labels/errors, non-colour
@@ -34,8 +33,6 @@ CI run.
 ## Per phase
 
 - [ ] All phase F-IDs traced → `Implemented` with CI evidence.
-- [ ] `docs/spec/README.md` F-IDs ↔ `IMPLEMENTATION_PLAN.md` ↔
-      `REQUIREMENTS_TRACEABILITY.md` consistent (no orphan IDs).
 - [ ] Open assumptions reviewed in `docs/assumptions-and-questions.md`
       (answer or mark still-open with Q-IDs).
 - [ ] DECISIONS.md has an entry for every user directive this phase.
@@ -54,7 +51,6 @@ CI run.
 ## Originality attestation (every phase)
 
 - [ ] All code, strings, icons, layouts and algorithms are original —
-      derived from the original spec (`docs/spec/README.md`), public
       standards, and capability-level inspiration (`docs/inspiration.md`).
 - [ ] No proprietary code or assets; third-party dependencies listed in
       `ATTRIBUTION.md`.
@@ -75,7 +71,6 @@ CI run.
       (The pre-2026-10-28 history leak was purged on owner approval — gap G7
       resolved; see `SECURITY.md`.)
 - [ ] Privacy: crash reports send only what the user consents to; documented in README
-- [ ] Research files: summaries + URLs only; human-approved (`docs/research/`)
 - [ ] Claims: no false certification/affiliation/"drop-in replacement" wording
 - [ ] Contributors: `CONTRIBUTING.md` states PR licence terms
 
@@ -85,7 +80,7 @@ CI run.
       (checklist of shortcuts: guide §9 shortcut table — see spec F-601).
 - [ ] Status bar / messages never claim success not backed by a real
       completed operation (no async theatre).
-- [ ] Colors/contrast follow `assets/branding.md`; dark mode sanity if
+- [ ] Colors/contrast follow `docs/design/brand.md`; dark mode sanity if
       implemented.
 - [ ] Undo/redo never exceeds the 128-snapshot cap; no history entries for
       ephemeral UI state.

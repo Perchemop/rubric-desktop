@@ -459,7 +459,7 @@ evidence.
 - [x] Signed releases + checksum-verified `SHA256SUMS.txt` + in-app signature verification (guide §12.1, PR #175); portable self-replace install implemented for Linux (2026-12-06 slice: zip extraction, atomic swap with rollback, stale-backup cleanup at next start, self-update failures persisted through prefs). Implemented only; evidence comes from CI on merge. macOS/Windows/AppImage/deb/msi flows stay out of scope.
 - [x] Optional: minimap — shipped in the P2 batch (PR #157, merge commit `76309b0`, 2026-11-08; overlay originally P2-16/PR #119)
 
-### UI/UX audit queue (2026-11-07, [`docs/audit-ui-2026-11-07.md`](docs/audit-ui-2026-11-07.md))
+### UI/UX audit queue (2026-11-07, `docs/audit-ui-2026-11-07.md`)
 
 P0 items from the UI/UX audit were fixed and merged in PR #148 (replace-dialog
 dead end, drag-drop + first-run CTA, theme-aware toolbar, AccessKit naming,

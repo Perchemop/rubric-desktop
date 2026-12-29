@@ -5,8 +5,8 @@
 > [`apps/rubric/src/domain/commands.rs`](../apps/rubric/src/domain/commands.rs).
 > It is source-of-truth metadata for the planned Toolbar Customization Dialog,
 > not proof that the dialog, drag-and-drop editing, or these keybindings are
-> shipped. See the [F-608 specification](spec/toolbar-customization.spec.md) and
-> the [planned toolbar guide](user-guide/toolbar-customization.md).
+> shipped. See the F-608 specification and
+> the [planned toolbar guide](../USER_GUIDE.md).
 
 The registry currently defines **70 commands** across **eight categories**. The
 F-608 specification says “7 command categories,” but its own category table and

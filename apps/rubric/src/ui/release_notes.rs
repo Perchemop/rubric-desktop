@@ -1,19 +1,13 @@
-//! In-app release-notes popup (guide §9, §12.1).
+//! In-app release-notes popup.
 //!
-//! The changelog (`CHANGELOG.md`) and the CI-managed token ledger
-//! (`docs/tokens.json`) are embedded at build time so the popup works in a
-//! packaged binary, not only in a source checkout.
-
-use egui::{Align, Layout};
+//! The changelog (`CHANGELOG.md`) is embedded at build time so the popup
+//! works in a packaged binary, not only in a source checkout.
 
 use crate::ui::app::RubricApp;
 use crate::ui::theme;
 
 /// Changelog embedded at build time.
 const EMBEDDED_CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
-
-/// CI-managed token ledger embedded at build time.
-const EMBEDDED_TOKENS: &str = include_str!("../../../../docs/tokens.json");
 
 /// A single parsed release entry from the changelog.
 #[derive(Clone, Debug)]
@@ -92,16 +86,6 @@ fn parse_header(header: &str) -> (String, String) {
     (version, date)
 }
 
-fn token_for(ledger: &serde_json::Value, version: &str) -> Option<u64> {
-    ledger.get("releases")?.as_array()?.iter().find_map(|r| {
-        if r.get("release_version")?.as_str()? == version {
-            r.get("release_tokens")?.as_u64()
-        } else {
-            None
-        }
-    })
-}
-
 pub fn draw_release_notes(app: &mut RubricApp, ctx: &egui::Context) {
     if !app.ui.show_release_notes {
         return;
@@ -125,19 +109,8 @@ pub fn draw_release_notes(app: &mut RubricApp, ctx: &egui::Context) {
             ui.separator();
 
             let current_version = env!("CARGO_PKG_VERSION");
-            let ledger: serde_json::Value =
-                serde_json::from_str(EMBEDDED_TOKENS).unwrap_or_default();
-            let total = ledger
-                .get("total_tokens_since_start")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
 
-            ui.horizontal(|ui| {
-                ui.label(format!("Current version: {current_version}"));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.small(format!("Cumulative tokens used: {total}"));
-                });
-            });
+            ui.label(format!("Current version: {current_version}"));
             ui.separator();
             ui.add_space(theme::SPACING_8);
 
@@ -152,9 +125,6 @@ pub fn draw_release_notes(app: &mut RubricApp, ctx: &egui::Context) {
                         format!("{}  —  {}", release.version, release.date)
                     };
                     ui.strong(title);
-                    if let Some(t) = token_for(&ledger, &release.version) {
-                        ui.small(format!("Tokens this release: {t}"));
-                    }
                     ui.add_space(theme::SPACING_4);
 
                     for (heading, bullets) in &release.sections {

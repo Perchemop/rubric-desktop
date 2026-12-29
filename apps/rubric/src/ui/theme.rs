@@ -1,7 +1,7 @@
 //! UI theme and styling helpers (egui).
 //!
 //! Two palettes are supported: the light default and a dark variant derived
-//! from Rubric's own brand palette (`assets/branding.md`). Markup colours
+//! from Rubric's own brand palette (`docs/design/brand.md`). Markup colours
 //! themselves live in the domain (`src/domain/style.rs`); this module only
 //! dresses the application shell.
 
