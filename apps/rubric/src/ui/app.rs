@@ -7144,7 +7144,7 @@ mod kittest_tests {
         // group collapsed (default_open(false)) while untouched groups still
         // default to open.
         let prefs = app.build_prefs();
-        let restarted = RubricApp::new_with_prefs(&ctx, prefs, None);
+        let mut restarted = RubricApp::new_with_prefs(&ctx, prefs, None);
         assert_eq!(
             restarted.ui.tool_group_open.get("Measure"),
             Some(&false),
