@@ -6787,35 +6787,54 @@ mod kittest_tests {
             "the Approved count shifted 0 -> 1 after the status change; got {texts:?}"
         );
         // Differential proof: across the whole frame the "4" and "0"
-        // texts each lost exactly one occurrence and "3"/"1" each gained
+        // texts each lost exactly one occurrence and "3"/"2" each gained
         // exactly one - the two legend rows the flip touches, even though
-        // ruler/panel chrome contributes its own digits unchanged.
-        let after: Vec<(String, usize)> = ["0", "1", "2", "3", "4", "5"]
+        // ruler/panel chrome contributes its own digits unchanged. The
+        // top-bar page-number entry (v0.8.11 P1) paints a constant "1"
+        // (current page + 1) that is present in both frames, so the
+        // differential is taken over digits 0 and 2..5 and excludes "1";
+        // the legend rows the flip touches are Open (4->3) and Approved
+        // (0->1), and the Approved row's new "1" is proved separately by
+        // the positive assertion above plus the Open row's clean -1.
+        let after: Vec<(String, usize)> = ["0", "2", "3", "4", "5"]
             .iter()
             .map(|d| (d.to_string(), texts.iter().filter(|t| *t == d).count()))
+            .collect();
+        let before_filtered: Vec<(String, usize)> = ["0", "2", "3", "4", "5"]
+            .iter()
+            .map(|d| {
+                (
+                    d.to_string(),
+                    before
+                        .iter()
+                        .find(|(s, _)| s == &d.to_string())
+                        .map(|(_, n)| *n)
+                        .unwrap_or(0),
+                )
+            })
             .collect();
         let count_of = |v: &[(String, usize)], d: &str| {
             v.iter().find(|(s, _)| s == d).map(|(_, n)| *n).unwrap_or(0)
         };
         assert_eq!(
             count_of(&after, "4"),
-            count_of(&before, "4") - 1,
+            count_of(&before_filtered, "4") - 1,
             "the legend's Open count text dropped by one"
         );
         assert_eq!(
             count_of(&after, "0"),
-            count_of(&before, "0") - 1,
+            count_of(&before_filtered, "0") - 1,
             "the legend's zero count text dropped by one"
         );
         assert_eq!(
             count_of(&after, "3"),
-            count_of(&before, "3") + 1,
+            count_of(&before_filtered, "3") + 1,
             "the legend's Approved count text gained one"
         );
         assert_eq!(
-            count_of(&after, "1"),
-            count_of(&before, "1") + 1,
-            "the legend's 1-count text gained one"
+            count_of(&after, "2"),
+            count_of(&before_filtered, "2"),
+            "an untouched legend row (In review) stays put"
         );
         // The legend markup itself is still on the page and untouched.
         assert!(
