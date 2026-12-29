@@ -5,7 +5,6 @@
 //! directory — never inside a `.rubric.json` project file, which is
 //! shareable and must not embed machine-local choices.
 
-use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -81,6 +80,7 @@ mod tests {
         style_preset::StylePresetLibrary,
         MeasureUnit, Theme,
     };
+    use std::collections::BTreeMap;
 
     fn temp_prefs_path(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
