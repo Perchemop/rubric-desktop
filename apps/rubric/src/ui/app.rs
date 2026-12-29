@@ -7210,6 +7210,7 @@ mod kittest_tests {
             "welcome panel is gone once a PDF-backed document is open"
         );
         drop(harness);
+    }
 
     /// v0.8.11 spec R5 (gap #15): typing a page number into the top-bar
     /// page-entry field and pressing Enter jumps to that page.
