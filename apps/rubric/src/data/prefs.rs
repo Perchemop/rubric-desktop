@@ -80,6 +80,7 @@ mod tests {
         style_preset::StylePresetLibrary,
         MeasureUnit, Theme,
     };
+    use std::collections::BTreeMap;
 
     fn temp_prefs_path(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!(

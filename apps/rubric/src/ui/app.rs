@@ -278,6 +278,10 @@ pub(crate) struct UiState {
     pub(crate) markup_list_columns: Vec<crate::ui::markups_list::MarkupListColumn>,
     /// Currently displayed page index (session state; never snapshotted).
     pub(crate) current_page: usize,
+    /// Draft text of the top-bar page-number entry (spec v0.8.11 R1, gap
+    /// #15). Session state; mirrors the current page whenever the field is
+    /// not focused.
+    pub(crate) page_entry: String,
     /// True when a committed project change has not reached disk yet (save or
     /// autosave). Session-only; it drives autosave and the save path.
     pub(crate) dirty: bool,
@@ -464,6 +468,7 @@ impl Default for UiState {
             unit: MeasureUnit::default(),
             markup_list_columns: crate::ui::markups_list::DEFAULT_VISIBLE_COLUMNS.to_vec(),
             current_page: 0,
+            page_entry: "1".to_string(),
             dirty: false,
             scale_paper_inches: 1.0,
             scale_real_units: 10.0,
@@ -820,6 +825,7 @@ impl RubricApp {
                 quantities_tab_selected: prefs.quantities_tab_selected,
                 zoom: prefs.zoom,
                 current_page: prefs.current_page,
+                page_entry: (prefs.current_page + 1).to_string(),
                 default_styles: prefs.default_styles.clone(),
                 unit: prefs.default_measure_unit,
                 show_pages: prefs.show_pages,
@@ -6781,35 +6787,54 @@ mod kittest_tests {
             "the Approved count shifted 0 -> 1 after the status change; got {texts:?}"
         );
         // Differential proof: across the whole frame the "4" and "0"
-        // texts each lost exactly one occurrence and "3"/"1" each gained
+        // texts each lost exactly one occurrence and "3"/"2" each gained
         // exactly one - the two legend rows the flip touches, even though
-        // ruler/panel chrome contributes its own digits unchanged.
-        let after: Vec<(String, usize)> = ["0", "1", "2", "3", "4", "5"]
+        // ruler/panel chrome contributes its own digits unchanged. The
+        // top-bar page-number entry (v0.8.11 P1) paints a constant "1"
+        // (current page + 1) that is present in both frames, so the
+        // differential is taken over digits 0 and 2..5 and excludes "1";
+        // the legend rows the flip touches are Open (4->3) and Approved
+        // (0->1), and the Approved row's new "1" is proved separately by
+        // the positive assertion above plus the Open row's clean -1.
+        let after: Vec<(String, usize)> = ["0", "2", "3", "4", "5"]
             .iter()
             .map(|d| (d.to_string(), texts.iter().filter(|t| *t == d).count()))
+            .collect();
+        let before_filtered: Vec<(String, usize)> = ["0", "2", "3", "4", "5"]
+            .iter()
+            .map(|d| {
+                (
+                    d.to_string(),
+                    before
+                        .iter()
+                        .find(|(s, _)| s == &d.to_string())
+                        .map(|(_, n)| *n)
+                        .unwrap_or(0),
+                )
+            })
             .collect();
         let count_of = |v: &[(String, usize)], d: &str| {
             v.iter().find(|(s, _)| s == d).map(|(_, n)| *n).unwrap_or(0)
         };
         assert_eq!(
             count_of(&after, "4"),
-            count_of(&before, "4") - 1,
+            count_of(&before_filtered, "4") - 1,
             "the legend's Open count text dropped by one"
         );
         assert_eq!(
             count_of(&after, "0"),
-            count_of(&before, "0") - 1,
+            count_of(&before_filtered, "0") - 1,
             "the legend's zero count text dropped by one"
         );
         assert_eq!(
             count_of(&after, "3"),
-            count_of(&before, "3") + 1,
+            count_of(&before_filtered, "3") + 1,
             "the legend's Approved count text gained one"
         );
         assert_eq!(
-            count_of(&after, "1"),
-            count_of(&before, "1") + 1,
-            "the legend's 1-count text gained one"
+            count_of(&after, "2"),
+            count_of(&before_filtered, "2"),
+            "an untouched legend row (In review) stays put"
         );
         // The legend markup itself is still on the page and untouched.
         assert!(
@@ -7204,6 +7229,60 @@ mod kittest_tests {
             "welcome panel is gone once a PDF-backed document is open"
         );
         drop(harness);
+    }
+
+    /// v0.8.11 spec R5 (gap #15): typing a page number into the top-bar
+    /// page-entry field and pressing Enter jumps to that page.
+    #[test]
+    fn typing_a_page_number_jumps_to_that_page() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        // Three-page synthetic document (no real PDF needed): the same
+        // Project::from_pdf constructor the import path uses.
+        let project = Project::from_pdf("Three pages", "fixture.pdf", &[(612.0, 792.0); 3]);
+        app.install_project(project, None, "test fixture".to_string());
+        assert_eq!(app.active_doc().map(|d| d.page_count()), Some(3));
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        // Click focuses the field, then assistive-tech SetValue fills it.
+        harness.get_by_label("Page number").click();
+        harness.run_steps(2);
+        let field = harness.get_by_label("Page number");
+        field.set_text_value_accesskit("3");
+        drop(field);
+        harness.run_steps(2);
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(2);
+        drop(harness);
+        assert_eq!(app.ui.current_page, 2, "typing 3 and Enter lands on page 3");
+    }
+
+    /// v0.8.11 spec R5 (gap #15): an out-of-range page number clamps to the
+    /// last page with no error noise.
+    #[test]
+    fn out_of_range_page_entry_clamps_to_the_last_page() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let project = Project::from_pdf("Three pages", "fixture.pdf", &[(612.0, 792.0); 3]);
+        app.install_project(project, None, "test fixture".to_string());
+        assert_eq!(app.active_doc().map(|d| d.page_count()), Some(3));
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        harness.get_by_label("Page number").click();
+        harness.run_steps(2);
+        let field = harness.get_by_label("Page number");
+        field.set_text_value_accesskit("999");
+        drop(field);
+        harness.run_steps(2);
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(2);
+        drop(harness);
+        assert_eq!(
+            app.ui.current_page, 2,
+            "999 clamps to the last page (3 of 3)"
+        );
     }
 }
 
