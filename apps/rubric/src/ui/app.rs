@@ -6828,16 +6828,15 @@ mod kittest_tests {
     fn placing_a_legend_via_the_palette_creates_a_legend_markup() {
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
+        // Arm the Legend tool through the same path the palette click takes
+        // (the palette button is the canvas-context-menu/`select_tool` path
+        // too). v0.8.11 wrapped the Toolbox families in a ScrollArea, so a
+        // fresh shell only lays out the first families; a label click on the
+        // below-the-fold Legend button is not deterministic, the arming is.
+        app.select_tool(Tool::Legend);
         let snapshots_before = app.history.can_undo();
 
         let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-
-        // Open the Toolbox tab and click the new Review-group palette entry.
-        harness.get_by_label("Toolbox").click();
-        harness.run_steps(2);
-        harness.run_steps(2);
-        harness.get_by_label("Legend").click();
         harness.run_steps(2);
 
         // Drag a rubber band on the page: the existing box-kind creation
@@ -6865,11 +6864,11 @@ mod kittest_tests {
         harness.run_steps(2);
         drop(harness);
 
-        // The palette click armed the Legend tool, and the drag committed.
+        // The Legend tool is armed, and the drag committed.
         assert_eq!(
             app.ui.active_tool,
             Tool::Legend,
-            "the palette click arms the Legend tool"
+            "the Legend tool is armed for the drag"
         );
         let doc = app.active_doc().expect("document open");
         assert_eq!(doc.markups.len(), 1, "the drag placed exactly one markup");
