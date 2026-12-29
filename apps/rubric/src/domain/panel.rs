@@ -3,7 +3,6 @@
 //! Pure, serde-serialisable types for panel layout persistence and manipulation.
 //! No egui imports; all behaviour is headless and testable.
 //!
-//! Based on specification: `docs/spec/panel-docking-splitting.spec.md`
 
 use serde::{Deserialize, Serialize};
 

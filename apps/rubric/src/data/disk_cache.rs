@@ -1,6 +1,6 @@
 //! On-disk render-cache eviction (async-thumbnails Slice 4).
 //!
-//! Policy (`docs/research/async-thumbnails.md` §5.2): LRU by whole
+//! Policy: LRU by whole
 //! `render_cache/<pdf_key>/` directory, with a byte budget, an age cap and
 //! active-document protection. The selection itself is pure domain logic
 //! ([`plan_disk_eviction`]); this module owns all the I/O around it — the

@@ -294,3 +294,728 @@ keyboard without touching the mouse.
 - Help ▸ Report a Bug… — capture diagnostics locally, then send only when you
   choose to (no data leaves your machine without your consent).
 - Source & releases: https://github.com/Perchemop/rubric-desktop
+
+## Profiles
+
+# Profiles
+
+Profiles let one person keep several complete Rubric workspaces and switch between them without rebuilding a layout each time. A profile stores panel placement, toolbar configuration, theme override, measurement defaults, and canvas settings. It does **not** store your PDF, markups, project file, or recent-file list.
+
+For the on-disk format, see [`docs/profile-schema.md`](docs/profile-schema.md).
+
+---
+
+## 1. What a profile is for
+
+Use a profile when you repeatedly move between tasks such as reviewing,
+measuring, and preparing markup stamps. The predefined profiles cover
+the main personas; custom profiles cover everything else.
+
+A profile is global to your user account, not to one project. Opening a
+different `.rubric.json` project does not change the active profile. The
+specification also leaves per-project overrides out of scope for this phase.
+
+> **Screenshot placeholder — Profiles menu** — visual evidence pending.
+
+---
+
+## 2. Predefined profiles
+
+Four predefined profiles are embedded in the binary, written to the profile
+directory on first run if missing, and read-only. Duplicate one to make an
+editable copy.
+
+| Profile | Layout | Intended use |
+|---|---|---|
+| **Default** | Balanced layout with all panels visible and standard toolbars. | Everyday starting point and safe fallback. |
+| **Review** | Left: Thumbnails + Bookmarks (tabbed). Right: Markups List + Properties (tabbed). Bottom: Status. Main toolbar: standard review tools. | Reading comments, checking statuses, and moving between pages. |
+| **Measurement** | Left: Layers + Tool Chest (tabbed). Right: Properties + Measurements (tabbed). Rulers visible. Grid enabled with snap. Measurement toolbar visible. | Calibrated takeoffs and geometry checks. |
+| **Markup** | Left: Tool Chest + Stamps (tabbed). Right: Properties + Layers (tabbed). Maximum canvas space and minimal toolbars. | Creating and applying reusable markup styles. |
+
+Predefined profiles cannot be renamed or deleted. Exporting one produces a
+custom, editable copy so the built-in profile stays intact.
+
+> **Screenshot placeholder — predefined profiles** — visual evidence pending.
+
+---
+
+## 3. Switch profiles
+
+1. Open the **Profiles** menu (under **View**).
+2. Hover a profile to see its preview: name, description, and a short layout
+   summary.
+3. Select the profile. It is applied immediately, with no confirmation dialog.
+4. Rubric restores the captured panel positions, toolbar order, theme override,
+   measurement defaults, and canvas settings. The transition respects
+   reduced-motion preferences.
+
+Selecting **Default** returns the balanced factory layout.
+
+> **Screenshot placeholder — profile preview tooltip** — visual evidence pending.
+
+---
+
+## 4. Create a profile
+
+## 4. Create a profile
+
+1. Arrange the panels, toolbars, rulers, grid, zoom, and page layout as wanted.
+2. Choose **Profiles ▸ Save Current Layout…**.
+3. Enter a unique name (1–64 characters). Names are case-insensitive, so
+   `Review v2` and `review v2` cannot both exist.
+4. Add an optional description (up to 256 characters) for the hover preview.
+5. Choose whether the new profile becomes active, then confirm.
+
+The file name is a sanitised kebab-case form of the profile name, for
+example `My Review` → `my-review.rubric-profile`.
+
+| Platform | Profile directory |
+|---|---|
+| Linux | `~/.config/rubric/profiles/` |
+| macOS | `~/.config/rubric/profiles/` |
+| Windows | `%APPDATA%\Rubric\profiles\` |
+
+The directory is created automatically on first run. A maximum of 50 profiles
+is enforced, with a warning at 45.
+
+> **Screenshot placeholder — Save Profile dialog** — visual evidence pending.
+
+---
+
+## 5. Manage profiles
+
+The **Manage Profiles…** dialog lists each profile with its type, last-modified
+time, and available actions.
+
+| Action | Behaviour |
+|---|---|
+| New | Create a profile from the current layout. |
+| Duplicate | Copy a profile under a new name; this is how a predefined profile becomes editable. |
+| Rename | Change a custom profile's display name and file name. Predefined profiles are excluded. |
+| Delete | Remove a custom profile from disk and from the menu. Predefined profiles are excluded. |
+| Import | Add a `.rubric-profile` file after validation and any needed migration. |
+| Export | Write a `.rubric-profile` file to a chosen location. |
+| Set default | Choose which profile loads on the next start. |
+
+The dialog provides a preview area, search/filter by name, and keyboard
+navigation.
+
+> **Screenshot placeholder — Manage Profiles dialog** — visual evidence pending.
+
+---
+
+## 6. Import and export
+
+### Export
+
+1. Open **Manage Profiles…**.
+2. Select a profile and choose **Export**.
+3. Choose a destination and file name with the `.rubric-profile` extension.
+
+Exporting a predefined profile creates a custom copy, so the exported file
+can be edited and imported elsewhere.
+
+### Import
+
+1. Open **Manage Profiles…**.
+2. Choose **Import** and select a `.rubric-profile` file.
+3. Review any warning about migrated or reset settings.
+4. The profile appears in the list and menu if validation succeeds.
+
+Validation outcomes:
+
+| File | Result |
+|---|---|
+| Current schema, valid JSON | Added as-is. |
+| Older schema | Migrated in memory; a warning names reset fields; the original file is not rewritten. |
+| Newer schema | Refused with a message to update Rubric. |
+| Missing schema version or malformed JSON | Refused as not a valid Rubric profile. |
+| Duplicate name | Refused; choose another name. |
+| 50 profiles already present | Refused; delete an unused profile first. |
+
+> **Screenshot placeholder — import migration warning** — visual evidence pending.
+
+---
+
+## 7. Auto-save on close
+
+The first-close prompt is:
+
+> Update active profile with current layout?
+> **Yes** · **No** · **Don't Ask Again**
+
+- **Yes** updates the active profile when the application closes gracefully.
+- **No** leaves the profile unchanged.
+- **Don't Ask Again** records the choice in app-level settings so later closes
+  do not prompt.
+
+Auto-save is intended for graceful shutdown only; an abnormal exit does not
+write a possibly incomplete profile. Predefined profiles are read-only; the
+safe expectation is to duplicate a predefined profile before relying on
+auto-save for it.
+
+> **Screenshot placeholder — first-close auto-save prompt** — visual evidence pending.
+
+---
+
+## 8. Keyboard shortcuts
+
+No profile keyboard shortcut is shipped. The specification asks reviewers to
+decide whether `Ctrl+1` through `Ctrl+4` should select the first four profiles.
+Those combinations are **not safe to reuse as-is** because the current UI
+already documents `Ctrl+1` / `Ctrl+2` / `Ctrl+3` for panel toggles in the
+existing keyboard-shortcut notes.
+
+Until a decision is made, use generic menu navigation:
+
+| Key | Behaviour |
+|---|---|
+| Arrow keys | Move through profiles in the menu or dialog list. |
+| `Enter` | Apply or confirm the selected action. |
+| `Esc` | Close the menu or dialog without applying a pending change. |
+
+Confirm the final shortcuts in the main
+[`USER_GUIDE.md`](USER_GUIDE.md).
+
+---
+
+## 9. Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| There is no Profiles menu. | Open **View ▸ Profiles…** or check that the app is up to date. |
+| A profile does not appear after import. | Check that the file has the `.rubric-profile` extension, a `schema_version`, valid JSON, and a unique name. |
+| Import says a newer Rubric version is required. | Use the profile with a newer Rubric build. Do not lower `schema_version` by hand; unknown fields would be ignored. |
+| Rubric starts with Default and logs a warning. | The selected profile was invalid or incomplete and was skipped; validate it against `docs/profile-schema.md`. |
+| A layout is only partly restored. | Panel docking (F-607) and toolbar customisation (F-608) must be enabled; check that both features are active. |
+| A profile rename or delete is unavailable. | Predefined profiles are read-only; duplicate one first. |
+| Auto-save did not run. | Auto-save runs on graceful close only. Check whether the active profile was custom and whether the preference was saved. |
+| Saving fails with “disk full” or “permission denied”. | Free space or fix the profile directory permissions, then retry. Rubric keeps the previous file. |
+| The profile limit warning appears. | Delete or merge unused custom profiles; the cap is 50. |
+
+---
+
+## 10. Implementation and review status
+
+- Feature spec: `docs/spec/profile-workspace-system.spec.md` — **Approved** (2026-12-02).
+- File format: `docs/profile-schema.md` — schema version 1; contract conflicts resolved.
+- Dependencies: F-607 (panel docking/splitting) and F-608 (toolbar customisation) — **both shipped**.
+- Implementation: **complete** — ProfileStore (CRUD + import/export), migrations, predefined profiles, profile manager UI, auto-save on close, all verified via headless tests and CI (PR #264).
+- Screenshot placeholders remain pending visual evidence.
+
+## Panel Docking
+
+# Panel Docking and Splitting (planned F-607 — draft)
+
+> **Status:** This guide describes the intended behaviour from the
+> `F-607 panel docking and splitting specification`.
+> The specification is `Draft — Pending Review`. This is design documentation,
+> not a claim that edge docking, split panes, floating panels, panel shortcuts,
+> or a Panel Access Bar are shipped in the current release.
+
+Rubric panels are dockable views such as Thumbnails, Layers, Tool Chest,
+Markups List, Properties, Stamps, and Measurements. The intended design lets a
+user keep frequently used views visible at the edge of the canvas, split a
+dock so two panels share the same space, group panels as tabs, detach panels
+into floating windows or overlays, and restore a complete arrangement from a
+predefined profile layout.
+
+All examples below are planned user workflows. The source currently contains
+the `PanelLayout` data model and shortcut helpers; availability in the product
+depends on the unfinished implementation checklist in the specification.
+
+## The panel areas
+
+| Area | Role | Typical panels |
+|---|---|---|
+| Left dock | Page navigation and document structure. | Thumbnails, Layers, Tool Chest |
+| Right dock | Context for the current selection or markup. | Properties, Stamps, Measurements |
+| Bottom dock | Longer lists that benefit from a wide strip. | Markups List |
+| Canvas | The PDF page workspace. Panels never become page content. | N/A |
+| Panel Access Bar | Compact strip for opening or restoring hidden panels. | Configurable icon set |
+
+Panel IDs are stable strings. The source inventory currently defines
+`thumbnails`, `layers`, `tool_chest`, `markups_list`, `properties`, `stamps`,
+and `measurements`. The Review layout also uses `bookmarks`, which appears as
+`PanelId::Other("bookmarks")` and is not part of that seven-panel inventory.
+This discrepancy is preserved here rather than resolved by inventing a new
+inventory entry.
+
+## Edge docking
+
+A panel can be attached to the left, right, or bottom edge of the workspace.
+
+1. Drag a panel tab toward an edge. A dock target highlights the strip that
+   will receive it.
+2. Drop on the left or right edge to create a vertical strip. Drop on the
+   bottom edge to create a horizontal strip.
+3. Drop onto an existing tab bar to add the panel to that bar as another tab.
+4. Drag a tab out of the dock to return it to a floating state.
+
+The visible arrangement is stored in `PanelLayout.left`, `PanelLayout.right`,
+and `PanelLayout.bottom`. Each dock keeps its own tab order. Panel values in a
+dock also carry `visible`, `dock_location`, and an optional `split_tree`.
+
+### Resizing dock strips
+
+Drag the divider between a dock and the canvas to change its size. The source
+defaults are:
+
+| Strip | Default width or height |
+|---|---:|
+| Left | `200.0` |
+| Right | `260.0` |
+| Bottom | `200.0` |
+
+The intended UI rejects a drag below the minimum panel size with the message
+`Minimum size reached`.
+
+> **Animated GIF placeholder — edge docking:** drag a panel from the right edge
+> into the bottom dock, then resize the strip. Replace with a real screen
+> recording when F-607 is implemented and reviewed.
+
+## Split wheel
+
+The split wheel is the planned control for dividing one dock into two panes.
+
+1. Hover over a panel header to reveal the split control.
+2. Select left, right, top, or bottom to choose the split orientation.
+3. Drag the divider to set the ratio.
+4. Repeat a split inside a child pane to build a nested arrangement.
+
+A split is represented by `SplitTree::Split { orientation, ratio, children }`.
+The ratio is clamped between `0.05` and `0.95`, so no child can be collapsed
+entirely through a ratio alone. `SplitTree::Leaf(PanelId)` represents the panel
+at the end of a branch. The intended maximum split depth is four; attempting a
+deeper split reports `Maximum split depth (4) reached`.
+
+```rust
+// Source-shaped example, not an applied setting.
+DockedPanel {
+    id: PanelId::Layers,
+    visible: true,
+    dock_location: DockLocation::Left,
+    split_tree: Some(SplitTree::Split {
+        orientation: SplitOrientation::Vertical,
+        ratio: 0.55,
+        children: [
+            SplitTree::Leaf(PanelId::Thumbnails),
+            SplitTree::Leaf(PanelId::Layers),
+        ],
+    }),
+    tab_order: vec![PanelId::Layers],
+    floating: None,
+}
+```
+
+> **Animated GIF placeholder — split wheel:** open the split wheel, choose a
+> direction, move the divider, and then nest one more split. Replace with a real
+> screen recording after implementation.
+
+## Tab groups
+
+Several panels in the same dock share a tab bar. Selecting a tab brings that
+panel to the front while the others remain open. Dragging a tab to another tab
+bar moves it there; dragging it to an empty edge creates a new dock.
+
+`DockedPanel.tab_order` records the order of panels in a group. The default for
+a newly constructed `DockedPanel` is `[id]`, meaning that the panel is the only
+tab until the user adds more.
+
+Closing a tab hides that panel. The layout keeps its identity so a custom
+shortcut or the Panel Access Bar can restore it without rebuilding the panel
+from scratch.
+
+> **Animated GIF placeholder — tab groups:** drag Markups List beside
+> Properties, switch tabs, then close and restore one tab. Replace with a real
+> screen recording after implementation.
+
+## Floating panels
+
+A panel can be detached from a dock. `FloatingPanel` records:
+
+| Field | Meaning | Default in source |
+|---|---|---|
+| `panel_id` | The panel being floated. | Required |
+| `position` | `[x, y]` position. | `[100.0, 100.0]` |
+| `size` | `[width, height]`. | `[400.0, 300.0]` |
+| `mode` | Floating presentation mode. | `windowed` |
+| `monitor` | Optional monitor identifier. | `None` |
+
+The source `FloatingMode` variants are `Windowed` and `Overlay`. A windowed
+panel behaves as a separate floating window. An overlay stays above the canvas
+without owning a full window. The F-607 specification also describes a
+presentation workflow with a review panel on a second monitor; that workflow is
+not a third `FloatingMode` variant in the current source.
+
+Presentation floating panels are stored on the profile, not inside
+`PanelLayout`. The `predefined_layouts::presentation()` function returns a clean
+primary `PanelLayout` and leaves the floating panel to the profile layer. See
+[`profile-schema.md`](docs/profile-schema.md) for the profile surface and
+[`panel-layout-schema.md`](docs/panel-layout-schema.md) for the dock layout
+contract. If a saved monitor is unavailable, the intended message is
+`Saved monitor not found. Panel placed on primary monitor.`
+
+> **Animated GIF placeholder — floating panels:** detach Properties, move and
+> resize it, then place a Markups List overlay on a second monitor. Replace with
+> a real screen recording after implementation.
+
+## Panel Access Bar
+
+The Panel Access Bar is a compact strip of icons for panels that are hidden or
+floating. Its state is stored in `PanelLayout.access_bar`:
+
+| Source field | Meaning | Default |
+|---|---|---|
+| `auto_hide` | Whether the bar hides until requested. | `false` |
+| `visible_icons` | Panel IDs shown as icons. | Empty list |
+
+A user can pin a frequently used panel to the bar, then click its icon to dock
+or reveal it. When the bar is set to auto-hide, it appears near the relevant
+edge and retreats after the panel is opened. The exact gesture and hover region
+remain subject to specification review.
+
+> **Animated GIF placeholder — Panel Access Bar:** pin Layers to the access
+> bar, hide it, then restore it with one click. Replace with a real screen
+> recording after implementation.
+
+## Keyboard shortcuts
+
+`PanelId::default_shortcut()` in the source maps the seven inventory panels as
+follows:
+
+| Shortcut | Panel | Notes |
+|---|---|---|
+| `Ctrl+1` | Thumbnails | Default mapping in `PanelId`. |
+| `Ctrl+2` | Layers | Default mapping in `PanelId`. |
+| `Ctrl+3` | Tool Chest | Default mapping in `PanelId`. |
+| `Ctrl+4` | Markups List | Default mapping in `PanelId`. |
+| `Ctrl+5` | Properties | Default mapping in `PanelId`. |
+| `Ctrl+6` | Stamps | Default mapping in `PanelId`. |
+| `Ctrl+7` | Measurements | Default mapping in `PanelId`. |
+
+`panel_shortcuts.rs` is another source of truth for shortcut handling. Its
+`ctrl_digit()` helper accepts digits `1` through `7`, but
+`PanelShortcutRegistry::default()` currently registers only `Ctrl+1` through
+`Ctrl+6`, mapped to Pages, Tools, Tool Chest, Inspector, Markups List, and
+Quantities, and does not register Stamps. Names and coverage therefore differ
+between these two source locations. This guide preserves both instead of
+silently choosing one.
+
+The intended custom-shortcut editor allows reassignment with a conflict check.
+The planned error text is
+`Shortcut Ctrl+X already used by Y. Change one.` Invalid profile-level panel
+layout data is reported as `Panel layout in profile 'X' invalid. Using Default.`
+
+## Predefined layouts
+
+The predefined profile code currently exposes four layouts:
+
+| Profile | Left dock | Right dock | Bottom dock | Floating |
+|---|---|---|---|---|
+| Default | Thumbnails, Layers | Properties, Stamps, Measurements | Markups List | None |
+| Review | Thumbnails, Bookmarks | Properties, Markups List | Not listed | None |
+| Measurement | Layers, Tool Chest | Properties, Measurements | Not listed | None |
+| Markup | Tool Chest, Stamps | Properties, Layers | Not listed | None |
+| Minimal | All hidden by default | All hidden by default | All hidden by default | None |
+| Presentation | Clean primary arrangement | Clean primary arrangement | Clean primary arrangement | Secondary Markups List overlay |
+
+There is a source/specification mismatch to keep visible: the specification
+describes a Presentation profile layout, while `predefined_profiles()` currently
+returns only Default, Review, Measurement, and Markup. Minimal is present in
+`panel.rs` predefined layouts but is not yet one of the four profiles returned
+by the profile factory. A user should not assume that every row above is
+selectable in the current build.
+
+Selecting a predefined layout is intended to replace the current arrangement,
+not merge with it. Save a custom profile first if an arrangement should be kept
+for later. Profile behavior and file format are documented separately in
+[`profile-schema.md`](docs/profile-schema.md).
+
+> **Animated GIF placeholder — predefined layout picker:** switch from Default
+> to Review, then back to a saved custom layout. Replace with a real screen
+> recording after implementation.
+
+## Saving and restoring a layout
+
+`PanelLayout` includes `schema_version: 1` (`PANEL_SCHEMA_VERSION = 1`). The
+complete field list and JSON Schema are in
+[`panel-layout-schema.md`](docs/panel-layout-schema.md). A profile embeds a
+`PanelLayout` as its `panelLayout` value, so saving a profile is the intended
+way to persist an arrangement across sessions.
+
+The default empty layout has no docked panels, `access_bar.auto_hide = false`,
+and an empty `visible_icons` list. The predefined layouts supply the common
+starting arrangements listed above.
+
+When a saved layout cannot be applied, the intended behavior is to fall back to
+the Default layout and report the problem without discarding the user's profile
+file. That report is a design intent, not a shipped guarantee.
+
+## Status and open review points
+
+- The feature specification remains `Draft — Pending Review`.
+- The seven-panel inventory does not include `bookmarks`, although Review uses
+  it.
+- `PanelId::default_shortcut()` and `PanelShortcutRegistry::default()` disagree
+  on names and on `Ctrl+7` / Stamps coverage.
+- The specification mentions Presentation and Minimal arrangements that are not
+  both exposed through `predefined_profiles()`.
+- Floating presentation panels live on `Profile`; they are not part of the
+  `PanelLayout` JSON object.
+- No implementation, test pass, or release claim is made by this document.
+
+Documentation was drafted on 2026-11-25 from the F-607 specification and the
+current domain source.
+
+## Toolbar Customization
+
+# Toolbar Customization (planned feature — draft documentation)
+
+> **Status:** F-608 is `Draft — Pending Review`. This guide describes the planned
+> Toolbar Customization Dialog from
+> `docs/spec/toolbar-customization.spec.md`.
+> The dialog, custom toolbar runtime, per-profile toolbar persistence, and
+> `Ctrl+Shift+T` shortcut are **not shipped** in the current release. Do not
+> follow these steps as current product instructions.
+
+Planned references:
+
+- [Toolbar command reference](docs/toolbar-command-reference.md)
+- Profiles (planned feature)
+- F-608 specification
+
+Toolbar customization is intended to let a reviewer keep status and comment
+tools close, an estimator keep measurement tools close, and a markup author
+keep stamp and shape tools close. The design is a four-pane dialog with a live
+preview: changes made in the dialog should appear in the main window
+immediately.
+
+> **Screenshot placeholder:** four-pane Customize Toolbars dialog with a
+> selected category, commands list, toolbar list, and ordered item list.
+> Replace with reviewed evidence after the dialog is implemented and CI or
+> hands-on verification is recorded.
+
+## 1. Opening and navigating the dialog
+
+The planned entry points are **Tools > Toolbars > Customize...** and
+`Ctrl+Shift+T`.
+
+| Input | Planned result |
+|---|---|
+| `Ctrl+Shift+T` | Open the modal dialog with Categories focused. |
+| `Tab` | Move between Categories, Commands, Toolbars, and Items. |
+| Arrow keys | Move within the focused pane. |
+| `Enter` | Activate or select the highlighted item. |
+| `Delete` | Remove the selected item from the current toolbar. |
+| `Ctrl+F` | Filter the Commands pane by command name. |
+| `Escape` | Close the dialog. |
+
+The dialog is intended to remember the last selected category and toolbar for
+the current session.
+
+```text
++-------------------------------------------------------------------+
+| Customize Toolbars                                    [Reset] [X] |
++-------------------+-------------------+----------------+----------+
+| Categories        | Commands          | Toolbars       | Items    |
+| [x] Selection     | [icon] Select     | Main Toolbar   | Select   |
+| [x] Markup        | [icon] Pan        | Quick Access   | Highlight|
+| [ ] Measurement   | [icon] Zoom In    | Properties     | Length   |
+| ...               | ...               | Custom         | [divider]|
++-------------------+-------------------+----------------+----------+
+```
+
+## 2. Pane behaviour
+
+| Pane | Planned contents | Notes |
+|---|---|---|
+| Categories | Checkable category filters. | Checked categories filter what appears in Commands. |
+| Commands | Icon, name, and shortcut for each available command, plus a Divider pseudo-command. | Commands are draggable into Items. `Ctrl+F` filters this list. |
+| Toolbars | Main Toolbar, Quick Access Area, Properties Toolbar, and custom toolbars. | Show/hide checkbox and lock state per row; New, Rename, and Delete act on custom toolbars. |
+| Items | Ordered tools in the selected toolbar. | Drag to reorder; `Delete` removes a tool or divider. |
+
+The specification says “7 command categories,” but it lists eight. The current
+domain source also exposes eight categories in `CommandCategory::ALL`. The
+planned Categories pane should be treated as eight rows until review resolves
+the conflict:
+
+1. Selection & Navigation
+2. Markup Tools
+3. Measurement Tools
+4. Review & Comment
+5. Edit & Modify
+6. View & Display
+7. File & Project
+8. Advanced
+
+See the [command reference](docs/toolbar-command-reference.md) for the exact IDs,
+names, shortcuts, and descriptions currently present in the command registry.
+
+## 3. Adding, removing, and reordering tools
+
+Planned workflow:
+
+1. Open **Tools > Toolbars > Customize...** or press `Ctrl+Shift+T`.
+2. Select the destination toolbar in the Toolbars pane.
+3. Check one or more categories in Categories.
+4. Drag a command from Commands into the Items pane at the desired position.
+5. Drag items inside Items to reorder them.
+6. Select an item and press `Delete`, or drag it back to Commands, to remove it.
+7. Drag the Divider pseudo-command into Items to create a vertical separator.
+8. Leave the dialog to apply the live preview to the main UI.
+
+| Action | Planned result |
+|---|---|
+| Drag Commands → Items | Add the tool at the drop position. |
+| Drag within Items | Reorder tools or dividers. |
+| `Delete` in Items | Remove the selected tool or divider. |
+| Drag Items → Commands | Remove the selected tool from the toolbar. |
+| Drop on an invalid target | No change; the tool returns to its source. |
+
+> **Screenshot placeholder:** Commands pane with a tool being dragged into the
+> Main Toolbar Items list, showing the insertion marker and live preview.
+
+## 4. Custom toolbars
+
+The planned **New Toolbar** flow asks for a name, creates an empty custom
+toolbar, and adds it to the Toolbars pane. Custom toolbars can then be filled
+from Commands, renamed, deleted with confirmation, made visible or hidden, and
+docked or floated by the planned toolbar runtime.
+
+| Rule | Planned behaviour |
+|---|---|
+| Name length | 1–64 characters after trimming whitespace. |
+| Name uniqueness | Case-insensitive across the active profile. |
+| Maximum | 20 custom toolbars per profile. |
+| Predefined toolbars | Main Toolbar, Quick Access Area, and Properties Toolbar cannot be renamed or deleted. |
+| Delete confirmation | Removing a custom toolbar also removes its tools from that toolbar. |
+
+The source reports an error when a 21st custom toolbar is attempted and when a
+name duplicates an existing toolbar. The planned messages are listed in
+[section 9](#9-errors-and-recovery).
+
+> **Screenshot placeholder:** custom toolbar named “Redaction Tools” with
+> New, Rename, and Delete controls visible and Main Toolbar controls disabled.
+
+## 5. Quick Access Area
+
+The Quick Access Area is planned as a flexible top-right strip for the tools a
+person uses most often. The specification calls for **5–12 tools** and vertical
+dividers for grouping. The domain source currently defines `MAX_TOOLS = 12`,
+`MIN_TOOLS = 0`, and validates only the upper bound. This difference is left
+visible rather than silently changing either document.
+
+```text
+Quick Access: [Select] [Highlight] [|] [Length] [Area] [Save]
+```
+
+| Requirement | Planned behaviour | Current source note |
+|---|---|---|
+| Tool count | 5–12 user-defined tools. | `QuickAccessConfig::is_valid()` rejects only more than 12. |
+| Growth | Area grows and shrinks horizontally as tools are added or removed. | Runtime is planned. |
+| Reorder | Drag inside the area to change order. | Runtime is planned. |
+| Dividers | Divider pseudo-command creates a vertical separator. | `ToolbarItem::Divider` is defined in the domain. |
+| Visibility | Always visible unless the active profile explicitly hides it. | Profile integration is planned. |
+
+> **Screenshot placeholder:** Quick Access Area with five tools, one divider,
+> and the toolbar growing after a sixth tool is added.
+
+## 6. Properties Toolbar
+
+The Properties Toolbar is planned as a fixed-structure context toolbar. The
+customization dialog may show or hide it, but tools cannot be added to or
+removed from it.
+
+| Behaviour | Planned result |
+|---|---|
+| No markup selected | Toolbar hidden. |
+| Markup selected | Toolbar appears with relevant property controls. |
+| Empty canvas selected | Toolbar hides again. |
+| Dialog checkbox unchecked | Auto-show is disabled; the toolbar stays hidden. |
+| Drag a command onto its Items list | Drop rejected; structure remains fixed. |
+
+Planned controls are Color, Line Weight, Opacity, Fill, Font Family, Font Size,
+Line Style, and Arrow Style, shown as appropriate for the selected markup.
+
+> **Screenshot placeholder:** Properties Toolbar visible below the main
+> toolbar while a rectangle is selected, then hidden when the selection is
+> cleared.
+
+## 7. Toolbar lock and per-toolbar override
+
+The planned global **Lock Toolbars** toggle hides drag handles and prevents
+movement. When global lock is active, custom toolbars are intended to have an
+independent override so one custom toolbar can remain movable while the rest
+stay locked. Lock state is intended to be saved with the active profile.
+
+| State | Intended UI result |
+|---|---|
+| Global lock off | Handles visible; toolbars can be moved. |
+| Global lock on | Handles hidden; toolbars cannot be moved. |
+| Global lock on plus custom override off | That custom toolbar shows a handle and can be moved. |
+| Profile switch | Restore the lock state stored with the profile. |
+
+Source note: `ToolbarLockState::is_locked()` currently returns `false`
+immediately when `global_locked` is false, so a `true` per-toolbar override
+does not lock a toolbar while global lock is off, despite the field comment.
+The planned override behaviour above applies while global lock is active, as
+described by the specification.
+
+> **Screenshot placeholder:** globally locked main toolbar with hidden handles
+> and one unlocked custom toolbar showing a drag handle.
+
+## 8. Profiles and reset
+
+Toolbar visibility, item order, custom toolbars, Quick Access contents, and
+lock state are intended to be part of the active profile. Applying a profile
+should restore that complete toolbar configuration; saving a profile should
+include the current toolbar state. Predefined profiles are intended to carry
+workflow-specific defaults, such as measurement tools prominent in the
+Measurement profile.
+
+| Reset action | Planned scope |
+|---|---|
+| Reset to Defaults | Restore the active profile’s factory toolbar configuration after confirmation. |
+| Reset All Profiles | Restore every profile’s toolbar configuration after confirmation. |
+
+Profile storage itself is F-606 and remains a draft. See
+Profiles (planned feature) and
+[`docs/profile-schema.md`](docs/profile-schema.md) for the current contract and
+its unresolved conflicts.
+
+## 9. Errors and recovery
+
+These are the planned user-facing messages from the F-608 error table. They are
+not current release behaviour.
+
+| Condition | Planned message | Recovery |
+|---|---|---|
+| Duplicate toolbar name | `Toolbar 'X' already exists. Choose a different name.` | Focus and highlight the name field. |
+| 20 custom toolbars already exist | `Maximum 20 custom toolbars reached. Delete unused toolbars first.` | Disable New Toolbar or block creation. |
+| Empty, over-long, or reserved name | `Invalid toolbar name. Use 1-64 characters.` | Focus the name field. |
+| Invalid drop target | No message. | Visual reject; tool returns to source. |
+| Corrupt profile toolbar config | `Toolbar config in profile 'X' invalid. Resetting to defaults.` | Reset the profile toolbar state. |
+| More than 12 Quick Access tools | `Quick Access limited to 12 tools. Remove tools to add more.` | Block the addition and highlight the area. |
+
+## 10. Known source/spec differences
+
+These differences are documented for reviewers and implementers:
+
+- The specification says seven categories but lists eight; the domain enum has
+  eight entries including `Advanced`.
+- Some source comments say Markup Tools has 15 commands, while the registry
+  contains 16 including Stamp Presets.
+- Registry IDs are short strings such as `sel`, `hl`, and `ln`. Tests and the UI
+  fallback list use longer IDs such as `select`, `highlight`, and `length`.
+- Four registry shortcut strings contain a trailing space:
+  `Ctrl+Shift+] `, `Ctrl+Shift+[ `, `Ctrl+] `, and `Ctrl+[ `.
+- `Pan` and `Highlight` both register `H`; the shortcut strings are metadata
+  and are not proof that an active keybinding exists.
+- The Quick Access specification minimum is 5, while the source soft minimum
+  is 0.
+- Per-toolbar lock overrides currently take effect only under global lock, as
+  described in [section 7](#7-toolbar-lock-and-per-toolbar-override).
+
+Documentation was drafted on 2026-11-25. It does not mark F-608 implemented or
+shipped.

@@ -14,7 +14,7 @@ models and GitHub Actions:
 
 - **Chat (planning)** — `orchestrator` clarifies the goal, writes a Task brief
   (requirement IDs, files likely touched, acceptance criteria, definition of
-  done) and updates `IMPLEMENTATION_PLAN.md`. It never edits application code
+  done) and updates `ROADMAP.md`. It never edits application code
   and never runs heavy builds.
 - **Task (execution)** — `coder` (with the stage specialists it needs) makes one
   small, bounded vertical slice, updates tests and tracking files, then commits
@@ -27,7 +27,7 @@ models and GitHub Actions:
   PR first; otherwise do not wait for a manual merge.
 - **PR template** — every PR uses `.github/PULL_REQUEST_TEMPLATE.md` (acceptance criteria, tests, CI, no proprietary material); reviewers reject PRs that fail its checklist (guide §8.3).
 - **Roadmap** — `ROADMAP.md` tracks staged milestones and readiness %; percentages move **only from verified evidence** (guide §6.3 readiness definitions).
-- **Research gate** — public research lives in `docs/research/*.md` as original summaries + URLs, and needs explicit human approval before dependent implementation Tasks (guide §2.3, §8.4).
+- **Research gate** — capability-level inspiration is recorded in `docs/inspiration.md` and needs explicit human approval before dependent implementation.
 
 ## Codebase rules
 - Rust only, 100% free OSS.
@@ -50,7 +50,7 @@ rule `ci.sh` asserts). This keeps human and agent contributions
 distinguishable and avoids publishing a real person's name or address. GitHub
 PR/merge **authorship** follows the pushing account, which is a platform
 limitation, not a licence to use a personal identity in commit metadata. See
-`GOVERNANCE.md` and `docs/guide-compliance.md` (gap G6).
+`DECISIONS.md`.
 
 ## Testing strategy
 - Unit tests in `src/domain/*` modules and `tests/domain_tests.rs`.
@@ -58,7 +58,7 @@ limitation, not a licence to use a personal identity in commit metadata. See
 - Roundtrip tests: serialise → deserialise and assert equality.
 
 ## Implementation guidance
-- Build in vertical slices; update PROGRESS.md, CHANGELOG.md, DECISIONS.md, REQUIREMENTS_TRACEABILITY.md as you go.
+- Build in vertical slices; update PROGRESS.md, CHANGELOG.md and DECISIONS.md as you go.
 - When adding features: define domain types first, add tests, then UI.
 - Measurements: recompute on geometry change using page scale; store `value_points` to enable rescaling.
 - Hit testing: use tolerance; prefer segment/bounds hit tests per geometry.
@@ -78,8 +78,7 @@ worktrees instead of a shared tree. "Remember this" — keep parallelising by
 default for broad work.
 
 ## Subagent pipeline
-Specialised subagents live in `.opencode/agents/` (legacy directory name; the
-guide's canonical layout is `.dsh/agents/`, guide §5.3): `orchestrator`
+Specialised subagents are guide §5.3 canonical roles: `orchestrator`
 (Chat/planning) and `coder` (Task execution) are the process roles; the build is
 split by stage into `domain-dev` (types + unit tests) → `test-writer`
 (coverage) → `ui-dev` (egui slices) → `reviewer` (read-only review) →
@@ -166,7 +165,7 @@ Every agent in this repository works **each slice and each step through to
 overall completion of the application**, not to a convenient stopping point.
 
 - The queue is the repository's own records: `ROADMAP.md`,
-  `IMPLEMENTATION_PLAN.md`, `PROGRESS.md`, `REQUIREMENTS_TRACEABILITY.md`. If an
+  `ROADMAP.md`, `PROGRESS.md`, `DECISIONS.md`. If an
   in-scope item is unfinished, the work is unfinished.
 - Do not pause between slices to ask whether to continue. Continue.
 - Never present a summary as though the work were finished while items remain.

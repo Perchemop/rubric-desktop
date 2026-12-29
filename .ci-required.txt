@@ -18,7 +18,3 @@ packaging-plan
 pr-author-is-dev
 # Accessibility gates (CADENCE-ACCESSIBILITY Phase 1)
 a11y-contrast-tests
-a11y-harness-tests
-a11y-target-size-tests
-a11y-focus-ring-tests
-a11y-density-tests

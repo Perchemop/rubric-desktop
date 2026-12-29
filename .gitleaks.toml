@@ -11,6 +11,5 @@ useDefault = true
 
 [allowlist]
 paths = [
-  "docs/research/.*",
   "Cargo.lock",
 ]

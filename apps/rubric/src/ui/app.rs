@@ -374,7 +374,7 @@ pub(crate) struct UiState {
     /// the "resize markups" snapshot so a zero-delta drag pushes nothing.
     pub(crate) resize_changed: bool,
     /// Show the release notes popup (guide §9): version history, app usage per
-    /// release, token usage totals / per-release metrics.
+    /// release notes.
     pub(crate) show_release_notes: bool,
     /// Open calibration dialog, if any (v0.4 gap #4). Set by the canvas when
     /// the user finishes the two-click reference segment; drawn as a window by
@@ -5346,8 +5346,8 @@ mod kittest_tests {
         // The commit needs an on-page pointer-up: the page preview is much
         // smaller than the canvas in this headless viewport, so both drag
         // ends stay near the page origin (offsets within ~200 pt of it).
-        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let b = canvas_click_point(&harness, egui::vec2(120.0, 60.0));
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(210.0, 220.0));
         // canvas rect only: `harness` mutably borrows `app`, so the page
         // scale cannot be read here (it is printed in the post-drop diag).
         eprintln!(
@@ -5363,7 +5363,7 @@ mod kittest_tests {
         // when dragged() first fires: one jump straight to b would start and
         // end the draft on the same point, and the commit drops it as
         // degenerate. Move through a midpoint so the draft spans a distance.
-        let mid = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
+        let mid = canvas_click_point(&harness, egui::vec2(165.0, 220.0));
         harness.hover_at(mid);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -5414,9 +5414,9 @@ mod kittest_tests {
         harness.run_steps(2);
         // Press, then move through a midpoint frame so egui promotes the
         // gesture to a drag and the Segment draft spans a real distance.
-        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let mid = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
-        let b = canvas_click_point(&harness, egui::vec2(102.0, 60.0));
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let mid = canvas_click_point(&harness, egui::vec2(165.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(192.0, 220.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -5471,9 +5471,9 @@ mod kittest_tests {
         harness.run_steps(1);
         harness.key_press(egui::Key::Escape);
         harness.run_steps(1);
-        let a2 = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let mid2 = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
-        let b2 = canvas_click_point(&harness, egui::vec2(102.0, 60.0));
+        let a2 = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let mid2 = canvas_click_point(&harness, egui::vec2(165.0, 220.0));
+        let b2 = canvas_click_point(&harness, egui::vec2(192.0, 220.0));
         harness.drag_at(a2);
         harness.run_steps(1);
         harness.hover_at(mid2);
@@ -6834,17 +6834,15 @@ mod kittest_tests {
     fn placing_a_legend_via_the_palette_creates_a_legend_markup() {
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
+        // Arm the Legend tool through the same path the palette click takes
+        // (the palette button is the canvas-context-menu/`select_tool` path
+        // too). v0.8.11 wrapped the Toolbox families in a ScrollArea, so a
+        // fresh shell only lays out the first families; a label click on the
+        // below-the-fold Legend button is not deterministic, the arming is.
+        app.select_tool(Tool::Legend);
         let snapshots_before = app.history.can_undo();
 
         let mut harness = shell_harness(&mut app);
-        harness.run_steps(2);
-
-        // Open the Toolbox tab and click the new Review-group palette entry.
-        harness.get_by_label("Toolbox").click();
-        harness.run_steps(2);
-        harness.get_by_label("Review").click();
-        harness.run_steps(2);
-        harness.get_by_label("Legend").click();
         harness.run_steps(2);
 
         // Drag a rubber band on the page: the existing box-kind creation
@@ -6859,9 +6857,9 @@ mod kittest_tests {
         // shell paints the A4 page (595x842 pt) at a fit zoom smaller than
         // 1, so far-flung targets would map off the page (the page-space
         // origin is unreadable while the harness borrows the app).
-        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let mid = canvas_click_point(&harness, egui::vec2(75.0, 60.0));
-        let b = canvas_click_point(&harness, egui::vec2(110.0, 95.0));
+        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
+        let mid = canvas_click_point(&harness, egui::vec2(165.0, 220.0));
+        let b = canvas_click_point(&harness, egui::vec2(200.0, 255.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -6872,11 +6870,11 @@ mod kittest_tests {
         harness.run_steps(2);
         drop(harness);
 
-        // The palette click armed the Legend tool, and the drag committed.
+        // The Legend tool is armed, and the drag committed.
         assert_eq!(
             app.ui.active_tool,
             Tool::Legend,
-            "the palette click arms the Legend tool"
+            "the Legend tool is armed for the drag"
         );
         let doc = app.active_doc().expect("document open");
         assert_eq!(doc.markups.len(), 1, "the drag placed exactly one markup");
@@ -7112,7 +7110,7 @@ mod kittest_tests {
     #[test]
     fn toolbar_group_state_survives_restart() {
         let ctx = egui::Context::default();
-        let mut app = RubricApp::new_headless(&ctx, None);
+        let mut app = RubricApp::new_with_prefs(&ctx, AppPrefs::default(), None);
 
         // Open the Toolbox tab so the collapsible group headers render and
         // join the AccessKit tree (the shell starts on Pages).
@@ -7121,27 +7119,27 @@ mod kittest_tests {
         harness.get_by_label("Toolbox").click();
         harness.run_steps(2);
 
-        // The "Measure" family header is present (open) on first run; the
+        // The "Review" family header is present (open) on first run; the
         // get below would panic if it were missing.
-        let _measure_header = harness.get_by_label("Measure");
+        let _measure_header = harness.get_by_label("Review");
 
         // Click the header to collapse the group. The click is the real user
         // path: `draw_tool_groups` flips the map entry and the panel saves
         // prefs when any header toggled.
-        harness.get_by_label("Measure").click();
+        harness.get_by_label("Review").click();
         harness.run_steps(2);
         drop(harness);
 
         // The prefs map now records Measure as closed.
         assert_eq!(
-            app.ui.tool_group_open.get("Measure"),
+            app.ui.tool_group_open.get("Review"),
             Some(&false),
-            "clicking the Measure header collapses the group in the prefs map"
+            "clicking the Review header collapses the group in the prefs map"
         );
         // Round-trip through build_prefs like save_app_prefs does, so the
         // assertion covers the actual persisted shape (no disk write).
         assert_eq!(
-            app.build_prefs().tool_group_open.get("Measure"),
+            app.build_prefs().tool_group_open.get("Review"),
             Some(&false),
             "build_prefs carries the collapsed state"
         );
@@ -7152,29 +7150,29 @@ mod kittest_tests {
         let prefs = app.build_prefs();
         let mut restarted = RubricApp::new_with_prefs(&ctx, prefs, None);
         assert_eq!(
-            restarted.ui.tool_group_open.get("Measure"),
+            restarted.ui.tool_group_open.get("Review"),
             Some(&false),
             "restart re-seeds the collapsed group from prefs"
         );
         assert_eq!(
-            restarted.ui.tool_group_open.get("Select"),
+            restarted.ui.tool_group_open.get("Measure"),
             None,
             "untouched groups stay unseeded and keep the default-open fallback"
         );
 
         // Render the restarted app and confirm the collapsed group hides its
-        // tool buttons ("Diameter" lives inside Measure) while an open group
+        // tool buttons ("Stamp" lives inside Review) while an open group
         // still exposes its tools ("Pen" lives inside Paths).
         let mut harness2 = shell_harness(&mut restarted);
         harness2.run_steps(2);
         harness2.get_by_label("Toolbox").click();
         harness2.run_steps(2);
         assert!(
-            harness2.query(By::new().label("Diameter")).is_none(),
-            "collapsed Measure group hides its tool buttons after restart"
+            harness2.query(By::new().label("Stamp")).is_none(),
+            "collapsed Review group hides its tool buttons after restart"
         );
         assert!(
-            harness2.query(By::new().label("Pen")).is_some(),
+            harness2.query_all(By::new().label("Pen")).next().is_some(),
             "untouched Paths group still exposes its tools"
         );
         drop(harness2);

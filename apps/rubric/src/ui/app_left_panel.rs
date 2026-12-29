@@ -152,13 +152,21 @@ fn draw_tools_content(app: &mut RubricApp, ui: &mut Ui) {
     // v0.8.11 P2 (spec R2): the group open/closed map lives in UiState (seeded
     // from prefs at startup); when a header is toggled this frame the whole
     // map is saved through the standard save_app_prefs path.
-    let toggled = crate::ui::toolbar::draw_tool_groups(
-        ui,
-        &mut app.ui.active_tool,
-        &mut app.ui.inspector_mode,
-        &mut app.ui.hint,
-        &mut app.ui.tool_group_open,
-    );
+    // The full family list is taller than the panel at common window
+    // heights; without a scroll area the lower groups (Measure,
+    // Calibrate) are unreachable.
+    let mut toggled = false;
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            toggled = crate::ui::toolbar::draw_tool_groups(
+                ui,
+                &mut app.ui.active_tool,
+                &mut app.ui.inspector_mode,
+                &mut app.ui.hint,
+                &mut app.ui.tool_group_open,
+            );
+        });
     if toggled {
         app.save_app_prefs();
     }

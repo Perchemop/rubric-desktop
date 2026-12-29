@@ -125,7 +125,7 @@ mod tests {
             default_styles: DefaultStyles::default(),
             default_measure_unit: MeasureUnit::Inch,
             tool_chest_max_recents: 12,
-            tool_group_open: BTreeMap::new(),
+            tool_group_open: std::collections::BTreeMap::new(),
             show_quantities: true,
             quantities_tab_selected: true,
             active_profile: String::new(),
