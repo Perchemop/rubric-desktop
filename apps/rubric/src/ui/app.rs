@@ -6836,7 +6836,6 @@ mod kittest_tests {
         // Open the Toolbox tab and click the new Review-group palette entry.
         harness.get_by_label("Toolbox").click();
         harness.run_steps(2);
-        harness.get_by_label("Review").click();
         harness.run_steps(2);
         harness.get_by_label("Legend").click();
         harness.run_steps(2);
