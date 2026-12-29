@@ -28,7 +28,7 @@ fn draw_page_entry(app: &mut RubricApp, ui: &mut Ui, current: usize, count: usiz
     // the topbar Ui's id + salt (the repo's `id_salt` derivation) so focus
     // tracking (Enter-to-commit) works across frames. `Id::new` is deprecated
     // (denied) and a NULL-base id leaked painted state into the legend test.
-    let field_id = ui.id().with(egui::IdSalt::new(PAGE_ENTRY_ID_SALT));
+    let field_id = ui.scope_id().with(egui::IdSalt::new(PAGE_ENTRY_ID_SALT));
     let focused = ui.ctx().memory(|mem| mem.has_focus(field_id));
     if !focused {
         app.ui.page_entry = (current + 1).to_string();
