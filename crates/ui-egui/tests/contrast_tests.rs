@@ -56,6 +56,13 @@ fn semantic_color_pairs_meet_wcag_aa_across_themes() {
             light::ELEVATED_BG,
             AaNormal,
         ),
+        // v0.8.11 R4: input surface under the new page-entry field text.
+        (
+            "body text on input bg",
+            light::BODY_TEXT,
+            light::INPUT_BG,
+            AaNormal,
+        ),
         // UI boundaries (3:1)
         (
             "UI boundary on panel",
@@ -118,6 +125,13 @@ fn semantic_color_pairs_meet_wcag_aa_across_themes() {
             "body text on elevated bg",
             dark::BODY_TEXT,
             dark::ELEVATED_BG,
+            AaNormal,
+        ),
+        // v0.8.11 R4: input surface under the new page-entry field text.
+        (
+            "body text on input bg",
+            dark::BODY_TEXT,
+            dark::INPUT_BG,
             AaNormal,
         ),
         // UI boundaries (3:1)
