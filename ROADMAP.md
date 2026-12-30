@@ -37,18 +37,18 @@ page-number entry in the top bar, toolbar group open/closed state
 remembered across launches, and an empty-state welcome panel so a new
 user's first five minutes are guided.
 
-- [ ] **P1**: page-number entry - editable page field in the top bar
+- [x] **P1**: page-number entry - editable page field in the top bar
       page nav, Enter commits a clamped jump through the existing
       `jump_to_page` path, Escape restores and defocuses (spec R1) +
       R5 first two tests, topbar only
-- [ ] **P2**: group persistence + welcome panel - toolbar group
+- [x] **P2**: group persistence + welcome panel - toolbar group
       open/closed state saved to prefs and restored at startup (spec
       R2), empty-state welcome panel with open/sidecar/tool pointers
       and one Open action (spec R3, R4) + remaining R5 tests
       (toolbar_runtime/prefs + canvas empty-state)
 - [ ] **P3**: a11y hardening - R4 contrast proof and AccessKit audit of
       the new widgets (a11y-contrast CI is the gate)
-- [ ] **P4**: docs slice - CHANGELOG 0.8.11, USER_GUIDE "Navigating
+- [x] **P4**: docs slice - CHANGELOG 0.8.11, USER_GUIDE "Navigating
       pages" + "First launch" paragraphs, this roadmap entry, capability
       inventory + gap-analysis item 15 closure note (spec section 5 P4)
 - [ ] **P5**: release - version bump, dated CHANGELOG, measured tokens,

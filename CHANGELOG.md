@@ -9,9 +9,23 @@ First-run palette + navigation chrome (gap #15; spec
 
 ### Added
 
-- (P1 page-number entry: TBD)
-- (P2 toolbar group persistence + welcome panel: TBD)
-- (P3 a11y hardening: TBD)
+- **P1 - Page-number entry**: an editable page-number field in the top
+  bar page nav. Typing a number and pressing Enter commits a clamped
+  jump through the existing `jump_to_page` path; Escape restores the
+  draft and defocuses; the field mirrors the current page whenever it is
+  not focused. Exposes the accessible name "Page number" to screen
+  readers (spec R1, R4, R5).
+- **P2 - Toolbar group persistence + welcome panel**: toolbar group
+  open/closed state is saved to prefs and restored at startup, so a
+  user's group choices survive an app restart. With no document open
+  the canvas shows a centred welcome panel (title, description,
+  open/sidecar/tool pointers and one labelled Open action) instead of a
+  blank page, built from theme colours only and exposed to screen
+  readers as a labelled group (spec R2, R3, R4, R5).
+- **P3 - A11y hardening**: contrast proof for the new page-entry and
+  welcome-panel text roles against the WCAG 2.2 AA gate in both themes,
+  plus an AccessKit audit of the new widgets (the a11y-contrast CI is
+  the gate, spec R4).
 
 ## [0.8.10] - 2026-12-22
 
