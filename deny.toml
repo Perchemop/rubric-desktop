@@ -53,7 +53,14 @@ yanked = "deny"
 # be upgraded without an upstream toolkit release. zbus is used solely for
 # Linux accessibility (accesskit_unix); no core PDF path is affected.
 # Revisit when accesskit/eframe ship zbus-6-compatible releases.
-ignore = ["RUSTSEC-2026-0543", "RUSTSEC-2026-0724"]
+# RUSTSEC-2026-0740 (zbus) + RUSTSEC-2026-0741 (zvariant): issued 2026-12-29,
+# the same D-Bus/GVariant local-DoS family as 0724 (CVSS 5.5 MEDIUM,
+# AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H). 0740 is patched in zbus 5.19.2 / >=6.10;
+# 0741 in zvariant >=5.15.2 (reached via zbus 5.19.2). Both sit on the tree's
+# transitive zbus 5.19.0 in the same accessibility-only stack, so neither is
+# reachable without the same upstream accesskit/eframe bump that blocks 0724.
+# Ignored together with 0724 for the same reason; revisit on the same trigger.
+ignore = ["RUSTSEC-2026-0543", "RUSTSEC-2026-0724", "RUSTSEC-2026-0740", "RUSTSEC-2026-0741"]
 
 [sources]
 unknown-registry = "deny"
