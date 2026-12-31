@@ -139,7 +139,10 @@ mod tests {
         ];
 
         let hits = search_pages(pages, "");
-        assert!(hits.is_empty(), "empty query should return no hits, got {hits:?}");
+        assert!(
+            hits.is_empty(),
+            "empty query should return no hits, got {hits:?}"
+        );
     }
 
     #[test]
@@ -174,7 +177,11 @@ mod tests {
 
         // "quick" should match "Quick" case-insensitively
         let hits = search_pages(pages, "quick");
-        assert_eq!(hits.len(), 1, "should find 1 case-insensitive match for 'quick'");
+        assert_eq!(
+            hits.len(),
+            1,
+            "should find 1 case-insensitive match for 'quick'"
+        );
         assert_eq!(hits[0].page, 0);
         assert_eq!(hits[0].line, 0);
         assert_eq!(hits[0].char_start, 10); // after "The "
@@ -182,7 +189,11 @@ mod tests {
 
         // "QUICK" should also match
         let hits = search_pages(pages, "QUICK");
-        assert_eq!(hits.len(), 1, "should find 1 case-insensitive match for 'QUICK'");
+        assert_eq!(
+            hits.len(),
+            1,
+            "should find 1 case-insensitive match for 'QUICK'"
+        );
     }
 
     #[test]
@@ -251,7 +262,11 @@ mod tests {
 
         // Search "o" should find matches on all 3 pages
         let hits = search_pages(pages, "o");
-        assert_eq!(hits.len(), 5, "should find 5 matches for 'o' across 3 pages");
+        assert_eq!(
+            hits.len(),
+            5,
+            "should find 5 matches for 'o' across 3 pages"
+        );
         // Check page order: page 0 first, then page 1, then page 2
         assert_eq!(hits[0].page, 0);
         assert_eq!(hits[1].page, 0);
@@ -289,7 +304,10 @@ mod tests {
         }]];
 
         let hits = search_pages(pages, "xyz");
-        assert!(hits.is_empty(), "should find no matches for 'xyz', got {hits:?}");
+        assert!(
+            hits.is_empty(),
+            "should find no matches for 'xyz', got {hits:?}"
+        );
     }
 
     #[test]
