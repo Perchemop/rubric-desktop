@@ -897,7 +897,8 @@ pub(crate) fn draw_takeoff_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                         delete_confirmed = true;
                     }
                     if ui.button("Cancel").clicked() {
-                        // Just close the confirm, keep the edit dialog open
+                        state.show_delete_confirm = false;
+                        app.ui.takeoff_dialog = Some(state.clone());
                     }
                 });
             });
@@ -912,11 +913,6 @@ pub(crate) fn draw_takeoff_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                 );
             }
             app.ui.takeoff_dialog = None;
-        } else {
-            // Cancel was clicked, keep the edit dialog open
-            state.show_delete_confirm = false;
-            app.ui.takeoff_dialog = Some(state);
-            return;
         }
     }
 

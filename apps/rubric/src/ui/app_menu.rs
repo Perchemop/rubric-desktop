@@ -598,36 +598,10 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             }
         });
         ui.menu_button("Profiles", |ui| {
-            // Real saved profiles from the ProfileStore. Names only — no
-            // glyph column, no fake predefined list. Applying goes through
-            // the existing ProfileApplicator path (apply_profile).
-            let names: Vec<String> = app
-                .profile_store
-                .list_profiles()
-                .map(|v| v.into_iter().map(|s| s.name).collect())
-                .unwrap_or_default();
-            for name in &names {
-                if ui.button(name).clicked() {
-                    if let Ok(profile) = app.profile_store.load_profile(name) {
-                        let _ = app.apply_profile(ui.ctx(), &profile);
-                        app.active_profile = name.clone();
-                        app.save_app_prefs();
-                    }
-                    ui.close();
-                }
-            }
-            if !names.is_empty() {
-                ui.separator();
-            }
-            if ui.button("Manage Profiles…").clicked() {
-                crate::ui::profile_manager_dialog::open(ui.ctx());
-                ui.close();
-            }
-            ui.separator();
-            if ui.button("Save Current Layout…").clicked() {
-                crate::ui::save_profile_dialog::open(ui.ctx());
-                ui.close();
-            }
+            // Profiles UI hidden until layout persistence is implemented (v0.8.13).
+            // The Save Profile dialog is unreachable until then, preventing the
+            // defect where saving real layout OR honest text cannot both be guaranteed.
+            ui.label("(hidden until v0.8.13)");
         });
         ui.menu_button("Help", |ui| {
             if ui.button("About Rubric").clicked() {
