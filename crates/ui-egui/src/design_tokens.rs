@@ -186,10 +186,8 @@ pub mod light {
     pub const INPUT_BG: Color = Color::from_rgb(255, 255, 255);
     /// Hover background colour.
     pub const HOVER_BG: Color = Color::from_rgb(228, 231, 240);
-    /// Elevated surface colour (cards, chips).    
+    /// Elevated surface colour (cards, chips).
     pub const ELEVATED_BG: Color = Color::from_rgb(240, 242, 250);
-    /// Highlight fill colour (find-highlight).
-    pub const HIGHLIGHT_FILL: Color = Color::from_rgb(230, 230, 230);
     /// Success colour.
     pub const SUCCESS: Color = Color::from_rgb(46, 168, 106);
     /// Warning colour.
@@ -236,10 +234,8 @@ pub mod dark {
     pub const INPUT_BG: Color = Color::from_rgb(38, 43, 72);
     /// Hover background colour.
     pub const HOVER_BG: Color = Color::from_rgb(46, 52, 86);
-    /// Elevated surface colour (cards, chips).    
+    /// Elevated surface colour (cards, chips).
     pub const ELEVATED_BG: Color = Color::from_rgb(38, 43, 72);
-    /// Highlight fill colour (find-highlight).
-    pub const HIGHLIGHT_FILL: Color = Color::from_rgb(230, 230, 230);
     /// Success colour.
     pub const SUCCESS: Color = Color::from_rgb(46, 168, 106);
     /// Warning colour.

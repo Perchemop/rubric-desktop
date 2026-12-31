@@ -102,12 +102,6 @@ fn semantic_color_pairs_meet_wcag_aa_across_themes() {
             "disabled text",
             light::DISABLED_TEXT,
             light::PANEL,
-        (
-            "highlight fill over extreme bg",
-            light::HIGHLIGHT_FILL,
-            light::EXTREME_BG,
-            WcagLevel::AaLarge,
-        ),
             WcagLevel::AaLarge,
         ),
     ];
@@ -177,12 +171,6 @@ fn semantic_color_pairs_meet_wcag_aa_across_themes() {
         // Disabled text (3:1)
         (
             "disabled text",
-        (
-            "highlight fill over extreme bg",
-            dark::HIGHLIGHT_FILL,
-            dark::EXTREME_BG,
-            WcagLevel::AaLarge,
-        ),
             dark::DISABLED_TEXT,
             dark::PANEL,
             WcagLevel::AaLarge,
