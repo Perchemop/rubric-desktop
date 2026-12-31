@@ -1638,6 +1638,40 @@ pub(crate) fn draw_canvas(
         }
     }
 
+    // v0.8.12 P3: paint the active find-highlight washes on the visible page.
+    // Theme colour only (the selection fill, which high-contrast mode already
+    // overrides), drawn after the markups so the match stays visible. Skipped
+    // on export frames: an exported page image must match what is measured.
+    if ui_state.find.visible && !is_export {
+        let base = ui.visuals().selection.bg_fill;
+        for (idx, hit) in ui_state.find.hits.iter().enumerate() {
+            if hit.page != page.index {
+                continue;
+            }
+            let Some(r) = ui_state.find.hit_rects.get(idx).and_then(|opt| *opt) else {
+                continue;
+            };
+            let sr = screen_rect_page_rotated(
+                r,
+                origin,
+                pan,
+                zoom,
+                page.width,
+                page.height,
+                page.rotation,
+            );
+            // Active match gets a stronger wash than the rest so "3 of 42"
+            // points at one rect. Same hue either way: theme colour only.
+            let alpha = if idx == ui_state.find.current {
+                160
+            } else {
+                80
+            };
+            let wash = Color32 { a: alpha, ..base };
+            painter.rect_filled(sr, egui::CornerRadius::ZERO, wash);
+        }
+    }
+
     // Bates numbering overlay (spec F-804/F-805): a ghosted preview on the live
     // canvas, solid in the exported page image / print (both reuse this path
     // with `is_export = true`).
