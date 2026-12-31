@@ -4,8 +4,8 @@ All notable changes to this project will be documented here. Format: semantic-is
 
 ## [0.8.11] - 2026-12-31
 
-First-run palette + navigation chrome (gap #15; spec
-`docs/specs/v0.8.11-release.spec.md`).
+First-run palette + navigation chrome (gap #15; requirements in
+ROADMAP.md, v0.8.11 entry).
 
 ### Added
 
@@ -29,8 +29,8 @@ First-run palette + navigation chrome (gap #15; spec
 
 ## [0.8.10] - 2026-12-22
 
-On-page live legend markup (gap #11; spec
-`docs/specs/v0.8.10-release.spec.md`).
+On-page live legend markup (gap #11; requirements in ROADMAP.md,
+v0.8.10 entry).
 
 ### Added
 
@@ -58,7 +58,7 @@ On-page live legend markup (gap #11; spec
 
 ## [0.8.9] - 2026-12-21
 
-PDF summary report (gap #10; spec `docs/specs/v0.8.9-release.spec.md`).
+PDF summary report (gap #10; requirements in ROADMAP.md, v0.8.9 entry).
 
 ### Added
 
@@ -87,8 +87,8 @@ PDF summary report (gap #10; spec `docs/specs/v0.8.9-release.spec.md`).
 
 ## [0.8.8] - 2026-12-20
 
-Multi-select and batch editing (gap #2; spec
-`docs/specs/v0.8.8-release.spec.md`).
+Multi-select and batch editing (gap #2; requirements in ROADMAP.md,
+v0.8.8 entry).
 
 ### Added
 
@@ -118,8 +118,8 @@ Multi-select and batch editing (gap #2; spec
 ## [0.8.7] - 2026-12-19
 
 Production hardening of PDF flatten/export: background worker execution with
-progress and cancellation (gap #1 completion; spec
-`docs/specs/v0.8.7-release.spec.md`).
+progress and cancellation (gap #1 completion; requirements in
+ROADMAP.md, v0.8.7 entry).
 
 ### Added
 
@@ -236,7 +236,7 @@ Released 2026-12-15 (tag v0.8.2, run 49511932583). Compare Project dialog
 
 ## [0.8.1] - 2026-12-14
 
-Maintenance release (spec: docs/specs/v0.8.1-release.spec.md). Dependency and
+Maintenance release. Dependency and
 tooling bumps plus packaging icons; no user-facing feature changes.
 
 ### Changed
