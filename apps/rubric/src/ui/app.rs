@@ -7595,7 +7595,64 @@ mod kittest_tests {
         assert!(!find.visible);
         assert!(find.query.is_empty());
         assert!(find.hits.is_empty());
+        assert!(find.hit_rects.is_empty());
         assert_eq!(find.current, 0);
+    }
+
+    /// Hit-rect resolution (v0.8.12 P3): a hit spanning several char boxes
+    /// unions them into one page-space rect; a hit with no boxes resolves to
+    /// `None` so the canvas paints nothing rather than guessing.
+    #[test]
+    fn hit_page_rect_unions_char_boxes() {
+        use crate::data::pdf::TextLine;
+        use crate::data::search::SearchHit;
+        use crate::domain::geom::{Pt, Rect};
+
+        let line = TextLine {
+            text: "Hello World".to_string(),
+            at: Pt::new(0.0, 0.0),
+            width: 100.0,
+            line_height: 20.0,
+            chars: vec![
+                ('H', Rect::new(0.0, 0.0, 10.0, 20.0)),
+                ('e', Rect::new(10.0, 0.0, 10.0, 20.0)),
+                ('l', Rect::new(20.0, 0.0, 10.0, 20.0)),
+                ('l', Rect::new(30.0, 0.0, 10.0, 20.0)),
+                ('o', Rect::new(40.0, 0.0, 10.0, 20.0)),
+            ],
+        };
+
+        // "Hell" spans chars 0..4: union is x 0..40, y 0..20.
+        let hit = SearchHit {
+            page: 0,
+            line: 0,
+            char_start: 0,
+            char_end: 4,
+        };
+        let r = hit_page_rect(&line, &hit).expect("rect for in-range hit");
+        assert_eq!((r.x, r.y, r.w, r.h), (0.0, 0.0, 40.0, 20.0));
+
+        // Out-of-range char span resolves to None (no paint).
+        let bad = SearchHit {
+            page: 0,
+            line: 0,
+            char_start: 3,
+            char_end: 99,
+        };
+        assert!(hit_page_rect(&line, &bad).is_none());
+
+        // Zero-area boxes (all at origin, w/h 0) resolve to None.
+        let flat = TextLine {
+            chars: vec![('a', Rect::new(5.0, 5.0, 0.0, 0.0))],
+            ..line.clone()
+        };
+        let zero = SearchHit {
+            page: 0,
+            line: 0,
+            char_start: 0,
+            char_end: 1,
+        };
+        assert!(hit_page_rect(&flat, &zero).is_none());
     }
 }
 
