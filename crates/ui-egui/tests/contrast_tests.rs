@@ -110,6 +110,13 @@ fn semantic_color_pairs_meet_wcag_aa_across_themes() {
         ),
             WcagLevel::AaLarge,
         ),
+        // v0.8.12 P4: find-highlight fill over the page surface (3:1 AA-large).
+        (
+            "highlight fill over extreme bg",
+            light::HIGHLIGHT_FILL,
+            light::EXTREME_BG,
+            WcagLevel::AaLarge,
+        ),
     ];
 
     // === Dark theme pairs (4.5:1 for body text, 3:1 for UI boundaries) ===
@@ -185,6 +192,13 @@ fn semantic_color_pairs_meet_wcag_aa_across_themes() {
         ),
             dark::DISABLED_TEXT,
             dark::PANEL,
+            WcagLevel::AaLarge,
+        ),
+        // v0.8.12 P4: find-highlight fill over the page surface (3:1 AA-large).
+        (
+            "highlight fill over extreme bg",
+            dark::HIGHLIGHT_FILL,
+            dark::EXTREME_BG,
             WcagLevel::AaLarge,
         ),
     ];
