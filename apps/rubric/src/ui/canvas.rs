@@ -1662,12 +1662,13 @@ pub(crate) fn draw_canvas(
             );
             // Active match gets a stronger wash than the rest so "3 of 42"
             // points at one rect. Same hue either way: theme colour only.
-            let alpha = if idx == ui_state.find.current {
-                160
+            // Blend toward transparent to drop alpha while keeping the hue.
+            let t = if idx == ui_state.find.current {
+                0.37
             } else {
-                80
+                0.69
             };
-            let wash = Color32 { a: alpha, ..base };
+            let wash = base.lerp_to_gamma(egui::Color32::TRANSPARENT, t);
             painter.rect_filled(sr, egui::CornerRadius::ZERO, wash);
         }
     }

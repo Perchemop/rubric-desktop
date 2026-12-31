@@ -3060,7 +3060,7 @@ impl RubricApp {
         // highlight without re-reading the PDF.
         let hit_rects: Vec<Option<crate::domain::geom::Rect>> = hits
             .iter()
-            .map(|hit| hit_page_rect(&pages[hit.page], hit))
+            .map(|hit| hit_page_rect(&pages[hit.page][hit.line], hit))
             .collect();
         self.ui.find.hits = hits;
         self.ui.find.hit_rects = hit_rects;
