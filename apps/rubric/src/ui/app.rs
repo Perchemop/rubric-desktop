@@ -207,6 +207,11 @@ pub(crate) struct FindState {
     pub hits: Vec<crate::data::search::SearchHit>,
     /// Index of the active hit into `hits` (wraps via `step_next`/`step_prev`).
     pub current: usize,
+    /// Page-space rects for the matches, parallel to `hits` (v0.8.12 P3).
+    /// Populated by `run_find_search` from the per-page char boxes; a rect is
+    /// absent when the line has no usable char boxes. Empty while no search
+    /// has run, which is also how closing the bar clears the highlight.
+    pub hit_rects: Vec<Option<crate::domain::geom::Rect>>,
 }
 
 impl FindState {
@@ -238,8 +243,43 @@ impl FindState {
         self.visible = false;
         self.query.clear();
         self.hits.clear();
+        self.hit_rects.clear();
         self.current = 0;
     }
+}
+
+/// Resolve a search hit to a page-space rectangle by unioning the char boxes
+/// it spans (v0.8.12 P3). The search matches on `line.text` with byte offsets
+/// from a lowercased copy; `line.chars` is the parallel per-char box list, so
+/// the same offsets index it. Returns `None` when the line carries no usable
+/// boxes (the caller then paints nothing for that hit rather than guessing).
+fn hit_page_rect(
+    line: &crate::data::pdf::TextLine,
+    hit: &crate::data::search::SearchHit,
+) -> Option<crate::domain::geom::Rect> {
+    let chars = line.chars.get(hit.char_start..hit.char_end)?;
+    if chars.is_empty() {
+        return None;
+    }
+    let mut min_x = f32::MAX;
+    let mut min_y = f32::MAX;
+    let mut max_x = f32::MIN;
+    let mut max_y = f32::MIN;
+    for (_, r) in chars {
+        min_x = min_x.min(r.x);
+        min_y = min_y.min(r.y);
+        max_x = max_x.max(r.x + r.w);
+        max_y = max_y.max(r.y + r.h);
+    }
+    if !max_x.is_finite() || !max_y.is_finite() || max_x <= min_x || max_y <= min_y {
+        return None;
+    }
+    Some(crate::domain::geom::Rect::new(
+        min_x,
+        min_y,
+        max_x - min_x,
+        max_y - min_y,
+    ))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -2990,6 +3030,7 @@ impl RubricApp {
             .map(str::to_owned)
         else {
             self.ui.find.hits.clear();
+            self.ui.find.hit_rects.clear();
             self.ui.find.current = 0;
             return 0;
         };
@@ -3008,12 +3049,21 @@ impl RubricApp {
         }
         if !ok {
             self.ui.find.hits.clear();
+            self.ui.find.hit_rects.clear();
             self.ui.find.current = 0;
             return 0;
         }
         let refs: Vec<&[crate::data::pdf::TextLine]> = pages.iter().map(Vec::as_slice).collect();
         let hits = crate::data::search::search_pages(&refs, &query);
+        // v0.8.12 P3: resolve each hit to a page-space rect from the same
+        // per-char boxes the search matched on, so the canvas can paint the
+        // highlight without re-reading the PDF.
+        let hit_rects: Vec<Option<crate::domain::geom::Rect>> = hits
+            .iter()
+            .map(|hit| hit_page_rect(&pages[hit.page][hit.line], hit))
+            .collect();
         self.ui.find.hits = hits;
+        self.ui.find.hit_rects = hit_rects;
         self.ui.find.current = 0;
         self.ui.find.hits.len()
     }
@@ -7545,7 +7595,64 @@ mod kittest_tests {
         assert!(!find.visible);
         assert!(find.query.is_empty());
         assert!(find.hits.is_empty());
+        assert!(find.hit_rects.is_empty());
         assert_eq!(find.current, 0);
+    }
+
+    /// Hit-rect resolution (v0.8.12 P3): a hit spanning several char boxes
+    /// unions them into one page-space rect; a hit with no boxes resolves to
+    /// `None` so the canvas paints nothing rather than guessing.
+    #[test]
+    fn hit_page_rect_unions_char_boxes() {
+        use crate::data::pdf::TextLine;
+        use crate::data::search::SearchHit;
+        use crate::domain::geom::{Pt, Rect};
+
+        let line = TextLine {
+            text: "Hello World".to_string(),
+            at: Pt::new(0.0, 0.0),
+            width: 100.0,
+            line_height: 20.0,
+            chars: vec![
+                ('H', Rect::new(0.0, 0.0, 10.0, 20.0)),
+                ('e', Rect::new(10.0, 0.0, 10.0, 20.0)),
+                ('l', Rect::new(20.0, 0.0, 10.0, 20.0)),
+                ('l', Rect::new(30.0, 0.0, 10.0, 20.0)),
+                ('o', Rect::new(40.0, 0.0, 10.0, 20.0)),
+            ],
+        };
+
+        // "Hell" spans chars 0..4: union is x 0..40, y 0..20.
+        let hit = SearchHit {
+            page: 0,
+            line: 0,
+            char_start: 0,
+            char_end: 4,
+        };
+        let r = hit_page_rect(&line, &hit).expect("rect for in-range hit");
+        assert_eq!((r.x, r.y, r.w, r.h), (0.0, 0.0, 40.0, 20.0));
+
+        // Out-of-range char span resolves to None (no paint).
+        let bad = SearchHit {
+            page: 0,
+            line: 0,
+            char_start: 3,
+            char_end: 99,
+        };
+        assert!(hit_page_rect(&line, &bad).is_none());
+
+        // Zero-area boxes (all at origin, w/h 0) resolve to None.
+        let flat = TextLine {
+            chars: vec![('a', Rect::new(5.0, 5.0, 0.0, 0.0))],
+            ..line.clone()
+        };
+        let zero = SearchHit {
+            page: 0,
+            line: 0,
+            char_start: 0,
+            char_end: 1,
+        };
+        assert!(hit_page_rect(&flat, &zero).is_none());
     }
 }
 
