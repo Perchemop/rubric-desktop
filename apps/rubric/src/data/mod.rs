@@ -12,8 +12,8 @@ pub mod profile_store;
 pub mod recent;
 pub mod render;
 pub mod render_worker;
-pub mod search;
 pub mod report_pdf;
+pub mod search;
 pub mod store;
 
 pub use error::{DataError, ExportProgress};
