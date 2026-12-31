@@ -46,12 +46,12 @@ user's first five minutes are guided.
       R2), empty-state welcome panel with open/sidecar/tool pointers
       and one Open action (spec R3, R4) + remaining R5 tests
       (toolbar_runtime/prefs + canvas empty-state)
-- [ ] **P3**: a11y hardening - R4 contrast proof and AccessKit audit of
+- [x] **P3**: a11y hardening - R4 contrast proof and AccessKit audit of
       the new widgets (a11y-contrast CI is the gate)
 - [x] **P4**: docs slice - CHANGELOG 0.8.11, USER_GUIDE "Navigating
       pages" + "First launch" paragraphs, this roadmap entry, capability
       inventory + gap-analysis item 15 closure note (spec section 5 P4)
-- [ ] **P5**: release - version bump, dated CHANGELOG, measured tokens,
+- [x] **P5**: release - version bump, dated CHANGELOG, measured tokens,
       tag `v0.8.11`, release notes with a captured screenshot of the
       welcome panel and the page field, post-release sweep (spec
       section 5 P5)
