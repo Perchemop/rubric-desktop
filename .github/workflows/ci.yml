@@ -12,6 +12,21 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+    # Version consistency gate (audit 31/12/2026 defect #6): the rubric package
+    # version in Cargo.lock must match apps/rubric/Cargo.toml. A stale lock
+    # (release commit bumped Cargo.toml but left the lock behind) makes
+    # `cargo test --locked` fail on the release tag; catch it here on every
+    # push/PR instead of at release time.
+    - name: Version consistency (Cargo.lock vs Cargo.toml)
+      run: |
+        lock_ver=$(awk '/^name = "rubric"$/{f=1} f&&/^version = /{gsub(/"/,""); print $3; exit}' Cargo.lock)
+        toml_ver=$(awk '/^version = /{gsub(/"/,""); print $3; exit}' apps/rubric/Cargo.toml)
+        echo "Cargo.lock rubric version: $lock_ver"
+        echo "apps/rubric/Cargo.toml version: $toml_ver"
+        if [ "$lock_ver" != "$toml_ver" ]; then
+          echo "::error::Cargo.lock records rubric $lock_ver but apps/rubric/Cargo.toml is $toml_ver. Run 'cargo update -p rubric' (or regenerate the lock) and commit."
+          exit 1
+        fi
     - name: Check formatting
       run: cargo fmt --all -- --check
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
