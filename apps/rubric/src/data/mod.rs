@@ -13,6 +13,7 @@ pub mod recent;
 pub mod render;
 pub mod render_worker;
 pub mod report_pdf;
+pub mod search;
 pub mod store;
 
 pub use error::{DataError, ExportProgress};
@@ -25,6 +26,7 @@ pub use print::{print_command, print_image};
 pub use profile_store::{build_profile_from_state, profile_path, profiles_dir, ProfileStore};
 pub use recent::{load_recent, recent_config_path, save_recent};
 pub use render::rasterize_primitives;
+pub use search::search_pages;
 pub use store::{
     autosave, autosave_due, default_project_path, load_project, normalise_project_filename,
     project_dir, save_project,
