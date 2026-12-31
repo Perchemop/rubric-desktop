@@ -2993,11 +2993,7 @@ impl RubricApp {
             self.ui.find.current = 0;
             return 0;
         };
-        let Ok(path) = std::path::PathBuf::try_from(source) else {
-            self.ui.find.hits.clear();
-            self.ui.find.current = 0;
-            return 0;
-        };
+        let path = std::path::PathBuf::from(source);
         let page_count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
         let mut pages: Vec<Vec<crate::data::pdf::TextLine>> = Vec::with_capacity(page_count);
         let mut ok = true;

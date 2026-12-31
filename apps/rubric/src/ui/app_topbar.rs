@@ -228,7 +228,7 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
 pub(crate) fn draw_find_bar(app: &mut RubricApp, ui: &mut Ui) {
     use egui::Area;
     // Position the overlay just below the menu bar, anchored top-left.
-    Area::new(egui::Id::new("find_bar_overlay"))
+    Area::new(egui::Id::unique("find_bar_overlay"))
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::LEFT_TOP, egui::vec2(8.0, 8.0))
         .show(ui.ctx(), |ui| {
