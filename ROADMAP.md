@@ -40,21 +40,38 @@ anchoring shipped 2026-12-06, and glyph-range anchoring is proven; what
 remains is finding text. A reviewer searching a 400-page set today has
 no way to locate a term without reading pages.
 
-- [ ] **P1**: search index - `data/search.rs`: build a per-document,
+- [x] **P1**: search index - `data/search.rs`: build a per-document,
       per-page match index from the existing extracted text cache
       (line cache, real per-char boxes), case-insensitive substring
       query returning `(page, line, char-range)` hits in page order;
       pure domain, unit-tested without a window
-- [ ] **P2**: find bar UI - `Ctrl+F` (and Edit menu) opens a find bar in
+- [x] **P2**: find bar UI - `Ctrl+F` (and Edit menu) opens a find bar in
       the top bar; query field, match counter ("3 of 42", honest
       "No matches"), Next/Prev buttons + Enter/Shift+Enter, Escape
       closes and restores focus; jumping reuses `jump_to_page` and
-      centres the canvas on the hit rect
-- [ ] **P3**: hit highlight - paint matched rects on the visible page
+      centres the canvas on the hit rect. **Shipped 2026-12-31,
+      PR #424, partial:** the overlay, counter, stepping, Escape, `F3` /
+      `Shift+F3`, AccessKit names and `jump_to_page` all landed. Two
+      sub-claims did **not**: there is no Edit-menu entry (only `Ctrl+F` /
+      `Cmd+F`, wired at `app.rs` `toggle_find_bar`), and stepping jumps to
+      the hit's *page* but does not centre the canvas on the rect. Both
+      are still open; the centring half is the honest gap for v0.8.13 shell
+      work.
+- [x] **P3**: hit highlight - paint matched rects on the visible page
       via the existing highlight paint path with theme colours only
       (no hard-coded RGB; a11y-contrast CI gate), cleared when the bar
-      closes
-- [ ] **P4**: a11y + tests - AccessKit labels on find bar controls
+      closes. **Shipped 2026-12-31, PR #426:** rects come from unioning
+      the same per-char boxes the search matched on
+      (`hit_page_rect`, `app.rs`), painted with
+      `ui.visuals().selection.bg_fill` so high-contrast is honoured
+      automatically; the current match is a stronger wash; painting is
+      skipped for export; `FindState::reset` clears `hit_rects`. Note the
+      spec's "cleared when the bar closes" is met by the paint gate
+      (`visible && !is_export`), not by clearing state: closing the bar
+      hides it, `reset()` is what clears. Pure test
+      `hit_page_rect_unions_char_boxes` covers the union, the out-of-range
+      span and the zero-area span.
+- [x] **P4**: a11y + tests - AccessKit labels on find bar controls
       (name "Find", "Next match", "Previous match"), kittest coverage
       for open/close/navigate flow, contrast proof for the highlight
       colour in both themes

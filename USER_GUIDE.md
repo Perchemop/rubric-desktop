@@ -255,7 +255,33 @@ current page as you scroll or move between pages.
 
 ---
 
-## 9. Keyboard shortcuts at a glance
+## 9. Finding text
+
+`Ctrl+F` (`Cmd+F` on macOS) opens a find bar over the top bar. Type a
+term and press Enter; the bar counts matches honestly, showing "3 of 42"
+or "No matches".
+
+- **Step:** Enter or the Next button moves to the next match; Shift+Enter
+  or the Previous button moves back. Both wrap at the ends.
+- **Jump:** stepping to a match jumps to its page and highlights the
+  matched text in the theme's selection colour, with the current match a
+  stronger wash than the rest. The page scrolls to the hit's page, but it
+  is not centred on the rect, so a match near the bottom of a tall page may
+  need a small scroll to bring fully into view.
+- **Close:** Escape closes the bar and the highlight stops painting.
+  The bar is hidden again on the next `Ctrl+F` (state is kept for
+  re-open, not reset).
+
+Also bound: `F3` / `Shift+F3` step to the next / previous match without
+opening the bar. `Ctrl+F` only; there is no Edit-menu entry.
+
+Search covers the PDF's own text, page by page, case-insensitively. It
+does not search markup or comment text, and there is no whole-word or
+match-case toggle.
+
+---
+
+## 10. Keyboard shortcuts at a glance
 
 Open Help ▸ Keyboard Shortcuts… for the full list. The most used:
 
@@ -265,12 +291,13 @@ Open Help ▸ Keyboard Shortcuts… for the full list. The most used:
 - `Ctrl+Z` Undo · `Ctrl+Y` Redo · `Ctrl+A` Select All · `Del` Delete
 - `Ctrl+D` Duplicate · `Ctrl+C` / `Ctrl+V` Copy / Paste Properties
 - `Ctrl++` / `Ctrl+-` / `Ctrl+0` Zoom In / Out / Fit Page
+- `Ctrl+F` Find (bar over the top bar) · Enter / Shift+Enter step matches
 - `Esc` Cancel current action / close dialog
 - `V H S U Q T C N M R O D P Y L A I 1 2 3 4 5 6 7 K` — pick a tool
 
 ---
 
-## 10. Accessibility
+## 11. Accessibility
 
 Rubric supports light, dark, and high-contrast themes (View ▸ Theme / View ▸
 High Contrast). All toolbar buttons and context-menu items are named for
@@ -279,7 +306,7 @@ keyboard without touching the mouse.
 
 ---
 
-## 11. Files & locations
+## 12. Files & locations
 
 - **Project file:** `.rubric.json` — your markups, scale, and preferences.
 - **Source PDF:** referenced by path, never modified.

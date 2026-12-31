@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
+## [0.8.12] - Unreleased
+
+Text search / find bar (gap #9, final slice; requirements in
+ROADMAP.md, v0.8.12 entry).
+
+### Added
+
+- **P1 - Search index** (`data/search.rs`): a per-document, per-page match
+  index over the existing extracted-text cache. Case-insensitive substring
+  query returns `(page, line, char-range)` hits in page order; pure domain,
+  unit-tested without a window.
+- **P2 - Find bar**: `Ctrl+F` / `Cmd+F` opens a find bar over the top bar
+  (an overlay, not a new chrome band). Query field, match counter ("3 of
+  42", honest "No matches"), Next/Prev plus Enter/Shift+Enter, Escape
+  closes. `F3` / `Shift+F3` step without opening the bar. Stepping reuses
+  `jump_to_page`. AccessKit names "Find", "Next match", "Previous match".
+  There is no Edit-menu entry, and stepping does not centre the canvas on
+  the hit rect (both noted as open in ROADMAP.md).
+- **P3 - Hit highlight**: matched rects are painted on the visible page
+  from the same per-char boxes the search matched on, in the theme's
+  selection colour (no hard-coded RGB, so high-contrast is honoured).
+  The current match is a stronger wash than the rest. Painting is skipped
+  for export, so exported page images are unchanged, and stops while the
+  bar is closed.
+- **P4 - A11y + tests**: contrast proof for the highlight fill in both
+  themes against the `a11y-contrast` CI gate, plus kittest coverage for
+  the open/close/navigate flow.
+
+### Removed
+
+- Dead code: `ui/dock_strip.rs` (261 lines, declared but never called)
+  and `ui/app_review_panel.rs` (35 lines, never declared, so never
+  compiled). The live docking surface is `panel_access_bar.rs`; the
+  drag-to-dock affordance it provides is unchanged.
+
 ## [0.8.11] - 2026-12-31
 
 First-run palette + navigation chrome (gap #15; requirements in
