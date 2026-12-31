@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [0.8.11] - Unreleased
+## [0.8.11] - 2026-12-31
 
 First-run palette + navigation chrome (gap #15; spec
 `docs/specs/v0.8.11-release.spec.md`).
