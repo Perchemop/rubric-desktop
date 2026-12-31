@@ -219,3 +219,94 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
         }
     });
 }
+
+/// Draw the find-bar overlay (v0.8.12 P2).
+///
+/// The overlay floats over the top bar as an `egui::Area` (no 7th chrome band,
+/// owner directive). It contains: query field, prev/next buttons, hit counter,
+/// close button. All controls carry accessible names for screen readers.
+pub(crate) fn draw_find_bar(app: &mut RubricApp, ui: &mut Ui) {
+    use egui::Area;
+    // Position the overlay just below the menu bar, anchored top-left.
+    Area::new("find_bar_overlay")
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::LEFT_TOP, egui::vec2(8.0, 8.0))
+        .show(ui.ctx(), |ui| {
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    // Query field with accessible name "Find".
+                    let field_id = ui.scope_id().with(egui::IdSalt::new("find_query_field"));
+                    let focused = ui.ctx().memory(|mem| mem.has_focus(field_id));
+                    let response = ui.add(
+                        egui::TextEdit::singleline(&mut app.ui.find.query)
+                            .id(field_id)
+                            .desired_width(200.0)
+                            .hint_text("Find..."),
+                    );
+                    response.widget_info(|| {
+                        let enabled = response.enabled();
+                        let current_text = app.ui.find.query.clone();
+                        let mut info =
+                            egui::WidgetInfo::text_edit(enabled, &current_text, &current_text, "");
+                        info.label = Some("Find".to_owned());
+                        info
+                    });
+                    // Focus request from Ctrl+F (consumed once).
+                    if app.ui.find_focus && !focused {
+                        response.request_focus();
+                        app.ui.find_focus = false;
+                    }
+                    // Re-run search on every frame (cheap for small docs; the
+                    // text cache makes repeated queries fast).
+                    app.run_find_search();
+                    // Hit counter: "current+1 of total" or "No matches".
+                    let total = app.ui.find.total();
+                    if total == 0 {
+                        if !app.ui.find.query.is_empty() {
+                            ui.label("No matches");
+                        }
+                    } else {
+                        let current = app.ui.find.current.min(total - 1);
+                        ui.label(format!("{} of {}", current + 1, total));
+                    }
+                    // Previous match button (ASCII label for bundled fonts).
+                    let prev_resp = ui.add(egui::Button::new("<").min_size(egui::vec2(24.0, 24.0)));
+                    prev_resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            prev_resp.enabled(),
+                            "Previous match",
+                        )
+                    });
+                    if prev_resp.clicked() {
+                        app.jump_to_find_hit(true);
+                    }
+                    // Next match button.
+                    let next_resp = ui.add(egui::Button::new(">").min_size(egui::vec2(24.0, 24.0)));
+                    next_resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            next_resp.enabled(),
+                            "Next match",
+                        )
+                    });
+                    if next_resp.clicked() {
+                        app.jump_to_find_hit(false);
+                    }
+                    // Close button.
+                    let close_resp =
+                        ui.add(egui::Button::new("x").min_size(egui::vec2(24.0, 24.0)));
+                    close_resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            close_resp.enabled(),
+                            "Close find bar",
+                        )
+                    });
+                    if close_resp.clicked() {
+                        app.ui.find.reset();
+                    }
+                });
+            });
+        });
+}

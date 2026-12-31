@@ -197,8 +197,60 @@ pub(crate) struct CompareDialogState {
     pub(crate) load_error: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct FindState {
+    /// Whether the find overlay is open.
+    pub visible: bool,
+    /// Live query text (re-runs search on every change).
+    pub query: String,
+    /// Matches for the current query, in page then line order.
+    pub hits: Vec<crate::data::search::SearchHit>,
+    /// Index of the active hit into `hits` (wraps via `step_next`/`step_prev`).
+    pub current: usize,
+}
+
+impl FindState {
+    /// Total match count for the current query.
+    pub fn total(&self) -> usize {
+        self.hits.len()
+    }
+
+    /// Move to the next hit, wrapping to the first past the last.
+    pub fn step_next(&mut self) {
+        if !self.hits.is_empty() {
+            self.current = (self.current + 1) % self.hits.len();
+        }
+    }
+
+    /// Move to the previous hit, wrapping to the last before the first.
+    pub fn step_prev(&mut self) {
+        if !self.hits.is_empty() {
+            self.current = if self.current == 0 {
+                self.hits.len() - 1
+            } else {
+                self.current - 1
+            };
+        }
+    }
+
+    /// Close the bar and clear all state (Escape path).
+    pub fn reset(&mut self) {
+        self.visible = false;
+        self.query.clear();
+        self.hits.clear();
+        self.current = 0;
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct UiState {
+    /// Find-bar state (v0.8.12 P2). UI-only; never serialized. Overlay the
+    /// top bar with an `egui::Area` (no 7th chrome band); Ctrl+F toggles.
+    pub(crate) find: FindState,
+    /// Request a one-frame focus of the find query field (set when the bar
+    /// opens via Ctrl+F so the user can type immediately). Consumed by the
+    /// overlay draw. UI-only, never serialized.
+    pub(crate) find_focus: bool,
     pub(crate) selected: HashSet<uuid::Uuid>,
     /// The primary (last clicked) markup of the selection (v0.8.8 P1, spec
     /// R1): the inspector targets it, and it renders a stronger selection
@@ -468,6 +520,8 @@ impl Default for UiState {
             unit: MeasureUnit::default(),
             markup_list_columns: crate::ui::markups_list::DEFAULT_VISIBLE_COLUMNS.to_vec(),
             current_page: 0,
+            find: FindState::default(),
+            find_focus: false,
             page_entry: "1".to_string(),
             dirty: false,
             scale_paper_inches: 1.0,
@@ -825,6 +879,8 @@ impl RubricApp {
                 quantities_tab_selected: prefs.quantities_tab_selected,
                 zoom: prefs.zoom,
                 current_page: prefs.current_page,
+                find: FindState::default(),
+                find_focus: false,
                 page_entry: (prefs.current_page + 1).to_string(),
                 default_styles: prefs.default_styles.clone(),
                 unit: prefs.default_measure_unit,
@@ -2919,6 +2975,78 @@ impl RubricApp {
         true
     }
 
+    /// Re-run the find-bar query against the active document's pages and
+    /// refresh `ui.find.hits` (v0.8.12 P2). Searches the extracted text-line
+    /// cache (`data::pdf::page_text_lines_cached`) via `data::search`.
+    ///
+    /// Returns the number of matches. A document with no source PDF, or one
+    /// whose pages cannot be extracted, yields zero matches (the bar then
+    /// shows "No matches"). The active hit index is reset to 0 on every run.
+    pub(crate) fn run_find_search(&mut self) -> usize {
+        let query = self.ui.find.query.clone();
+        let Some(source) = self
+            .active_doc()
+            .and_then(|d| d.source_path.as_deref())
+            .map(str::to_owned)
+        else {
+            self.ui.find.hits.clear();
+            self.ui.find.current = 0;
+            return 0;
+        };
+        let Ok(path) = std::path::PathBuf::try_from(source) else {
+            self.ui.find.hits.clear();
+            self.ui.find.current = 0;
+            return 0;
+        };
+        let page_count = self.active_doc().map(|d| d.page_count()).unwrap_or(0);
+        let mut pages: Vec<Vec<crate::data::pdf::TextLine>> = Vec::with_capacity(page_count);
+        let mut ok = true;
+        for page_idx in 0..page_count {
+            match crate::data::pdf::page_text_lines_cached(&path, page_idx) {
+                Ok(cached) => pages.push((*cached.lines).clone()),
+                Err(_) => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok {
+            self.ui.find.hits.clear();
+            self.ui.find.current = 0;
+            return 0;
+        }
+        let refs: Vec<&[crate::data::pdf::TextLine]> = pages.iter().map(Vec::as_slice).collect();
+        let hits = crate::data::search::search_pages(&refs, &query);
+        self.ui.find.hits = hits;
+        self.ui.find.current = 0;
+        self.ui.find.hits.len()
+    }
+
+    /// Jump to the page of the active find hit (v0.8.12 P2). Steps first
+    /// (wrapping), then jumps. Returns `true` when there was at least one
+    /// match to jump to. Canvas centring on the hit rect is deferred to P3.
+    pub(crate) fn jump_to_find_hit(&mut self, backwards: bool) -> bool {
+        if self.ui.find.hits.is_empty() {
+            return false;
+        }
+        if backwards {
+            self.ui.find.step_prev();
+        } else {
+            self.ui.find.step_next();
+        }
+        let page = self.ui.find.hits[self.ui.find.current].page;
+        self.jump_to_page(page)
+    }
+
+    /// Toggle the find-bar overlay (v0.8.12 P2, Ctrl+F / Cmd+F). Opening
+    /// focuses the query field; closing leaves state for re-open.
+    pub(crate) fn toggle_find_bar(&mut self) {
+        self.ui.find.visible = !self.ui.find.visible;
+        if self.ui.find.visible {
+            self.ui.find_focus = true;
+        }
+    }
+
     /// Open the File ▸ Compare Project… dialog (v0.8.2 P1): pick a second
     /// `.rubric.json`, load it via `data::store::load_project`, and compute
     /// `diff_projects(current, chosen)`. A failed load keeps the current
@@ -3676,6 +3804,27 @@ impl RubricApp {
             if i.modifiers.command && i.key_pressed(egui::Key::I) {
                 self.import_pdf_dialog();
             }
+            // Find bar (v0.8.12 P2): Ctrl+F / Cmd+F toggles the overlay and
+            // focuses the query. F3 / Shift+F3 step to the next / previous
+            // match. Enter (when the bar is open and not editing elsewhere)
+            // steps forward, Shift+Enter steps back. All gated by `wants_kb`
+            // so they never fire while typing in another field.
+            if i.modifiers.command && i.key_pressed(egui::Key::F) && !wants_kb {
+                self.toggle_find_bar();
+            }
+            if i.key_pressed(egui::Key::F3) && !wants_kb {
+                self.jump_to_find_hit(false);
+            }
+            if i.key_pressed(egui::Key::F3) && i.modifiers.shift && !wants_kb {
+                self.jump_to_find_hit(true);
+            }
+            if self.ui.find.visible && i.key_pressed(egui::Key::Enter) && !wants_kb {
+                if i.modifiers.shift {
+                    self.jump_to_find_hit(true);
+                } else {
+                    self.jump_to_find_hit(false);
+                }
+            }
             // Export shortcuts (v0.8.7 P2, spec R-10): Ctrl+Shift+E flattens
             // all pages (worker + progress dialog), Ctrl+Alt+E the current
             // page (sync). Both open the same rfd save dialog as the menu.
@@ -3768,7 +3917,10 @@ impl RubricApp {
                 }
             }
             if i.key_pressed(egui::Key::Escape) {
-                if self.export_job.is_some() {
+                if self.ui.find.visible {
+                    // Close the find bar and clear its state first (v0.8.12 P2).
+                    self.ui.find.reset();
+                } else if self.export_job.is_some() {
                     // Cancel the in-flight export at the next tick boundary
                     // (v0.8.7 P2, spec R-8); the dialog close + status message
                     // follow once the worker returns Cancelled.
@@ -3902,6 +4054,11 @@ impl RubricApp {
         }
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("toolbar").show(ui, |ui| self.top_bar(ui));
+        // Find-bar overlay (v0.8.12 P2): floats over the top bar as an
+        // `egui::Area`, never a new chrome band (owner directive).
+        if self.ui.find.visible {
+            crate::ui::app_topbar::draw_find_bar(self, ui);
+        }
 
         // Panel Access Bar (F-607-T4): left-edge strip listing the app's
         // panel groups. Click toggles the panel (same path as Ctrl+1..3);
@@ -7283,6 +7440,116 @@ mod kittest_tests {
             app.ui.current_page, 2,
             "999 clamps to the last page (3 of 3)"
         );
+    }
+
+    /// Find bar (v0.8.12 P2): Ctrl+F toggles the overlay, the query field is
+    /// queryable by its accessible name "Find", and the prev/next/close
+    /// buttons carry their accessible names. No document is open, so the hit
+    /// counter stays blank; the bar still operates and closes via Escape.
+    #[test]
+    fn find_bar_toggles_and_exposes_accessible_controls() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        // The find bar is closed initially: its controls are absent.
+        assert!(
+            harness.query_all(By::new().label("Find")).next().is_none(),
+            "find bar must be closed at startup"
+        );
+
+        // Ctrl+F opens it (request_focus is set; the field is queryable).
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::F);
+        harness.run_steps(2);
+        assert!(
+            harness.query_all(By::new().label("Find")).next().is_some(),
+            "Ctrl+F must open the find bar with a queryable 'Find' field"
+        );
+        // Prev / next / close controls are all present and labelled.
+        assert!(
+            harness
+                .query_all(By::new().label("Previous match"))
+                .next()
+                .is_some(),
+            "prev match button must be queryable"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Next match"))
+                .next()
+                .is_some(),
+            "next match button must be queryable"
+        );
+        assert!(
+            harness
+                .query_all(By::new().label("Close find bar"))
+                .next()
+                .is_some(),
+            "close button must be queryable"
+        );
+
+        // Escape closes the bar and clears its state.
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+        assert!(
+            harness.query_all(By::new().label("Find")).next().is_none(),
+            "Escape must close the find bar"
+        );
+        drop(harness);
+        assert!(!app.ui.find.visible, "find bar state must be closed");
+        assert!(app.ui.find.query.is_empty(), "query must be cleared");
+    }
+
+    /// Find bar (v0.8.12 P2): stepping hits wraps in both directions and the
+    /// active index stays in range. Exercises `FindState` directly (no PDF
+    /// required), the unit that drives the counter and the jump.
+    #[test]
+    fn find_state_steps_wrap_both_directions() {
+        use crate::data::search::SearchHit;
+        let mut find = FindState::default();
+        find.hits = vec![
+            SearchHit {
+                page: 0,
+                line: 0,
+                char_start: 0,
+                char_end: 3,
+            },
+            SearchHit {
+                page: 1,
+                line: 0,
+                char_start: 0,
+                char_end: 3,
+            },
+            SearchHit {
+                page: 2,
+                line: 1,
+                char_start: 0,
+                char_end: 3,
+            },
+        ];
+        assert_eq!(find.total(), 3);
+
+        // Forward from the first wraps past the last back to the first.
+        find.step_next();
+        assert_eq!(find.current, 1);
+        find.step_next();
+        assert_eq!(find.current, 2);
+        find.step_next();
+        assert_eq!(find.current, 0, "forward step wraps to first");
+
+        // Backward from the first wraps to the last.
+        find.step_prev();
+        assert_eq!(find.current, 2, "backward step wraps to last");
+        find.step_prev();
+        assert_eq!(find.current, 1);
+
+        // reset clears everything.
+        find.reset();
+        assert!(!find.visible);
+        assert!(find.query.is_empty());
+        assert!(find.hits.is_empty());
+        assert_eq!(find.current, 0);
     }
 }
 
