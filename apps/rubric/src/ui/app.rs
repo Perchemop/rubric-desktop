@@ -3070,7 +3070,8 @@ impl RubricApp {
 
     /// Jump to the page of the active find hit (v0.8.12 P2). Steps first
     /// (wrapping), then jumps. Returns `true` when there was at least one
-    /// match to jump to. Canvas centring on the hit rect is deferred to P3.
+    /// match to jump to. P3 paints the matched rects on the page once the
+    /// jump lands; canvas centring on the rect is still not done.
     pub(crate) fn jump_to_find_hit(&mut self, backwards: bool) -> bool {
         if self.ui.find.hits.is_empty() {
             return false;
