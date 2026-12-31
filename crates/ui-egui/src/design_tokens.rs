@@ -160,6 +160,8 @@ pub mod light {
     pub const WINDOW: Color = Color::from_rgb(252, 252, 253);
     /// Extreme background (page area far from chrome).
     pub const EXTREME_BG: Color = Color::from_rgb(220, 225, 240);
+    /// Highlight fill colour (find-highlight).
+    pub const HIGHLIGHT_FILL: Color = Color::from_rgb(192, 96, 40);
     /// Body text colour.
     pub const BODY_TEXT: Color = Color::from_rgb(32, 34, 48);
     /// Secondary/ muted text colour.
@@ -208,6 +210,8 @@ pub mod dark {
     pub const WINDOW: Color = Color::from_rgb(20, 23, 43);
     /// Extreme background (page area far from chrome).
     pub const EXTREME_BG: Color = Color::from_rgb(38, 43, 72);
+    /// Highlight fill colour (find-highlight).
+    pub const HIGHLIGHT_FILL: Color = Color::from_rgb(192, 96, 40);
     /// Body text colour.
     pub const BODY_TEXT: Color = Color::from_rgb(232, 234, 242);
     /// Secondary/ muted text colour.
