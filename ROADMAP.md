@@ -30,6 +30,49 @@ in `PROGRESS.md`.
 
 ## Milestones
 
+### v0.8.12 - Text search / find bar (gap #9, final slice)
+
+Search train (inline spec: this entry is the requirements doc; the old
+`docs/specs/` tree was retired in the post-v0.8.11 cleanup, PR #409, so
+this entry carries its own requirements). Closes the last open item of
+ranked gap #9: PDFium per-character text extraction and rotated-page
+anchoring shipped 2026-12-06, and glyph-range anchoring is proven; what
+remains is finding text. A reviewer searching a 400-page set today has
+no way to locate a term without reading pages.
+
+- [ ] **P1**: search index - `data/search.rs`: build a per-document,
+      per-page match index from the existing extracted text cache
+      (line cache, real per-char boxes), case-insensitive substring
+      query returning `(page, line, char-range)` hits in page order;
+      pure domain, unit-tested without a window
+- [ ] **P2**: find bar UI - `Ctrl+F` (and Edit menu) opens a find bar in
+      the top bar; query field, match counter ("3 of 42", honest
+      "No matches"), Next/Prev buttons + Enter/Shift+Enter, Escape
+      closes and restores focus; jumping reuses `jump_to_page` and
+      centres the canvas on the hit rect
+- [ ] **P3**: hit highlight - paint matched rects on the visible page
+      via the existing highlight paint path with theme colours only
+      (no hard-coded RGB; a11y-contrast CI gate), cleared when the bar
+      closes
+- [ ] **P4**: a11y + tests - AccessKit labels on find bar controls
+      (name "Find", "Next match", "Previous match"), kittest coverage
+      for open/close/navigate flow, contrast proof for the highlight
+      colour in both themes
+- [ ] **P5**: docs slice - CHANGELOG 0.8.12, USER_GUIDE "Finding text"
+      paragraph, this roadmap entry
+- [ ] **P6**: release - version bump, dated CHANGELOG, measured tokens,
+      tag `v0.8.12`, release notes with a captured screenshot of the
+      find bar with a hit highlighted, post-release sweep
+
+Not in scope (explicitly deferred, do not silently pull in):
+
+- Regex or whole-word toggles, match-case toggle (add in v0.9+ if wanted)
+- Search across markup comment text (PDF text only for now)
+- Symbol auto-count (still "proposals only, never silent commits")
+- MCP takeoff bridge (blocked pending owner decision)
+
+---
+
 ### v0.8.11 - First-run palette + navigation chrome (gap #15)
 
 Chrome train (spec `docs/specs/v0.8.11-release.spec.md`): typed
