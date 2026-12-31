@@ -17,7 +17,6 @@ pub mod canvas;
 pub mod canvas_draw;
 pub mod canvas_geom;
 pub mod canvas_hit;
-pub mod dock_strip;
 pub mod floating_panel;
 pub mod icon_button;
 pub mod icons;

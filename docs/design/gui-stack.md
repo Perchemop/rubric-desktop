@@ -26,7 +26,7 @@ Panel-based desktop shell, no docking framework dependency:
 - `app_bottom_panel.rs` / `app_quantities.rs` — bottom tabbed panel (incl. Quantities tab, persisted selection)
 - `canvas.rs`, `canvas_draw.rs`, `canvas_geom.rs`, `canvas_hit.rs` — central canvas
 - `app_status.rs` — status bar
-- `dock_strip.rs` — panel docking strip (F-607)
+- `panel_access_bar.rs` — panel access bar; dragging an entry starts a dock drag (F-607)
 
 ## Theme / tokens
 
