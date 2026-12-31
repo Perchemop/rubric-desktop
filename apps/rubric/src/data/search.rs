@@ -261,31 +261,27 @@ mod tests {
         ];
 
         // Search "o" should find matches on all 3 pages
-        // page 0 "Hello World": o, o, o = 3 hits
+        // page 0 "Hello World": o, o = 2 hits
         // page 1 "Foo Bar Baz": o, o = 2 hits
-        // page 2 "Delta Echo": o, o = 2 hits
+        // page 2 "Delta Echo": o = 1 hit
         let hits = search_pages(pages, "o");
         assert_eq!(
             hits.len(),
-            7,
-            "should find 7 matches for 'o' across 3 pages"
+            5,
+            "should find 5 matches for 'o' across 3 pages"
         );
         // Check page order: page 0 first, then page 1, then page 2
         assert_eq!(hits[0].page, 0);
         assert_eq!(hits[1].page, 0);
-        assert_eq!(hits[2].page, 0);
+        assert_eq!(hits[2].page, 1);
         assert_eq!(hits[3].page, 1);
-        assert_eq!(hits[4].page, 1);
-        assert_eq!(hits[5].page, 2);
-        assert_eq!(hits[6].page, 2);
+        assert_eq!(hits[4].page, 2);
         // Check line indices within each page
-        assert_eq!(hits[0].line, 0); // page 0, line 0
-        assert_eq!(hits[1].line, 0); // page 0, line 0 (second 'o' in "World")
-        assert_eq!(hits[2].line, 0); // page 0, line 0 (third 'o')
-        assert_eq!(hits[3].line, 0); // page 1, line 0
-        assert_eq!(hits[4].line, 0); // page 1, line 0 (second 'o' in "Foo")
-        assert_eq!(hits[5].line, 0); // page 2, line 0
-        assert_eq!(hits[6].line, 0); // page 2, line 0 (second 'o' in "Echo")
+        assert_eq!(hits[0].line, 0); // page 0, line 0 ("Hello")
+        assert_eq!(hits[1].line, 0); // page 0, line 0 ("World")
+        assert_eq!(hits[2].line, 0); // page 1, line 0 ("Foo" first o)
+        assert_eq!(hits[3].line, 0); // page 1, line 0 ("Foo" second o)
+        assert_eq!(hits[4].line, 0); // page 2, line 0 ("Echo")
     }
 
     #[test]
