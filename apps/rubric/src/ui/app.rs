@@ -2300,6 +2300,41 @@ impl RubricApp {
                     }
                 });
             });
+        fn draw_find_bar_overlay(&mut self, ctx: &egui::Context) {
+            let Some(find_state) = self.ui.find_state.as_ref() else {
+                return;
+            };
+            if !find_state.visible {
+                return;
+            }
+            egui::Window::new("Find")
+                .open(&mut find_state.visible)
+                .fixed_size(egui::vec2(400.0, 40.0))
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Find:");
+                        ui.text_edit_singleline(&mut find_state.query);
+                        if ui.button("Close").clicked() {
+                            find_state.reset();
+                        }
+                    });
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if ui.button("Previous").clicked() {
+                            find_state.prev_hit();
+                        }
+                        ui.label(format!(
+                            "{} / {}",
+                            find_state.current_hit_idx + 1,
+                            find_state.hits.len()
+                        ));
+                        if ui.button("Next").clicked() {
+                            find_state.next_hit();
+                        }
+                    });
+                });
+        }
         if !open || cancelled {
             self.cancel_calibration();
         } else if apply {
