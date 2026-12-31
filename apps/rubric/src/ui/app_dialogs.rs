@@ -898,7 +898,7 @@ pub(crate) fn draw_takeoff_dialog(app: &mut RubricApp, ctx: &egui::Context) {
                     }
                     if ui.button("Cancel").clicked() {
                         state.show_delete_confirm = false;
-                        app.ui.takeoff_dialog = Some(state);
+                        app.ui.takeoff_dialog = Some(state.clone());
                     }
                 });
             });
