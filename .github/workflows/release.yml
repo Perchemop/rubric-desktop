@@ -170,13 +170,13 @@ jobs:
       - name: Fetch PDFium runtime (find-bar capture binds to it at run time)
         run: |
           curl -fsSL -o /tmp/pdfium.tgz "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7881/pdfium-mac-univ.tgz"
-          mkdir -p "$HOME/pdfium"
-          tar -xzf /tmp/pdfium.tgz -C "$HOME/pdfium"
+          mkdir -p "${RUNNER_TEMP}/pdfium"
+          tar -xzf /tmp/pdfium.tgz -C "${RUNNER_TEMP}/pdfium"
       - name: Capture release screenshots (ignored kittest test)
         run: cargo test -p rubric --test release_screenshot_capture -- --ignored --nocapture
         env:
           RUBRIC_SCREENSHOT_DIR: "${{ github.workspace }}/release-screenshots"
-          RUBRIC_PDFIUM_PATH: "$HOME/pdfium/lib"
+          RUBRIC_PDFIUM_PATH: "${{ runner.temp }}/pdfium/lib"
       - name: Upload release screenshots
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
