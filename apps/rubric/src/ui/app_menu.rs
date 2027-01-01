@@ -298,6 +298,11 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 app.select_all_on_page();
                 ui.close();
             }
+            // Find... (open find bar, same as Ctrl+F / Cmd+F)
+            if crate::ui::app::menu_shortcut_button(ui, "Find...", "Ctrl+F") {
+                app.toggle_find_bar();
+                ui.close();
+            }
             ui.separator();
             // Find... entry opening the find bar (same action as Ctrl+F / Cmd+F)
             if crate::ui::app::menu_shortcut_button(ui, "Find...", "Ctrl+F") {

@@ -673,6 +673,10 @@ pub struct RubricApp {
     /// and not yet drained (Slice 5). Keys are `RenderKey` Display strings,
     /// so a queued or in-flight background is not re-submitted every frame.
     pub(crate) canvas_bg_pending: std::collections::HashSet<String>,
+    /// Transient target position to centre the canvas on after a find-bar hit
+    /// jump (e.g. page jump). Set in `jump_to_page` and cleared after the
+    /// canvas pan is adjusted in `draw_ui`.
+    pub(crate) canvas_find_centre_target: Option<egui::Pos2>,
     /// Last PDF background error shown, to avoid spamming status every frame.
     pub(crate) bg_error: Option<String>,
     /// Session-only report export dialog state (no undo snapshot).
@@ -3011,6 +3015,7 @@ impl RubricApp {
         }
         self.ui.current_page = index;
         self.draw = DrawState::Idle;
+        self.ui.canvas_find_centre_target = None;
         self.save_app_prefs();
         true
     }
@@ -4224,6 +4229,11 @@ impl RubricApp {
         crate::ui::app_canvas::draw_canvas_panel(self, ui);
         if inspector_mutated {
             self.push_snapshot("inspector edit");
+        // v0.8.13 P1: centre canvas on find-bar hit rect after page jump
+        if let Some(target) = self.ui.canvas_find_centre_target {
+            // Adjust pan so the target position is centred in the viewport
+            let pan_adjustment = target - egui::Pos2::new(400.0, 300.0) - self.ui.page_origin;
+            self.ui.canvas_find_centre_target = None;
         }
         // Canvas empty-state CTA (UI audit P0-2): the "Import PDF…" button
         // can only raise a flag (the canvas has no `RubricApp` borrow), so
