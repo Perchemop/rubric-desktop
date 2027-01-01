@@ -30,6 +30,46 @@ in `PROGRESS.md`.
 
 ## Milestones
 
+### v0.8.13 - Shell subtraction + find-bar centring (design-audit sprint 1)
+
+First train after the ranked-gap list closed (gaps #1-#15 all shipped
+through v0.8.12). This train is design-driven, from the 31/12/2026
+audit (48/100 paid-tool feel). Owner-recommended order: defects first,
+then shell subtraction. Inline spec: this entry carries its own
+requirements (docs/specs/ retired, PR #409).
+
+- [ ] **P1**: find-bar centring + Edit-menu entry - close the two honest
+      gaps left open by v0.8.12 P2 (noted in that entry): stepping to a
+      hit centres the canvas on the hit rect (not just the page), and
+      `Ctrl+F` gets an Edit-menu entry alongside the keyboard shortcut.
+      kittest: step-to-hit centres rect; menu entry opens the bar.
+- [ ] **P2**: shell subtraction - merge Quick Access into the Main
+      Toolbar (they duplicate each other), give CommandButton real
+      hover/active/disabled states, add toolbar overflow (no clipping at
+      narrow widths), and make the status bar reflect real state.
+      Snapshot baselines updated in the same PR.
+- [ ] **P3**: designed empty state - replace the stale
+      `shell_empty_state` baseline (identical SHA since v0.7.0,
+      unthemed, v0.7.0 status bar) with a designed empty state; welcome
+      panel from v0.8.11 P2 is the starting point.
+- [ ] **P4**: a11y + tests - contrast proof for any new colour roles
+      (a11y-contrast CI gate), AccessKit names on new/changed controls,
+      kittest coverage for the shell changes.
+- [ ] **P5**: docs slice - CHANGELOG 0.8.13, ROADMAP entry, USER_GUIDE
+      shell-section updates, README feature list if claims change.
+- [ ] **P6**: release - version bump, dated CHANGELOG, measured tokens,
+      tag `v0.8.13`, release notes with a captured screenshot of the
+      slimmed shell, post-release sweep.
+
+Not in scope (deferred, do not silently pull in):
+
+- Sprint 2 panels/tables (Inspector scroll, Quantities table) - v0.8.14+
+- Sprint 3 design-system enforcement (colour-literal sweep, font loading)
+- Save Profile trust defect and takeoff confirm - already fixed in the
+  audit-driven PRs (#419/#413 era); verify, do not re-open.
+
+---
+
 ### v0.8.12 - Text search / find bar (gap #9, final slice)
 
 Search train (inline spec: this entry is the requirements doc; the old
