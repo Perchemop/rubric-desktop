@@ -58,11 +58,21 @@ jobs:
             echo "self-test: personal-data scan missed a planted leak" >&2; exit 1
           fi
           printf 'ok /home/runner/x\n' > "$tmp/pkg/readme.txt"
-          tar -czf "$tmp/dist/clean.tar.gz" -C "$tmp/pkg" .
-          bash scripts/scan-release-assets.sh "$tmp/dist" >/dev/null
-          printf 'bad %s/leaky-user/x\n' "$p" > "$tmp/pkg/readme.txt"
-          tar -czf "$tmp/dist/leak.tar.gz" -C "$tmp/pkg" .
-          if bash scripts/scan-release-assets.sh "$tmp/dist" >/dev/null; then
+          # Windows binaries embed the CI runner home in 8.3 short-name form
+          # (the RUNNER~1 token under the Windows Users root). That must stay
+          # permitted, or the release publish step fails on a clean build. The
+          # scanner greps both the extracted tree and the raw dist dir, so each
+          # case gets a fresh tmp root; reusing one dir lets a stale archive
+          # leak into the next.
+          run_case() {
+            local root="$1" content="$2"
+            rm -rf "$root"; mkdir -p "$root/pkg" "$root/dist"
+            printf '%b\n' "$content" > "$root/pkg/readme.txt"
+            tar -czf "$root/dist/asset.tar.gz" -C "$root/pkg" .
+            bash scripts/scan-release-assets.sh "$root/dist" >/dev/null
+          }
+          run_case "$tmp/case-clean" 'C:\\Users\\RUNNER~1\\CARGO~1\\registry\\key\\x'
+          if run_case "$tmp/case-leak" "bad $p/leaky-user/x" 2>/dev/null; then
             echo "self-test: release-asset scan missed a planted leak" >&2; exit 1
           fi
           echo "scanner self-test: ok"
