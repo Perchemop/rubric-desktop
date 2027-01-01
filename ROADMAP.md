@@ -75,9 +75,9 @@ no way to locate a term without reading pages.
       (name "Find", "Next match", "Previous match"), kittest coverage
       for open/close/navigate flow, contrast proof for the highlight
       colour in both themes
-- [ ] **P5**: docs slice - CHANGELOG 0.8.12, USER_GUIDE "Finding text"
+- [x] **P5**: docs slice - CHANGELOG 0.8.12, USER_GUIDE "Finding text"
       paragraph, this roadmap entry
-- [ ] **P6**: release - version bump, dated CHANGELOG, measured tokens,
+- [x] **P6**: release - version bump, dated CHANGELOG, measured tokens,
       tag `v0.8.12`, release notes with a captured screenshot of the
       find bar with a hit highlighted, post-release sweep
 
