@@ -65,6 +65,7 @@ v0.8.4 publish 2026-12-16T10:34:30Z -> v0.8.5 publish 2026-12-17T10:29:21Z).
 || v0.8.9 | 2026-12-21 | 22_691_137 | 1_367_943_334 | PDF summary report (gap #10). Measured via `scripts/measure-token-usage.py 0.8.9`, window v0.8.8 publish 2026-12-20T09:29:36Z -> 2026-12-21T09:40:20Z (excludes release-notes work), project sessions (coordinator + jaguar + lizard + monkey + gorilla). Release published 2026-12-21T10:10:51Z. |
 || v0.8.10 | 2026-12-22 | 198_380_102 | 1_600_381_557 | On-page live legend markup (gap #11). Measured via `scripts/measure-token-usage.py 0.8.10`, window v0.8.9 publish 2026-12-21T10:10:51Z -> 2026-12-22T11:55:08Z, project sessions (coordinator + elephant + rhino + hippo + boar). |
 || v0.8.11 | 2026-12-31 | 546_381_299 | 2_201_656_599 | First-run palette + navigation chrome (gap #15). Measured via `scripts/measure-token-usage.py 0.8.11`, window v0.8.10 publish 2026-12-26T09:07:38Z -> v0.8.11 publish 2026-12-31T01:09:18Z, project sessions (coordinator + train workers). |
+|| v0.8.12 | 2027-01-01 | 209_499_400 | 2_413_978_940 | Text search / find bar (gap #9, final slice). Measured via `scripts/measure-token-usage.py 0.8.12`, window v0.8.11 publish 2026-12-31T01:09:18Z -> 2027-01-01T10:55:00Z, project sessions (coordinator + train workers). |
 
 Ledger updated 2026-12-21: v0.8.7/v0.8.8/v0.8.9 rows backfilled from the published release-notes token
 blocks; v0.8.9 measured with the standard window rule (previous publish -> measurement, excluding the
