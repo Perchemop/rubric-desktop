@@ -59,10 +59,11 @@ jobs:
           fi
           printf 'ok /home/runner/x\n' > "$tmp/pkg/readme.txt"
           # Windows binaries embed the CI runner home in 8.3 short-name form
-          # (C:\Users\RUNNER~1\CARGO~1\...). That must stay permitted, or the
-          # release publish step fails on a clean build. The scanner greps both
-          # the extracted tree and the raw dist dir, so each case gets a fresh
-          # tmp root; reusing one dir lets a stale archive leak into the next.
+          # (the RUNNER~1 token under the Windows Users root). That must stay
+          # permitted, or the release publish step fails on a clean build. The
+          # scanner greps both the extracted tree and the raw dist dir, so each
+          # case gets a fresh tmp root; reusing one dir lets a stale archive
+          # leak into the next.
           run_case() {
             local root="$1" content="$2"
             rm -rf "$root"; mkdir -p "$root/pkg" "$root/dist"
