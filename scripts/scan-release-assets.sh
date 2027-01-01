@@ -26,8 +26,13 @@ done < <(find "$root" -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.t
 # path (so the runner allowance anchors correctly and a binary hit does not dump
 # a whole file); `-a` is deliberate because a compiled binary can embed the
 # build machine's home path, which `-I` would skip.
-HOME_RE='/home/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+|C:\\Users\\[A-Za-z0-9_.-]+'
-HOME_ALLOW='(/home/runner|/Users/runner|C:\\Users\\runner|C:\\Users\\runneradmin)$'
+#
+# The username class includes `~` because a Windows binary can embed the 8.3
+# short-name form of the CI runner home (`C:\Users\RUNNER~1\CARGO~1\...`),
+# which denotes the same permitted `runner`/`cargo` accounts in long form. The
+# allow-list mirrors that with the matching 8.3 tokens.
+HOME_RE='/home/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+|C:\\Users\\[A-Za-z0-9_.~-]+'
+HOME_ALLOW='(/home/runner|/Users/runner|C:\\Users\\runner|C:\\Users\\runneradmin|C:\\Users\\RUNNER~1|C:\\Users\\RUNNERADMIN~1)$'
 hits="$(
     grep -rHnaoE "$HOME_RE" "$tmp" "$root" 2>/dev/null | grep -vE "$HOME_ALLOW" || true
 )"
