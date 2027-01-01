@@ -60,7 +60,18 @@ yanked = "deny"
 # transitive zbus 5.19.0 in the same accessibility-only stack, so neither is
 # reachable without the same upstream accesskit/eframe bump that blocks 0724.
 # Ignored together with 0724 for the same reason; revisit on the same trigger.
-ignore = ["RUSTSEC-2026-0543", "RUSTSEC-2026-0724", "RUSTSEC-2026-0740", "RUSTSEC-2026-0741"]
+# RUSTSEC-2026-0752 (zbus): same family, issued 2027-01-01. A service that
+# registers/unregisters objects while answering calls can deadlock its object
+# tree. "Only services are affected": rubric reaches zbus purely as an accesskit_unix
+# D-Bus *client*, never as a service, so the vulnerable path is not reachable.
+# Same transitive zbus 5.19.0, same accesskit/eframe blocker as 0724/0740.
+ignore = [
+    "RUSTSEC-2026-0543",
+    "RUSTSEC-2026-0724",
+    "RUSTSEC-2026-0740",
+    "RUSTSEC-2026-0741",
+    "RUSTSEC-2026-0752",
+]
 
 [sources]
 unknown-registry = "deny"
