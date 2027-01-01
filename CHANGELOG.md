@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [0.8.12] - Unreleased
+## [0.8.12] - 2026-12-31
 
 Text search / find bar (gap #9, final slice; requirements in
 ROADMAP.md, v0.8.12 entry).

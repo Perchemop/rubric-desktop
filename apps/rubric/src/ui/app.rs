@@ -8631,4 +8631,21 @@ impl RubricApp {
             total_markups,
         });
     }
+
+    /// Release-screenshot tooling (v0.8.12): open the find bar with a query
+    /// already typed, so the `#[ignore]`d capture test can photograph the
+    /// bar plus its match counter and the painted highlight in one frame.
+    /// Mirrors the `Ctrl+F` handler (`toggle_find_bar` then typing into the
+    /// query field and running the search); returns the match count so the
+    /// caller can assert the frame shows real hits rather than "No matches".
+    pub fn arm_release_find_bar(&mut self, query: &str) -> usize {
+        self.ui.find.visible = true;
+        self.ui.find_focus = true;
+        self.ui.find.query = query.to_owned();
+        let hits = self.run_find_search();
+        if hits > 0 {
+            self.jump_to_find_hit(false);
+        }
+        hits
+    }
 }

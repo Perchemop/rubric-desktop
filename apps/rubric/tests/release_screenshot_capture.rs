@@ -233,3 +233,125 @@ fn capture_release_feature_legend() {
         .expect("writing the release screenshot PNG must succeed");
     println!("release screenshot written: {}", path.display());
 }
+
+/// Assemble a minimal one-page PDF that draws `text` with the base-14
+/// Helvetica font, mirroring the hand-rolled xref discipline in
+/// `data::pdf`'s own test helpers. Used only by the find-bar capture below:
+/// the search needs a real source PDF with extractable text, and the
+/// bundled fonts have no non-ASCII glyphs, so the text stays ASCII.
+fn text_pdf_bytes(text: &str) -> Vec<u8> {
+    let stream = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources \
+         << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\n"
+            .to_string(),
+        format!(
+            "<< /Length {} >>\nstream\n{stream}\nendstream",
+            stream.len()
+        ),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+
+    let mut out = Vec::new();
+    out.extend_from_slice(b"%PDF-1.4\n");
+    let mut offsets = Vec::with_capacity(objects.len());
+    for (index, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n{}\nendobj\n", index + 1, body).as_bytes());
+    }
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
+    out.extend_from_slice(b"0000000000 65535 f \n");
+    for offset in offsets {
+        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    out
+}
+
+/// Find bar (v0.8.12): capture the bar with a live match counter and the
+/// painted hit highlight in one frame, for the v0.8.12 release notes.
+///
+/// Real hits need a real source PDF and a text-extraction backend, so this
+/// test skips (without failing) when PDFium is not provisioned or when the
+/// source PDF yields no matches; the release-notes screenshot step then
+/// reports honestly instead of embedding a "No matches" frame.
+#[ignore]
+#[test]
+fn capture_release_feature_find_bar() {
+    let dir = screenshot_dir();
+    std::fs::create_dir_all(&dir).expect("screenshot output dir must be creatable");
+    let pdf_path = dir.join("release-find-source.pdf");
+    std::fs::write(&pdf_path, text_pdf_bytes("Exhibit A - load bearing wall"))
+        .expect("writing the find-bar source PDF must succeed");
+
+    let page_sizes = match rubric::data::read_pdf_info(&pdf_path) {
+        Ok(info) => info.page_sizes,
+        Err(err) => {
+            println!(
+                "SKIP: cannot read the find-bar source PDF ({err}); \
+                 set RUBRIC_PDFIUM_PATH to capture this screenshot"
+            );
+            return;
+        }
+    };
+
+    let ctx = egui::Context::default();
+    let mut app = rubric::RubricApp::new_headless(&ctx, None);
+    app.install_release_screenshot_project(rubric::Project::from_pdf(
+        "Find Bar Screenshot",
+        pdf_path.to_string_lossy().as_ref(),
+        &page_sizes,
+    ));
+
+    let hits = app.arm_release_find_bar("load bearing");
+    if hits == 0 {
+        println!(
+            "SKIP: the source PDF yielded no matches for 'load bearing'; \
+             not capturing a frame that would read 'No matches'"
+        );
+        return;
+    }
+
+    let mut harness = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1100.0, 720.0))
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .build_ui(|ui| {
+            app.run_logic(ui.ctx());
+            app.draw_ui(ui);
+        });
+    harness.run_steps(2);
+
+    // The bar must actually be on screen before we capture it.
+    assert!(
+        harness
+            .query_all(egui_kittest::kittest::By::new().label("Find"))
+            .next()
+            .is_some(),
+        "the find bar must be visible in the captured frame"
+    );
+    harness.remove_cursor();
+    harness.run_steps(1);
+
+    let image = harness
+        .render()
+        .expect("harness render must succeed for screenshot capture");
+
+    let path = dir.join("release-feature-find-bar.png");
+    image
+        .save(&path)
+        .expect("writing the release screenshot PNG must succeed");
+    println!(
+        "release screenshot written: {} ({hits} matches)",
+        path.display()
+    );
+}
