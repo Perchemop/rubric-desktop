@@ -8205,7 +8205,6 @@ mod docs_screenshots {
     }
 }
 
-
 #[cfg(all(test, unix))]
 mod portable_install_tests {
     //! Portable self-replace wiring tests (Linux slice): layout detection
