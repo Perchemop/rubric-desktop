@@ -90,6 +90,15 @@ PROJECT_SESSIONS = {
     "session_goat_1798580712189_0a2d4786c0b915b6",
     "session_frog_1798580621031_1632b3feaabfb7e9",
     "session_crab_1798545011427_07015a9febafff3d",
+    # v0.8.13 train (window 2027-01-01T10:55:00Z -> TODO end bound at publish time).
+    "session_shark_1798846092192_377e42b9f37e1827",
+    "session_herb_1798847111256_1ce54aa6a267bf64",
+    "session_ant_1798859696989_4161c12b182d2a4c",
+    "session_bat_1798859889532_02171048b9da1421",
+    "session_bird_1798860823586_e75996ad26c47f6d",
+    "session_bug_1798861009110_cc602c9f413dc120",
+    "session_cat_1798865262611_1477eea181a4b375",
+    "session_chicken_1798865279273_3a7cc94c4db2d8ea",
 }
 
 DEFAULT_SESSIONS_DIR = os.path.expanduser("~/.jcode/sessions")
@@ -109,6 +118,8 @@ RELEASE_WINDOWS = {
     "0.8.11": ("2026-12-26T09:07:38Z", "2026-12-31T01:09:18Z"),
     # v0.8.12 train (window 2026-12-31T01:09:18Z -> TODO end bound at publish time).
     "0.8.12": ("2026-12-31T01:09:18Z", "2027-01-01T10:55:00Z"),
+    # v0.8.13 train (window 2027-01-01T10:55:00Z -> TODO end bound at publish time).
+    "0.8.13": ("2027-01-01T10:55:00Z", "TODO end bound at publish time"),
 }
 
 
