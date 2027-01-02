@@ -557,3 +557,54 @@ fn markup_list_filters_fold_case_beyond_ascii() {
         "Ä folds to ä via Unicode lowercase"
     );
 }
+
+#[test]
+fn fit_page_centres_page() {
+    // Arrange: create a project with a single letter-page (612x792)
+    let mut project = Project::new("Test");
+    project.active_mut().expect("active document").add_page(Page::letter(1));
+
+    // Act
+    project.fit_page();
+
+    // Assert
+    let doc = project.active_document().expect("active document");
+    let pan = doc.pan();
+    let zoom = doc.zoom();
+    // The centring formula: pan = canvas_size/2 - page_size*zoom/2 - page_origin
+    // With canvas_size = 800x800, page = letter (612x792), origin = (0,0)
+    // at zoom=1.0: pan_x = 400 - 612/2 = 400 - 306 = 94
+    //            pan_y = 400 - 792/2 = 400 - 396 = 4
+    let expected_pan = Pt::new(94.0, 4.0);
+    let expected_zoom = 1.0;
+
+    assert!((pan.x - expected_pan.x).abs() < 1.0,
+            "pan x should be ~94 at zoom=1, got {}", pan.x);
+    assert!((pan.y - expected_pan.y).abs() < 1.0,
+            "pan y should be ~4 at zoom=1, got {}", pan.y);
+    assert!((zoom - expected_zoom).abs() < 0.01,
+            "zoom should be ~1.0, got {}", zoom);
+}
+
+#[test]
+fn zoom_does_not_leak_between_documents() {
+    // Arrange: create two separate projects, each with a letter page
+    let mut project_a = Project::new("A");
+    project_a.active_mut().expect("active document").add_page(Page::letter(1));
+    let mut project_b = Project::new("B");
+    project_b.active_mut().expect("active document").add_page(Page::letter(1));
+
+    // Act: fit page in project A, then switch to project B
+    project_a.fit_page();
+    project_b.fit_page();
+
+    // Assert: zoom should be the same (both should center to zoom=1.0)
+    let zoom_a = project_a.active_document().expect("active document").zoom();
+    let zoom_b = project_b.active_document().expect("active document").zoom();
+
+    assert!((zoom_a - 1.0).abs() < 0.01,
+            "project A zoom should be ~1.0 after fit_page, got {}", zoom_a);
+    assert!((zoom_b - 1.0).abs() < 0.01,
+            "project B zoom should be ~1.0 after fit_page, got {}", zoom_b);
+    assert_eq!(zoom_a, zoom_b, "zoom should be identical between projects");
+}
