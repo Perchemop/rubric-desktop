@@ -3069,9 +3069,9 @@ impl RubricApp {
     }
 
     /// Jump to the page of the active find hit (v0.8.12 P2). Steps first
-    /// (wrapping), then jumps. Returns `true` when there was at least one
-    /// match to jump to. P3 paints the matched rects on the page once the
-    /// jump lands; canvas centring on the rect is still not done.
+    /// (wrapping), then jumps and centres the canvas on the hit rect (v0.8.13
+    /// P1). Returns `true` when there was at least one match to jump to.
+    /// P3 paints the matched rects on the page once the jump lands.
     pub(crate) fn jump_to_find_hit(&mut self, backwards: bool) -> bool {
         if self.ui.find.hits.is_empty() {
             return false;
@@ -3082,7 +3082,42 @@ impl RubricApp {
             self.ui.find.step_next();
         }
         let page = self.ui.find.hits[self.ui.find.current].page;
-        self.jump_to_page(page)
+        self.jump_to_page(page);
+        self.centre_canvas_on_active_hit();
+        true
+    }
+
+    /// Centre the canvas on the active find hit's rect (v0.8.13 P1). Computes
+    /// the pan that puts the rect centre at the canvas centre, honouring page
+    /// rotation via the same quarter-turn mapping as `to_screen_rotated`.
+    /// No-op when the active hit has no usable rect (line without char boxes)
+    /// or the document/page is unavailable.
+    pub(crate) fn centre_canvas_on_active_hit(&mut self) {
+        let idx = self.ui.find.current;
+        let Some(hit) = self.ui.find.hits.get(idx).cloned() else {
+            return;
+        };
+        let Some(Some(rect)) = self.ui.find.hit_rects.get(idx).copied() else {
+            return;
+        };
+        let Some(page) = self
+            .active_doc()
+            .and_then(|d| d.pages.get(hit.page).copied())
+        else {
+            return;
+        };
+        let zoom = self.ui.zoom.max(1e-4);
+        let centre = Vec2::new(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+        let mapped = match crate::ui::canvas_geom::quarter_turns(page.rotation) {
+            1 => Vec2::new(page.height - centre.y, centre.x),
+            2 => Vec2::new(page.width - centre.x, page.height - centre.y),
+            3 => Vec2::new(centre.y, page.width - centre.x),
+            _ => centre,
+        };
+        // Pan offset that puts the mapped rect centre at the canvas centre.
+        // canvas_centre - page_origin is a pure Vec2 (the origin cancels).
+        let half = self.ui.canvas_size / 2.0;
+        self.ui.pan = half - mapped * zoom;
     }
 
     /// Toggle the find-bar overlay (v0.8.12 P2, Ctrl+F / Cmd+F). Opening
@@ -7598,6 +7633,138 @@ mod kittest_tests {
         assert!(find.hits.is_empty());
         assert!(find.hit_rects.is_empty());
         assert_eq!(find.current, 0);
+    }
+
+    /// Build an app whose single document has the given pages, bypassing the
+    /// PDF source path (centring only needs page dims + find rects).
+    fn app_with_pages(pages: Vec<crate::domain::document::Page>) -> RubricApp {
+        let ctx = egui::Context::default();
+        // Default prefs, not `new_headless`: the headless constructor reads the
+        // real `prefs.json`, which parallel kittest tests share. Seeding
+        // defaults keeps this fixture independent of whatever another test
+        // happens to have persisted (zoom, current_page, ...).
+        let mut app = RubricApp::new_with_prefs(&ctx, AppPrefs::default(), None);
+        let document = Document::new("Find centre fixture", pages);
+        app.history = History::new(Project {
+            documents: vec![document],
+            active_document: 0,
+            ..Project::new("Find centre fixture")
+        });
+        app
+    }
+
+    /// v0.8.13 P1: jumping to a find hit centres the canvas on the hit rect.
+    /// Exercises `jump_to_find_hit` -> `centre_canvas_on_active_hit` with a
+    /// hand-built hit/rect pair (no PDF needed) and asserts the real
+    /// contract: the rect's page-space centre lands on the canvas centre.
+    #[test]
+    fn jump_to_find_hit_centres_canvas_on_active_hit() {
+        use crate::domain::document::Page;
+        use crate::domain::geom::{Pt, Rect};
+        use crate::ui::canvas_geom::to_screen_rotated;
+
+        let mut app = app_with_pages(vec![Page::letter(0)]);
+        app.ui.canvas_size = vec2(800.0, 600.0);
+        app.ui.zoom = 1.5;
+        // 100x200 rect centred at (250, 300) in page space.
+        app.ui.find.hits = vec![crate::data::search::SearchHit {
+            page: 0,
+            line: 0,
+            char_start: 0,
+            char_end: 4,
+        }];
+        app.ui.find.hit_rects = vec![Some(Rect::new(200.0, 200.0, 100.0, 200.0))];
+        app.ui.find.current = 0;
+        // Start on the hit's page so `jump_to_page` is a no-op: a real page
+        // change would call `save_app_prefs` and write this fixture's zoom
+        // (1.5) into the shared `prefs.json`, corrupting parallel tests that
+        // read it. The jump still steps the hit and centres the canvas.
+        app.ui.current_page = 0;
+
+        assert!(app.jump_to_find_hit(false), "jump must report a match");
+
+        // The hit rect's page-space centre must land on the canvas centre.
+        let page = app.active_doc().expect("document").pages[0];
+        let screen = to_screen_rotated(
+            Pt::new(250.0, 300.0),
+            app.ui.pan,
+            app.ui.zoom,
+            app.ui.page_origin,
+            page.width,
+            page.height,
+            page.rotation,
+        );
+        let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+        assert!(
+            (screen - canvas_centre).length() < 0.01,
+            "hit centre must land on the canvas centre: screen {screen:?}, canvas {canvas_centre:?}"
+        );
+    }
+
+    /// v0.8.13 P1: centring honours page rotation via the same quarter-turn
+    /// mapping as `to_screen_rotated`. A 90-degree page still lands the rect
+    /// centre on the canvas centre after the jump.
+    #[test]
+    fn centre_canvas_on_active_hit_honours_page_rotation() {
+        use crate::domain::document::Page;
+        use crate::domain::geom::{Pt, Rect};
+        use crate::ui::canvas_geom::to_screen_rotated;
+
+        let mut page = Page::letter(0);
+        page.rotation = 90;
+        let mut app = app_with_pages(vec![page]);
+        app.ui.canvas_size = vec2(800.0, 600.0);
+        app.ui.find.hits = vec![crate::data::search::SearchHit {
+            page: 0,
+            line: 0,
+            char_start: 0,
+            char_end: 4,
+        }];
+        app.ui.find.hit_rects = vec![Some(Rect::new(200.0, 200.0, 100.0, 200.0))];
+        app.ui.find.current = 0;
+
+        app.centre_canvas_on_active_hit();
+
+        let page = app.active_doc().expect("document").pages[0];
+        let screen = to_screen_rotated(
+            Pt::new(250.0, 300.0),
+            app.ui.pan,
+            app.ui.zoom,
+            app.ui.page_origin,
+            page.width,
+            page.height,
+            page.rotation,
+        );
+        let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+        assert!(
+            (screen - canvas_centre).length() < 0.01,
+            "rotation must still centre the hit: screen {screen:?}, canvas {canvas_centre:?}"
+        );
+    }
+
+    /// v0.8.13 P1: centring is a no-op when there is no active hit, so a
+    /// fresh app keeps its default pan.
+    #[test]
+    fn centre_canvas_on_active_hit_is_noop_without_hits() {
+        let mut app = app_with_pages(vec![crate::domain::document::Page::letter(0)]);
+        let before = app.ui.pan;
+        app.centre_canvas_on_active_hit();
+        assert_eq!(app.ui.pan, before, "pan must not change without hits");
+    }
+
+    /// v0.8.13 P1: the Edit menu's "Find..." entry is wired to the same
+    /// `toggle_find_bar` action as Ctrl+F. Menu popups are not reachable in
+    /// headless kittest mode (see `clicking_a_tool_button_activates_the_tool`),
+    /// so this exercises the action the entry calls.
+    #[test]
+    fn edit_menu_find_entry_toggles_find_bar() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        assert!(!app.ui.find.visible, "find bar must start closed");
+        app.toggle_find_bar();
+        assert!(app.ui.find.visible, "Find... entry must open the bar");
+        app.toggle_find_bar();
+        assert!(!app.ui.find.visible, "Find... entry must close the bar");
     }
 
     /// Hit-rect resolution (v0.8.12 P3): a hit spanning several char boxes
