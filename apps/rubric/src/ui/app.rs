@@ -8198,6 +8198,54 @@ mod kittest_tests {
         );
     }
 
+    /// Issue #470: a painted frame, not a hand-set field, must record the
+    /// canvas rect and anchor the page origin to it.
+    ///
+    /// Every other geometry test on this branch seeds `UiState::canvas_rect`
+    /// through [`fake_canvas`], which reproduces what `canvas_panel` writes.
+    /// That proves the consumers are right but not that the writer runs: a
+    /// frame that never recorded the rect would still pass all of them, and
+    /// the page would keep the window-constant origin this issue is about.
+    ///
+    /// The rect is read off the canvas widget's own accessible node, so the
+    /// two sides of the comparison come from different places: one from the
+    /// layout of the frame that just painted, the other from `UiState` after
+    /// the harness was dropped. Nothing here compares a value to itself.
+    #[test]
+    fn a_painted_frame_records_the_canvas_rect_and_anchors_the_origin() {
+        use crate::domain::document::Page;
+
+        let mut app = app_with_pages(vec![Page::letter(0)]);
+        // Both fields are poisoned first: if the frame records nothing, the
+        // assertions below see these stale values and fail loudly instead of
+        // passing on whatever a previous frame happened to leave behind.
+        app.ui.canvas_rect = egui::Rect::from_min_size(egui::pos2(-999.0, -999.0), vec2(1.0, 1.0));
+        app.ui.page_origin = egui::pos2(-999.0, -999.0);
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        // Read the widget rect while the harness owns `app`.
+        let widget = harness
+            .get_by_label("Canvas — page preview and markup drawing area")
+            .rect();
+        drop(harness);
+
+        assert!(
+            widget.width() > 1.0 && widget.height() > 1.0,
+            "the canvas widget must be laid out in the frame, got {widget:?}"
+        );
+        assert!(
+            (app.ui.canvas_rect.min - widget.min).length() < 1.0,
+            "a painted frame must record the rect it painted into: {} vs {widget:?}",
+            app.ui.canvas_rect
+        );
+        assert_eq!(
+            app.ui.page_origin,
+            widget.min + egui::Vec2::splat(crate::ui::canvas_geom::CANVAS_MARGIN),
+            "the page origin must hang off the painted rect, not a window constant"
+        );
+    }
+
     /// Issue #470: every user-facing fit entry point - the View menu action,
     /// the Ctrl+0/`zf` shortcut and the context menu - runs the same fit and
     /// reports the same result, because they all funnel through `fit_page`.
