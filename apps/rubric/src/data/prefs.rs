@@ -59,10 +59,15 @@ pub fn save_prefs(prefs: &AppPrefs) -> Result<(), DataError> {
 /// Load preferences from an explicit path: missing file or any parse failure
 /// yields [`AppPrefs::default`].
 pub fn load_prefs_from<P: AsRef<Path>>(path: P) -> AppPrefs {
-    let Ok(bytes) = fs::read(path.as_ref()) else {
+    let path = path.as_ref();
+    let Ok(bytes) = fs::read(path) else {
         return AppPrefs::default();
     };
-    serde_json::from_slice(&bytes).unwrap_or_default()
+    let mut prefs: AppPrefs = serde_json::from_slice(&bytes).unwrap_or_default();
+    if prefs.sanitise() {
+        let _ = save_prefs_to(path, &prefs);
+    }
+    prefs
 }
 
 /// Save preferences to an explicit path as pretty JSON, creating the parent
