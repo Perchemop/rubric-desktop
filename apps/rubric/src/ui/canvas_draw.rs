@@ -411,7 +411,7 @@ mod tests {
     fn ruler_strips_are_drawn_only_inside_the_clip() {
         let margin = crate::ui::canvas_geom::CANVAS_MARGIN;
         let ctx = egui::Context::default();
-        let layer = egui::LayerId::new(egui::Order::MIDDLE, egui::Id::new("ruler_clip_test"));
+        let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new("ruler_clip_test"));
         // The canvas clip rect, as egui hands it to the painter.
         let painter = egui::Painter::new(
             ctx,
