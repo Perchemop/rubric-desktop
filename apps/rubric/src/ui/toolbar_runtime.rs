@@ -314,38 +314,36 @@ impl ToolbarManager {
                     clicked = Self::render_toolbar_items(ui, &cfg.items, state, active_command);
                 });
             });
-        let painter = ui.painter();
-        // Check if toolbar content overflows the available width.
-        // If the total content width exceeds the visible inner area, show a chevron.
+        // Issue #474: when the row overflows, the v0.8.14 chevron was a
+        // decorative 8px notch that read as a stray glyph and did nothing.
+        // Replace it with a real "More..." overflow menu that lists every
+        // toolbar command, so a clipped command stays reachable. The
+        // ScrollArea above still scrolls the row itself.
         let has_overflow = output.inner_rect.width() < output.content_size.x;
-        // Draw chevron indicator at the clipped edge when overflow occurs.
-        // Use a theme-aware colour so it's visible in both light and dark themes.
         if has_overflow {
-            let rect = output.inner_rect;
-            let arrow_size = 8.0;
-            let chevron_colour = ui.visuals().weak_text_color();
-            // Draw a left-pointing chevron using three lines
-            painter.line_segment(
-                [
-                    rect.right_top() - egui::vec2(arrow_size, 0.0),
-                    rect.right_top() + egui::vec2(0.0, 0.0),
-                ],
-                egui::Stroke::new(1.0, chevron_colour),
-            );
-            painter.line_segment(
-                [
-                    rect.right_top() - egui::vec2(arrow_size, 0.0),
-                    rect.right_top() - egui::vec2(0.0, arrow_size),
-                ],
-                egui::Stroke::new(1.0, chevron_colour),
-            );
-            painter.line_segment(
-                [
-                    rect.right_top() + egui::vec2(0.0, 0.0),
-                    rect.right_top() - egui::vec2(0.0, arrow_size),
-                ],
-                egui::Stroke::new(1.0, chevron_colour),
-            );
+            let mut overflow_clicked = false;
+            ui.menu_button("More...", |ui| {
+                for item in &cfg.items {
+                    if let ToolbarItem::Tool(id) = item {
+                        let label = Self::command_label(id);
+                        let enabled = !Self::command_disabled(id, state);
+                        let tooltip = Self::command_tooltip(id);
+                        let resp = ui.add_enabled(enabled, egui::Button::new(label));
+                        let was_clicked = resp.clicked();
+                        if !tooltip.is_empty() {
+                            resp.on_hover_text(tooltip);
+                        }
+                        if was_clicked {
+                            *active_command = Some(id.clone());
+                            overflow_clicked = true;
+                            ui.close();
+                        }
+                    }
+                }
+            });
+            if overflow_clicked {
+                clicked = true;
+            }
         }
         clicked
     }
