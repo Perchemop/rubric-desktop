@@ -323,26 +323,26 @@ impl ToolbarManager {
         if has_overflow {
             let rect = output.inner_rect;
             let arrow_size = 8.0;
-            let chevron_colour = ui.style().visuals().weak_text_color;
+            let chevron_colour = ui.visuals().weak_text_color();
             // Draw a left-pointing chevron using three lines
             painter.line_segment(
                 [
-                    rect.right_top() - vec2(arrow_size, 0.0),
-                    rect.right_top() + vec2(0.0, 0.0),
+                    rect.right_top() - egui::vec2(arrow_size, 0.0),
+                    rect.right_top() + egui::vec2(0.0, 0.0),
                 ],
                 egui::Stroke::new(1.0, chevron_colour),
             );
             painter.line_segment(
                 [
-                    rect.right_top() - vec2(arrow_size, 0.0),
-                    rect.right_top() - vec2(0.0, arrow_size),
+                    rect.right_top() - egui::vec2(arrow_size, 0.0),
+                    rect.right_top() - egui::vec2(0.0, arrow_size),
                 ],
                 egui::Stroke::new(1.0, chevron_colour),
             );
             painter.line_segment(
                 [
-                    rect.right_top() + vec2(0.0, 0.0),
-                    rect.right_top() - vec2(0.0, arrow_size),
+                    rect.right_top() + egui::vec2(0.0, 0.0),
+                    rect.right_top() - egui::vec2(0.0, arrow_size),
                 ],
                 egui::Stroke::new(1.0, chevron_colour),
             );
