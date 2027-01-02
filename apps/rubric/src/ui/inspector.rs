@@ -2,6 +2,8 @@
 
 use uuid::Uuid;
 
+use eframe::egui::Id;
+
 use eframe::egui::{self, ComboBox, Ui};
 
 use crate::domain::action::EditorAction;
@@ -69,6 +71,10 @@ pub(crate) fn draw_inspector(
     } else {
         InspectorMode::Properties
     };
+
+    egui::ScrollArea::vertical(Id::new("rubric_inspector_scroll"))
+        .auto_shrink(false)
+        .show(ui, |ui| {
 
     ui.heading("Inspector");
     ui.separator();

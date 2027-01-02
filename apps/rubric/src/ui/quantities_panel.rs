@@ -7,12 +7,14 @@
 //! re-implements aggregation logic; it only translates the UI controls into
 //! domain values and renders the resulting rows.
 
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui;
 use uuid::Uuid;
 
 use crate::domain::takeoff::{quantity_rows, ConditionKind, QuantityRow};
 use crate::domain::Project;
 use crate::ui::app::{StatusKind, UiState};
+
+use egui_extras::TableBuilder;
 
 /// An action requested by the quantities panel.
 ///
@@ -68,35 +70,97 @@ pub(crate) fn draw_quantities_content(
         return (action, dirty);
     }
 
-    // Quantities table header
-    ui.horizontal(|ui| {
-        ui.add_space(4.0);
-        ui.label(RichText::new("Condition").strong());
-        ui.label(RichText::new("Kind").strong());
-        ui.label(RichText::new("Items").strong());
-        ui.label(RichText::new("Quantity").strong());
-        ui.label(RichText::new("Unit").strong());
-    });
-
-    ui.separator();
-
-    // Data rows in a scroll area
-    egui::ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
+    // Quantities table using TableBuilder
+    TableBuilder::new(ui)
+        .column(egui_extras::Column::auto().resizable(true))
+        .column(egui_extras::Column::auto().resizable(true))
+        .column(egui_extras::Column::auto().resizable(true))
+        .column(egui_extras::Column::auto().resizable(true))
+        .column(egui_extras::Column::remainder().resizable(true))
+        .header(30.0, |mut header| {
+            header.col(|ui| {
+                ui.label(RichText::new("Condition").strong());
+            });
+            header.col(|ui| {
+                ui.label(RichText::new("Kind").strong());
+            });
+            header.col(|ui| {
+                ui.label(RichText::new("Items").strong());
+            });
+            header.col(|ui| {
+                ui.label(RichText::new("Quantity").strong());
+            });
+            header.col(|ui| {
+                ui.label(RichText::new("Unit").strong());
+            });
+        })
+        .body(|mut body| {
             for row in &rows {
-                if let Some(a) = draw_quantity_row(ui, project, state, row) {
-                    action = Some(a);
-                }
+                body.row(22.0, |mut row| {
+                    // Condition name cell
+                    row.col(|ui| {
+                        let is_unassigned = row.condition.id.is_nil();
+                        let selected = state.selected.contains(&row.condition.id);
+                        ui.selectable_label(selected, &row.condition.name);
+                    });
+
+                    // Kind cell
+                    row.col(|ui| {
+                        let kind_text = match row.condition.kind {
+                            ConditionKind::Linear => "Linear",
+                            ConditionKind::Area => "Area",
+                            ConditionKind::Perimeter => "Perimeter",
+                            ConditionKind::WallSurface => "Wall surface",
+                            ConditionKind::Count => "Count",
+                        };
+                        if row.condition.id.is_unassigned() {
+                            ui.add(egui::Label::new(" "));
+                        } else if ui.label(kind_text).clicked() {
+                            select_markups(project, row.condition.id, is_unassigned, state);
+                        }
+                    });
+
+                    // Item count cell
+                    row.col(|ui| {
+                        let items_text = if row.item_count == 1 {
+                            "1"
+                        } else {
+                            &format!("{}", row.item_count)
+                        };
+                        if ui.label(items_text).clicked() {
+                            select_markups(project, row.condition.id, is_unassigned, state);
+                        }
+                    });
+
+                    // Quantity with unit suffix cell
+                    row.col(|ui| {
+                        let total_str = format_quantity(row);
+                        if ui.label(total_str).clicked() {
+                            select_markups(project, row.condition.id, is_unassigned, state);
+                        }
+                    });
+
+                    // Unit column cell
+                    row.col(|ui| {
+                        let unit_name = row.unit.name();
+                        if ui.label(unit_name).clicked() {
+                            select_markups(project, row.condition.id, is_unassigned, state);
+                        }
+                    });
+                });
             }
-        });
+        })
+        .id_salt("quantities_table")
+        .striped(true)
+        .vscroll(true)
+        .sense(egui::Sense::click());
 
     (action, dirty)
 }
 
-/// Draw a single quantity row.
-///
-/// Returns an action if the row was clicked/double-clicked/Enter pressed.
+///// Draw a single quantity row.
+//
+///// Returns an action if the row was clicked/double-clicked/Enter pressed.
 fn draw_quantity_row(
     ui: &mut Ui,
     project: &Project,
