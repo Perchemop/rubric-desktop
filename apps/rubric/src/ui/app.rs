@@ -673,6 +673,9 @@ pub struct RubricApp {
     /// and not yet drained (Slice 5). Keys are `RenderKey` Display strings,
     /// so a queued or in-flight background is not re-submitted every frame.
     pub(crate) canvas_bg_pending: std::collections::HashSet<String>,
+    /// Target rect to centre the canvas on after a find-bar page jump.
+    /// Set by `jump_to_page` when stepping to a hit; cleared each frame.
+    pub(crate) canvas_find_centre_target: Option<crate::domain::geom::Rect>,
     /// Last PDF background error shown, to avoid spamming status every frame.
     pub(crate) bg_error: Option<String>,
     /// Session-only report export dialog state (no undo snapshot).
@@ -955,6 +958,7 @@ impl RubricApp {
             failed_page_textures: HashSet::new(),
             thumb_cache: pages::ThumbCache::default(),
             canvas_bg_pending: Default::default(),
+            canvas_find_centre_target: None,
             bg_error: None,
             report_export: None,
             toast: None,
@@ -3012,6 +3016,12 @@ impl RubricApp {
         self.ui.current_page = index;
         self.draw = DrawState::Idle;
         self.save_app_prefs();
+        // Centre the canvas on the hit rect after page jump (v0.8.13 P1)
+        if let Some(hit) = self.ui.find.hits.get(index) {
+            if let Some(rect) = self.ui.find.hit_rects.get(index) {
+                self.canvas_find_centre_target = Some(*rect);
+            }
+        }
         true
     }
 
