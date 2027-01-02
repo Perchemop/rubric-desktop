@@ -70,7 +70,7 @@ pub(crate) fn draw_inspector(
         InspectorMode::Properties
     };
 
-    egui::ScrollArea::vertical()
+    let output = egui::ScrollArea::vertical()
         .id_salt("rubric_inspector_scroll")
         .auto_shrink(false)
         .show(ui, |ui| {
@@ -1557,5 +1557,6 @@ pub(crate) fn draw_inspector(
                 }
             }
             committed
-        })
+        });
+    output.inner
 }
