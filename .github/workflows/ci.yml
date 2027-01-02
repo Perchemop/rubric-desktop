@@ -61,8 +61,10 @@ jobs:
       run: cargo build --release --locked
 
   # --- CADENCE-ACCESSIBILITY Phase 1: accessibility gates ---
-  # Contrast token validation: run the WCAG 2.2 AA contrast audit on all
-  # semantic colour roles across Light, Dark, HighContrastLight, HighContrastDark.
+  # Contrast validation: the WCAG contrast audit runs against the *shipped*
+  # theme palettes in the app layer (apps/rubric/src/ui/theme.rs +
+  # apps/rubric/src/domain/a11y.rs), not the duplicate design_tokens palette
+  # (removed by issue #447). Gate on the rubric lib's theme::tests.
   a11y-contrast-tests:
     runs-on: ubuntu-latest
     steps:
@@ -70,7 +72,7 @@ jobs:
     - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
     - name: Run contrast tests
-      run: cargo test -p ui-egui --test contrast_tests -- --nocapture
+      run: cargo test -p rubric --lib theme::tests -- --nocapture
 
   # kittest snapshot evidence (guide II.27.12, G4-2b): rendered PNG artefacts
   # via wgpu + snapshot features. On macOS runners a real GPU is available;
