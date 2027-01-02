@@ -303,6 +303,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             if crate::ui::app::menu_shortcut_button(ui, "Find...", "Ctrl+F") {
                 app.toggle_find_bar();
             }
+            // AccessKit: the menu button's visible label ("Find...") is
+            // registered automatically by egui; no extra widget_info needed.
             crate::ui::menu::draw_selection_commands(ui, &mut app.ui);
         });
         ui.menu_button("View", |ui| {

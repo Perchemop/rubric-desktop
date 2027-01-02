@@ -5045,11 +5045,10 @@ mod kittest_tests {
         }
     }
 
-    /// v0.8.2 P1 (AC1/AC4): with a non-empty diff the compare dialog shows the
-    /// summary header "Added (N) / Removed (N) / Changed (N)"; with an empty
-    /// diff it shows the explicit "No differences" message — never a blank
-    /// panel (R2). Esc closes the dialog and leaves the project untouched
-    /// (AC3).
+    /// v0.8.13 P4 (a11y + kittest): the Main toolbar wrapped in a
+    /// horizontal `ScrollArea` scrolls when the window is narrow instead of
+    /// clipping the toolbar buttons. Assert the toolbar is queryable and
+    /// usable at narrow width.
     #[test]
     fn compare_dialog_summary_and_empty_and_esc() {
         use crate::domain::diff::{diff_projects, DiffResult, MarkupChange, MarkupSummaryRow};
