@@ -6411,6 +6411,13 @@ mod kittest_tests {
         // extents in page units, which only holds at zoom 1.0. Pin the view
         // before the first painted frame can re-fit the page.
         pin_unit_view(&mut app);
+        // Issue #470: the canvas height also depends on which bottom tab is
+        // open (Quantities -> tall canvas, Markups List -> short canvas),
+        // which is read from prefs. The aims below need the tall canvas, so
+        // pin the tab instead of relying on whatever a previous test left in
+        // the shared prefs file.
+        app.ui.bottom_tab = crate::ui::app_bottom_panel::BottomTab::Quantities;
+        app.ui.quantities_tab_selected = true;
         (ctx, app, ids)
     }
 
@@ -7813,6 +7820,10 @@ mod kittest_tests {
     /// page-entry field and pressing Enter jumps to that page.
     #[test]
     fn typing_a_page_number_jumps_to_that_page() {
+        // Issue #470: Enter on the page field calls `jump_to_page`, which
+        // persists prefs (current_page, zoom). Hold the prefs lock and
+        // restore the file so the write cannot leak into a parallel test.
+        let _guard = PrefsGuard::new();
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
         // Three-page synthetic document (no real PDF needed): the same
@@ -7840,6 +7851,9 @@ mod kittest_tests {
     /// last page with no error noise.
     #[test]
     fn out_of_range_page_entry_clamps_to_the_last_page() {
+        // Issue #470: same prefs write as the test above (`jump_to_page`
+        // persists the clamped page); guard and restore it.
+        let _guard = PrefsGuard::new();
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
         let project = Project::from_pdf("Three pages", "fixture.pdf", &[(612.0, 792.0); 3]);

@@ -5,8 +5,7 @@
 //! directory — never inside a `.rubric.json` project file, which is
 //! shareable and must not embed machine-local choices.
 
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
@@ -58,34 +57,26 @@ pub fn save_prefs(prefs: &AppPrefs) -> Result<(), DataError> {
 }
 
 /// Load preferences from an explicit path: missing file or any parse failure
-/// yields [`AppPrefs::default`]. Loaded values are sanitised (issue #485), and
-/// if sanitising changed anything the repaired prefs are written back once so
-/// a bad value (e.g. `ui_scale: 0.0`, which panics egui before the window
-/// opens) does not survive to the next launch. A read-only config dir must
-/// still start, so a failed repair write is ignored.
+/// yields [`AppPrefs::default`].
 pub fn load_prefs_from<P: AsRef<Path>>(path: P) -> AppPrefs {
-    let path = path.as_ref();
-    let Ok(bytes) = fs::read(path) else {
+    let Ok(bytes) = fs::read(path.as_ref()) else {
         return AppPrefs::default();
     };
-    let mut prefs: AppPrefs = serde_json::from_slice(&bytes).unwrap_or_default();
-    if prefs.sanitise() {
-        let _ = save_prefs_to(path, &prefs);
-    }
-    prefs
+    serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
 /// Save preferences to an explicit path as pretty JSON, creating the parent
-/// directory when needed.
+/// directory when needed. The write is atomic (issue #459): a crash, full disk
+/// or write error leaves the previous good prefs file in place instead of a
+/// truncated one, using the same temp-sibling + sync + rename path as
+/// [`super::store::save_project`].
 pub fn save_prefs_to<P: AsRef<Path>>(path: P, prefs: &AppPrefs) -> Result<(), DataError> {
     let p = path.as_ref();
     if let Some(parent) = p.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut f = File::create(p)?;
     let json = serde_json::to_string_pretty(prefs)?;
-    f.write_all(json.as_bytes())?;
-    Ok(())
+    super::store::write_atomic(p, json.as_bytes())
 }
 
 #[cfg(test)]
@@ -206,6 +197,68 @@ mod tests {
             "kinds without an override stay empty"
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Issue #459: preferences are written atomically — no temporary file is
+    /// left behind and an existing file is replaced cleanly.
+    #[test]
+    fn save_prefs_is_atomic_and_leaves_no_temp_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "rubric_prefs_atomic_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("prefs.json");
+        let mut prefs = AppPrefs::default();
+        prefs.theme = Theme::Dark;
+        save_prefs_to(&path, &prefs).expect("save");
+        assert_eq!(load_prefs_from(&path).theme, Theme::Dark);
+        let leftovers: Vec<String> = fs::read_dir(&dir)
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "temp files left behind: {leftovers:?}"
+        );
+        // Overwriting an existing prefs file still succeeds (rename replaces).
+        prefs.theme = Theme::Light;
+        save_prefs_to(&path, &prefs).expect("overwrite");
+        assert_eq!(load_prefs_from(&path).theme, Theme::Light);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Issue #459: a failed rename must remove the temp file it created, not
+    /// leak a `.prefs.json.<uuid>.tmp` sibling beside the user's config.
+    #[test]
+    fn save_prefs_removes_the_temp_file_when_the_rename_fails() {
+        let dir = std::env::temp_dir().join(format!(
+            "rubric_prefs_rename_fail_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create test dir");
+        let target = dir.join("prefs.json");
+        fs::create_dir_all(target.join("inner")).expect("occupy target with a directory");
+        assert!(
+            save_prefs_to(&target, &AppPrefs::default()).is_err(),
+            "rename over a directory must fail"
+        );
+        let leftovers: Vec<String> = fs::read_dir(&dir)
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "temp files left behind: {leftovers:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// Issue #485: out-of-range or non-finite persisted values never reach

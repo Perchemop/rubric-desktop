@@ -83,23 +83,31 @@ pub fn save_project<P: AsRef<Path>>(project: &Project, path: P) -> Result<PathBu
     let p = path.as_ref().to_path_buf();
     ensure_dir(&p)?;
     let json = serde_json::to_string_pretty(project)?;
+    write_atomic(&p, json.as_bytes())?;
+    Ok(p)
+}
 
-    let tmp = temp_sibling(&p);
-
+/// Write `bytes` to `path` atomically: a sibling temporary file is written
+/// and synced, then renamed over the target. A crash or write error leaves the
+/// previous file intact, and every error path after the temporary file was
+/// created removes it so no `.tmp` siblings accumulate. Shared by the project
+/// store and the preference store (issue #459).
+pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), DataError> {
+    let tmp = temp_sibling(path);
     // Every error path after the temp file is created must clean it up: a
     // leaked `.name.<uuid>.tmp` sibling would otherwise accumulate forever.
     let write = (|| -> Result<(), DataError> {
         let mut f = File::create(&tmp)?;
-        f.write_all(json.as_bytes())?;
+        f.write_all(bytes)?;
         f.sync_all()?;
-        fs::rename(&tmp, &p)?;
+        fs::rename(&tmp, path)?;
         Ok(())
     })();
     if let Err(e) = write {
         let _ = fs::remove_file(&tmp);
         return Err(e);
     }
-    Ok(p)
+    Ok(())
 }
 
 /// A unique sibling path used by [`save_project`]'s atomic rename. It lives in
