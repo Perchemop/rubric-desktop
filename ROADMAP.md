@@ -52,11 +52,19 @@ requirements (docs/specs/ retired, PR #409).
       `shell_empty_state` baseline (identical SHA since v0.7.0,
       unthemed, v0.7.0 status bar) with a designed empty state; welcome
       panel from v0.8.11 P2 is the starting point.
-- [ ] **P4**: a11y + tests - contrast proof for any new colour roles
+- [x] **P4**: a11y + tests - contrast proof for any new colour roles
       (a11y-contrast CI gate), AccessKit names on new/changed controls,
-      kittest coverage for the shell changes.
-- [ ] **P5**: docs slice - CHANGELOG 0.8.13, ROADMAP entry, USER_GUIDE
+      kittest coverage for the shell changes. SHA: 94f666e.
+      **Shipped 2027-01-02, PR #440:** egui 0.38 registers accessible
+      labels automatically from visible widget labels, so the slice
+      asserts observable behaviour instead; two fabricated kittests
+      (wrong labels, find-bar queried while closed) were removed as
+      redundant with the passing P1 test.
+- [x] **P5**: docs slice - CHANGELOG 0.8.13, ROADMAP entry, USER_GUIDE
       shell-section updates, README feature list if claims change.
+      **Shipped 2027-01-02, PR #442 + #444:** CHANGELOG 0.8.13
+      section (P1-P4 bullets), ROADMAP ticks, USER_GUIDE find-bar /
+      toolbar / status-bar / empty-state updates.
 - [ ] **P6**: release - version bump, dated CHANGELOG, measured tokens,
       tag `v0.8.13`, release notes with a captured screenshot of the
       slimmed shell, post-release sweep.
