@@ -8,6 +8,32 @@ use egui::{Align, Color32, Layout, Ui};
 
 use crate::ui::app::{RubricApp, StatusKind};
 
+/// Severity colour for status/toast text, theme-aware so every non-Info kind
+/// clears WCAG AA (4.5:1) against the panel fill of its theme.
+///
+/// The colour math lives in [`severity_text_color_for`] (pure, `dark_mode`
+/// only) so it can be unit-tested without an egui context; this wrapper
+/// delegates and resolves `Info` from the live visuals.
+pub(crate) fn severity_text_color(kind: StatusKind, ui: &egui::Ui) -> Color32 {
+    match kind {
+        StatusKind::Info => ui.visuals().text_color(),
+        other => severity_text_color_for(other, ui.visuals().dark_mode),
+    }
+}
+
+/// Pure colour math for the three non-Info severity kinds, keyed on dark mode.
+pub(crate) fn severity_text_color_for(kind: StatusKind, dark_mode: bool) -> Color32 {
+    match (kind, dark_mode) {
+        (StatusKind::Success, false) => Color32::from_rgb(27, 94, 32),
+        (StatusKind::Warning, false) => Color32::from_rgb(102, 60, 0),
+        (StatusKind::Error, false) => Color32::from_rgb(183, 28, 28),
+        (StatusKind::Success, true) => Color32::from_rgb(129, 199, 132),
+        (StatusKind::Warning, true) => Color32::from_rgb(255, 213, 79),
+        (StatusKind::Error, true) => Color32::from_rgb(255, 138, 128),
+        (StatusKind::Info, _) => Color32::from_rgb(0, 0, 0),
+    }
+}
+
 pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
     let doc_title = app.active_doc().map(|d| d.title.clone());
     let page_count = app.active_doc().map(|d| d.page_count());
@@ -37,6 +63,9 @@ pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
             let plural = if sel == 1 { "" } else { "s" };
             ui.label(format!("{sel} selection{plural}"));
         }
+        // Status hint. The right cluster (page count, title, version button)
+        // is laid out with `right_to_left` below, so it reserves its own width
+        // and egui's layout clips the hint if it would otherwise overlap.
         ui.small(app.ui.hint.clone());
         if let Some(p) = app.last_page_pos {
             ui.small(format!("Cursor: {:.1},{:.1} pt", p.x, p.y));
@@ -62,30 +91,4 @@ pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
             });
         }
     });
-}
-
-/// Severity colour for status/toast text, theme-aware so every non-Info kind
-/// clears WCAG AA (4.5:1) against the panel fill of its theme.
-///
-/// The colour math lives in [`severity_text_color_for`] (pure, `dark_mode`
-/// only) so it can be unit-tested without an egui context; this wrapper
-/// delegates and resolves `Info` from the live visuals.
-pub(crate) fn severity_text_color(kind: StatusKind, ui: &egui::Ui) -> Color32 {
-    match kind {
-        StatusKind::Info => ui.visuals().text_color(),
-        other => severity_text_color_for(other, ui.visuals().dark_mode),
-    }
-}
-
-/// Pure colour math for the three non-Info severity kinds, keyed on dark mode.
-pub(crate) fn severity_text_color_for(kind: StatusKind, dark_mode: bool) -> Color32 {
-    match (kind, dark_mode) {
-        (StatusKind::Success, false) => Color32::from_rgb(27, 94, 32),
-        (StatusKind::Warning, false) => Color32::from_rgb(102, 60, 0),
-        (StatusKind::Error, false) => Color32::from_rgb(183, 28, 28),
-        (StatusKind::Success, true) => Color32::from_rgb(129, 199, 132),
-        (StatusKind::Warning, true) => Color32::from_rgb(255, 213, 79),
-        (StatusKind::Error, true) => Color32::from_rgb(255, 138, 128),
-        (StatusKind::Info, _) => Color32::from_rgb(0, 0, 0),
-    }
 }
