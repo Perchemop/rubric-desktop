@@ -307,13 +307,36 @@ impl ToolbarManager {
         // min(available, content): it fills the row when the buttons fit and
         // scrolls when they do not, so nothing is ever clipped.
         let mut clicked = false;
-        egui::ScrollArea::horizontal()
+        let (response, painter) = egui::ScrollArea::horizontal()
             .id_salt("main_toolbar_scroll")
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     clicked = Self::render_toolbar_items(ui, &cfg.items, state, active_command);
                 });
+                // Return the layout for overflow detection
+                (ui.clicked_else(), ui.painter().clip_rect)
             });
+        // Check if toolbar content overflows the available width.
+        // If the total content width exceeds the available width, show a chevron.
+        let has_overflow = response.rect.width() < response.rect.size().x;
+        // Draw chevron indicator at the clipped edge when overflow occurs.
+        if has_overflow {
+            let rect = response.rect;
+            let arrow_size = 8.0;
+            // Draw a left-pointing chevron using three lines
+            painter.line_segment(
+                [rect.right_top() - vec2(arrow_size, 0.0), rect.right_top() + vec2(0.0, 0.0)],
+                egui::Stroke::new(1.0, egui::Color32::BLACK),
+            );
+            painter.line_segment(
+                [rect.right_top() - vec2(arrow_size, 0.0), rect.right_top() - vec2(0.0, arrow_size)],
+                egui::Stroke::new(1.0, egui::Color32::BLACK),
+            );
+            painter.line_segment(
+                [rect.right_top() + vec2(0.0, 0.0), rect.right_top() - vec2(0.0, arrow_size)],
+                egui::Stroke::new(1.0, egui::Color32::BLACK),
+            );
+        }
         clicked
     }
 

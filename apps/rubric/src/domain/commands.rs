@@ -641,7 +641,7 @@ pub fn command_registry() -> HashMap<String, CommandInfo> {
         icon::STATUS_DROPDOWN.to_string(),
         CommandInfo::new(
             icon::STATUS_DROPDOWN,
-            "Status Dropdown",
+            "Status: Open",
             icon::STATUS_DROPDOWN,
             "",
             CommandCategory::ReviewComment,
