@@ -82,6 +82,10 @@ pub(crate) fn draw_quantities_content(
         .column(Column::auto().resizable(true))
         .column(Column::auto().resizable(true))
         .column(Column::remainder().resizable(true))
+        .id_salt("quantities_table")
+        .striped(true)
+        .vscroll(true)
+        .sense(egui::Sense::click())
         .header(30.0, |mut header| {
             header.col(|ui| {
                 ui.label(RichText::new(" ").strong());
@@ -105,9 +109,9 @@ pub(crate) fn draw_quantities_content(
         .body(|mut body| {
             for row in &rows {
                 let is_unassigned = row.condition.id.is_nil();
-                body.row(22.0, |mut row| {
+                body.row(22.0, |mut r| {
                     // Colour swatch cell.
-                    row.col(|ui| {
+                    r.col(|ui| {
                         let colour = row.condition.colour;
                         let swatch = egui::Color32::from_rgba_unmultiplied(
                             colour.r,
@@ -127,7 +131,7 @@ pub(crate) fn draw_quantities_content(
                     });
 
                     // Condition name cell (selection lives here).
-                    row.col(|ui| {
+                    r.col(|ui| {
                         let selected = state.selected.contains(&row.condition.id);
                         let resp = ui.selectable_label(selected, &row.condition.name);
                         if resp.clicked() {
@@ -145,7 +149,7 @@ pub(crate) fn draw_quantities_content(
                     });
 
                     // Kind cell.
-                    row.col(|ui| {
+                    r.col(|ui| {
                         let kind_text = match row.condition.kind {
                             ConditionKind::Linear => "Linear",
                             ConditionKind::Area => "Area",
@@ -161,7 +165,7 @@ pub(crate) fn draw_quantities_content(
                     });
 
                     // Item count cell.
-                    row.col(|ui| {
+                    r.col(|ui| {
                         let items_text = row.item_count.to_string();
                         if ui.label(items_text).clicked() {
                             select_markups(project, row.condition.id, is_unassigned, state);
@@ -169,7 +173,7 @@ pub(crate) fn draw_quantities_content(
                     });
 
                     // Quantity cell (unit suffix baked in by format_quantity).
-                    row.col(|ui| {
+                    r.col(|ui| {
                         let total_str = format_quantity(row);
                         let resp = ui.label(total_str);
                         if row.mixed_units && !is_unassigned {
@@ -184,7 +188,7 @@ pub(crate) fn draw_quantities_content(
                     });
 
                     // Unit cell.
-                    row.col(|ui| {
+                    r.col(|ui| {
                         let unit_name = row.unit.name();
                         if ui.label(unit_name).clicked() {
                             select_markups(project, row.condition.id, is_unassigned, state);
@@ -192,11 +196,7 @@ pub(crate) fn draw_quantities_content(
                     });
                 });
             }
-        })
-        .id_salt("quantities_table")
-        .striped(true)
-        .vscroll(true)
-        .sense(egui::Sense::click());
+        });
 
     if let Some(a) = table_action {
         action = Some(a);
