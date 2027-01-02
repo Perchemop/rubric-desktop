@@ -631,3 +631,110 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
         });
     });
 }
+
+#[cfg(test)]
+mod tests {
+    /// Treat "..." and "…" as the same trailing ellipsis, so the guide can
+    /// write either while matching the menu label.
+    fn without_ellipsis(label: &str) -> &str {
+        let trimmed = label.trim();
+        trimmed
+            .strip_suffix('…')
+            .or_else(|| trimmed.strip_suffix("..."))
+            .unwrap_or(trimmed)
+            .trim()
+    }
+
+    /// Every string literal inside the File menu builder in this file.
+    fn file_menu_literals() -> Vec<String> {
+        let src = include_str!("app_menu.rs");
+        let start = src
+            .find("ui.menu_button(\"File\"")
+            .expect("File menu builder must exist");
+        let rest = &src[start..];
+        let end = rest
+            .find("ui.menu_button(\"Edit\"")
+            .expect("Edit menu builder must follow the File menu");
+        let mut literals = Vec::new();
+        let mut chars = rest[..end].chars();
+        while let Some(c) = chars.next() {
+            if c != '"' {
+                continue;
+            }
+            let mut literal = String::new();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => {
+                        if let Some(escaped) = chars.next() {
+                            literal.push(escaped);
+                        }
+                    }
+                    '"' => break,
+                    _ => literal.push(c),
+                }
+            }
+            literals.push(literal);
+        }
+        literals
+    }
+
+    /// Command labels the user guide attributes to the File menu: the text
+    /// after "File ▸" / "File >" and any quoted "…" command such as
+    /// `Choose "Export Page to PDF…"`.
+    fn guide_file_menu_labels(guide: &str) -> Vec<String> {
+        let mut labels = Vec::new();
+        for marker in ["File ▸ ", "File > "] {
+            let mut rest = guide;
+            while let Some(i) = rest.find(marker) {
+                rest = &rest[i + marker.len()..];
+                let end = rest.find(['\n', '`', '(', ',']).unwrap_or(rest.len());
+                let mut candidate = &rest[..end];
+                // Stop at the ellipsis: anything after it is prose, e.g.
+                // "File ▸ Export PDF… bakes your markups".
+                if let Some(dots) = candidate.find("...") {
+                    candidate = &candidate[..dots + 3];
+                } else if let Some(dots) = candidate.find('…') {
+                    candidate = &candidate[..dots + '…'.len_utf8()];
+                }
+                let label = candidate.trim();
+                if !label.is_empty() {
+                    labels.push(label.to_string());
+                }
+            }
+        }
+        // Quoted menu commands ending in an ellipsis.
+        let mut rest = guide;
+        while let Some(i) = rest.find('"') {
+            rest = &rest[i + 1..];
+            let Some(j) = rest.find('"') else {
+                break;
+            };
+            let inner = &rest[..j];
+            rest = &rest[j + 1..];
+            if inner.ends_with('…') || inner.ends_with("...") {
+                labels.push(inner.to_string());
+            }
+        }
+        labels
+    }
+
+    #[test]
+    fn user_guide_file_menu_commands_exist_in_the_menu_builder() {
+        let menu: Vec<String> = file_menu_literals()
+            .iter()
+            .map(|label| without_ellipsis(label).to_string())
+            .collect();
+        let mentions = guide_file_menu_labels(crate::ui::app::USER_GUIDE);
+        assert!(
+            mentions.len() >= 8,
+            "expected USER_GUIDE.md to name File-menu commands, found {mentions:?}"
+        );
+        for label in mentions {
+            let wanted = without_ellipsis(&label);
+            assert!(
+                menu.iter().any(|candidate| candidate == wanted),
+                "USER_GUIDE.md names File-menu command {label:?}, but app_menu.rs has no such label"
+            );
+        }
+    }
+}
