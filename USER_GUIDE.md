@@ -333,7 +333,7 @@ For the on-disk format, see [`docs/profile-schema.md`](docs/profile-schema.md).
 
 ---
 
-## 1. What a profile is for
+> **Profiles menu** is currently hidden — this feature is planned for a future release.
 
 Use a profile when you repeatedly move between tasks such as reviewing,
 measuring, and preparing markup stamps. The predefined profiles cover

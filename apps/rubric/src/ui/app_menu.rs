@@ -135,30 +135,6 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 }
                 ui.close();
             }
-            // Flatten-to-PDF (gap #1): a path from markups back into a PDF.
-            // Both items need the imported source PDF — without one there is no
-            // page content to flatten the markups onto — so they are disabled
-            // until a PDF is imported.
-            let export_page_pdf = ui
-                .add_enabled(
-                    has_source_pdf,
-                    egui::Button::new("Export Page to PDF…").shortcut_text("Ctrl+Alt+E"),
-                )
-                .on_disabled_hover_text("Import a PDF before flattening a page");
-            if export_page_pdf.clicked() {
-                app.export_current_page_to_pdf();
-                ui.close();
-            }
-            let export_all_pdf = ui
-                .add_enabled(
-                    has_source_pdf,
-                    egui::Button::new("Export All Pages to PDF…").shortcut_text("Ctrl+Shift+E"),
-                )
-                .on_disabled_hover_text("Import a PDF before flattening pages");
-            if export_all_pdf.clicked() {
-                app.export_all_pages_to_pdf_action();
-                ui.close();
-            }
             if ui
                 .add_enabled(has_source_pdf, egui::Button::new("Print…"))
                 .on_disabled_hover_text("Import a PDF before printing")
@@ -602,12 +578,6 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 );
                 ui.close();
             }
-        });
-        ui.menu_button("Profiles", |ui| {
-            // Profiles UI hidden until layout persistence is implemented (v0.8.13).
-            // The Save Profile dialog is unreachable until then, preventing the
-            // defect where saving real layout OR honest text cannot both be guaranteed.
-            ui.label("(hidden until v0.8.13)");
         });
         ui.menu_button("Help", |ui| {
             if ui.button("About Rubric").clicked() {
