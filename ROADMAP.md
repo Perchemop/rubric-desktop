@@ -30,6 +30,40 @@ in `PROGRESS.md`.
 
 ## Milestones
 
+### v0.8.15 - Panels/tables (design-audit sprint 2)
+
+Second design-audit train, from the post-v0.8.13 audit queue. Two panel
+usability defects re-verified on main @ 638117a (post-v0.8.14 hotfix):
+the Inspector has no scroll container (content clips when it exceeds the
+panel height), and the Quantities panel hand-draws its rows with no column
+alignment, header, or virtualisation. Owner-recommended order: the two
+user-facing panel fixes first (P1/P2), then a11y/tests, docs, release.
+
+- [ ] **P1**: Inspector scroll - wrap the inspector body in
+      `egui::ScrollArea::vertical` with a stable `id_salt` so scroll state
+      survives; keep sticky header / section labels if cheap. kittest: tall
+      content produces a scrollbar, scrolling to the bottom reaches the
+      last section.
+- [ ] **P2**: Quantities table rebuild - `egui_extras::TableBuilder` with
+      aligned columns (condition / qty / unit), header row, selectable rows
+      retained. Snapshot baselines updated in the same PR.
+- [ ] **P3**: a11y + tests for P1/P2 - contrast for any new colour roles via
+      the existing a11y-contrast gate; AccessKit comes free from labels; no
+      fabricated kittests (assert observable behaviour, per the v0.8.13 P4
+      finding).
+- [ ] **P4**: docs slice - CHANGELOG 0.8.15, ROADMAP entry, USER_GUIDE panel
+      sections.
+- [ ] **P5**: release - version bump, dated CHANGELOG, measured tokens, tag
+      `v0.8.15`, release notes, post-release sweep.
+
+Not in scope (deferred, do not silently pull in):
+
+- Sprint 3 design-system enforcement (colour-literal sweep, font loading) -
+  separate future train.
+- Save Profile trust defect - already fixed (#419/#413 era); verify only.
+
+---
+
 ### v0.8.13 - Shell subtraction + find-bar centring (design-audit sprint 1)
 
 First train after the ranked-gap list closed (gaps #1-#15 all shipped
