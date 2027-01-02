@@ -136,6 +136,28 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 ui.close();
             }
             if ui
+                .add_enabled(
+                    has_source_pdf,
+                    egui::Button::new("Export Page to PDF…").shortcut_text("Ctrl+Alt+E"),
+                )
+                .on_disabled_hover_text("Import a PDF before exporting a single page")
+                .clicked()
+            {
+                app.export_current_page_to_pdf();
+                ui.close();
+            }
+            if ui
+                .add_enabled(
+                    has_source_pdf,
+                    egui::Button::new("Export All Pages to PDF…").shortcut_text("Ctrl+Shift+E"),
+                )
+                .on_disabled_hover_text("Import a PDF before exporting all pages")
+                .clicked()
+            {
+                app.export_all_pages_to_pdf_action();
+                ui.close();
+            }
+            if ui
                 .add_enabled(has_source_pdf, egui::Button::new("Print…"))
                 .on_disabled_hover_text("Import a PDF before printing")
                 .clicked()
