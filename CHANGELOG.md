@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
-## [0.8.13] - Unreleased
+## [0.8.13] - 2027-01-02
 
 Design-audit sprint 1: shell subtraction + find-bar centring.
 

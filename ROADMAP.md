@@ -65,9 +65,10 @@ requirements (docs/specs/ retired, PR #409).
       **Shipped 2027-01-02, PR #442 + #444:** CHANGELOG 0.8.13
       section (P1-P4 bullets), ROADMAP ticks, USER_GUIDE find-bar /
       toolbar / status-bar / empty-state updates.
-- [ ] **P6**: release - version bump, dated CHANGELOG, measured tokens,
+- [x] **P6**: release - version bump, dated CHANGELOG, measured tokens,
       tag `v0.8.13`, release notes with a captured screenshot of the
-      slimmed shell, post-release sweep.
+      slimmed shell, post-release sweep. **Shipped 2027-01-02, PR #TBD
+      (this slice).**
 
 Not in scope (deferred, do not silently pull in):
 
