@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Builds the release binary and uploads per-target zips as artefacts.
@@ -25,6 +25,7 @@ jobs:
             asset: rubric-linux-x86_64
             archive: zip
             pdfium_url: "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7881/pdfium-linux-x64.tgz"
+            pdfium_sha256: "1470e21b8b4a3b4ad7f85684e2da11d94f3b69a86d81dee11b9b6709d927ac1d"
             pdfium_name: "libpdfium.so"
           # ARM Linux (Raspberry Pi OS, ARM Chromebooks, Linux-on-Apple-silicon
           # boxes). GitHub's free ARM runners make this native rather than an
@@ -44,6 +45,7 @@ jobs:
             asset: rubric-macos-arm64
             archive: zip
             pdfium_url: "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7881/pdfium-mac-arm64.tgz"
+            pdfium_sha256: "52e94ca5aa8847934330daf3f8150c190682c5ca93831468794f8b90d4392e40"
             pdfium_name: "libpdfium.dylib"
           - name: windows-x86_64
             os: windows-latest
@@ -51,6 +53,7 @@ jobs:
             asset: rubric-windows-x86_64
             archive: zip
             pdfium_url: "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7881/pdfium-win-x64.tgz"
+            pdfium_sha256: "73cc0de638ac2095e7445bf56a38200a5b7c7ca0e9f4ba144598f2457377ac08"
             pdfium_name: "pdfium.dll"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,6 +80,11 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/pdfium.tgz "${{ matrix.pdfium_url }}"
+          # Integrity gate (issue #493): the tarball is fetched over a mutable
+          # upstream tag, so verify its SHA-256 against the hash recorded in the
+          # matrix before extracting. A tampered or drifted download fails here
+          # instead of being bundled into the release.
+          echo "${{ matrix.pdfium_sha256 }}  /tmp/pdfium.tgz" | sha256sum -c -
           mkdir -p "$HOME/pdfium"
           tar -xzf /tmp/pdfium.tgz -C "$HOME/pdfium"
 
@@ -170,6 +178,9 @@ jobs:
       - name: Fetch PDFium runtime (find-bar capture binds to it at run time)
         run: |
           curl -fsSL -o /tmp/pdfium.tgz "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7881/pdfium-mac-univ.tgz"
+          # Integrity gate (issue #493): verify the tarball against the hash
+          # recorded in docs/pdfium.md before extracting.
+          echo "df451a413c3609585e84a4a91110a9bc889cff05fe3b2db0ed817c9e90c3f7d3  /tmp/pdfium.tgz" | sha256sum -c -
           mkdir -p "${RUNNER_TEMP}/pdfium"
           tar -xzf /tmp/pdfium.tgz -C "${RUNNER_TEMP}/pdfium"
       - name: Capture release screenshots (ignored kittest test)
@@ -187,6 +198,11 @@ jobs:
   publish:
     needs: [build, release-screenshots]
     runs-on: ubuntu-latest
+    # The only job that needs a write token: it creates the GitHub release and
+    # uploads the published artefacts. Everything else runs with the workflow
+    # default of contents: read (issue #493, token-scope narrowing).
+    permissions:
+      contents: write
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     steps:
       # `gh release create` resolves the repository from the git remote, so the
