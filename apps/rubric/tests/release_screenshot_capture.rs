@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 
 use egui_kittest::kittest::Queryable as _;
-use rubric::domain::{Document, Markup, MarkupGeometry, MarkupKind, Page, Rect};
+use rubric::domain::{Document, Markup, MarkupGeometry, MarkupKind, Page, Rect, Theme};
 use rubric::RubricApp;
 
 /// Resolve the output directory from the environment, defaulting to
@@ -88,6 +88,9 @@ fn capture_release_feature_export_report() {
         .with_accessibility_check(false)
         .allow_missing_glyphs()
         .build_ui(|ui| {
+            // Apply the app theme so the release PNGs carry Rubric's
+            // accent palette instead of stock egui (issue #472).
+            rubric::ui::theme::apply_theme(ui.ctx(), Theme::Light, false);
             app.run_logic(ui.ctx());
             app.draw_ui(ui);
         });
@@ -197,6 +200,9 @@ fn capture_release_feature_legend() {
         .with_accessibility_check(false)
         .allow_missing_glyphs()
         .build_ui(|ui| {
+            // Apply the app theme so the release PNGs carry Rubric's
+            // accent palette instead of stock egui (issue #472).
+            rubric::ui::theme::apply_theme(ui.ctx(), Theme::Light, false);
             app.run_logic(ui.ctx());
             app.draw_ui(ui);
         });
@@ -326,6 +332,9 @@ fn capture_release_feature_find_bar() {
         .with_accessibility_check(false)
         .allow_missing_glyphs()
         .build_ui(|ui| {
+            // Apply the app theme so the release PNGs carry Rubric's
+            // accent palette instead of stock egui (issue #472).
+            rubric::ui::theme::apply_theme(ui.ctx(), Theme::Light, false);
             app.run_logic(ui.ctx());
             app.draw_ui(ui);
         });
