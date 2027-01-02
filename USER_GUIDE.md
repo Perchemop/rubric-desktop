@@ -123,6 +123,8 @@ batch), and locked markups in the selection are skipped rather than
 silently overridden. The status bar confirms the count, e.g. "Status set to
 Approved for 3 markups".
 
+- **Dirty marker:** an asterisk (`*`) appears in the title tab when the document has unsaved changes.
+- **Selection count:** when text is selected, the status bar shows "X character(s) selected".
 **Select several markups.** With the Select tool (`V`), click a markup and
 the selection behaves like any editor: Shift+click adds or removes a
 markup from the selection (the last one clicked is the primary),
@@ -265,15 +267,13 @@ or "No matches".
   or the Previous button moves back. Both wrap at the ends.
 - **Jump:** stepping to a match jumps to its page and highlights the
   matched text in the theme's selection colour, with the current match a
-  stronger wash than the rest. The page scrolls to the hit's page, but it
-  is not centred on the rect, so a match near the bottom of a tall page may
-  need a small scroll to bring fully into view.
+  stronger wash than the rest. The page scrolls to the hit's page, and the hit rect is centred on the canvas (not just the page). A match near the bottom of a tall page will scroll fully into view.
 - **Close:** Escape closes the bar and the highlight stops painting.
   The bar is hidden again on the next `Ctrl+F` (state is kept for
   re-open, not reset).
 
 Also bound: `F3` / `Shift+F3` step to the next / previous match without
-opening the bar. `Ctrl+F` only; there is no Edit-menu entry.
+opening the bar. `Ctrl+F` only; there is also an **Edit‑menu Find** entry that opens it.
 
 Search covers the PDF's own text, page by page, case-insensitively. It
 does not search markup or comment text, and there is no whole-word or

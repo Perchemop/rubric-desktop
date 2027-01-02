@@ -38,17 +38,17 @@ audit (48/100 paid-tool feel). Owner-recommended order: defects first,
 then shell subtraction. Inline spec: this entry carries its own
 requirements (docs/specs/ retired, PR #409).
 
-- [ ] **P1**: find-bar centring + Edit-menu entry - close the two honest
+- [x] **P1**: find-bar centring + Edit-menu entry - SHA: 4ad7d6d + close the two honest
       gaps left open by v0.8.12 P2 (noted in that entry): stepping to a
       hit centres the canvas on the hit rect (not just the page), and
       `Ctrl+F` gets an Edit-menu entry alongside the keyboard shortcut.
       kittest: step-to-hit centres rect; menu entry opens the bar.
-- [ ] **P2**: shell subtraction - merge Quick Access into the Main
+- [x] **P2**: shell subtraction - merge Quick Access into the Main - SHA: ec0df4a
       Toolbar (they duplicate each other), give CommandButton real
       hover/active/disabled states, add toolbar overflow (no clipping at
       narrow widths), and make the status bar reflect real state.
       Snapshot baselines updated in the same PR.
-- [ ] **P3**: designed empty state - replace the stale
+- [x] **P3**: designed empty state - replace the stale - SHA: 44461a1
       `shell_empty_state` baseline (identical SHA since v0.7.0,
       unthemed, v0.7.0 status bar) with a designed empty state; welcome
       panel from v0.8.11 P2 is the starting point.
