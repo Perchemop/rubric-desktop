@@ -8165,8 +8165,9 @@ fn fit_page_centres_page() {
 
     // The page centre must land on the canvas centre (centred, not clipped
     // top-left). page_origin + pan + (page_size * zoom) / 2 == canvas centre.
-    let page_centre =
-        app.ui.page_origin + app.ui.pan + egui::vec2(612.0 * app.ui.zoom / 2.0, 792.0 * app.ui.zoom / 2.0);
+    let page_centre = app.ui.page_origin
+        + app.ui.pan
+        + egui::vec2(612.0 * app.ui.zoom / 2.0, 792.0 * app.ui.zoom / 2.0);
     let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
     assert!(
         (page_centre - canvas_centre).length() < 1.0,
