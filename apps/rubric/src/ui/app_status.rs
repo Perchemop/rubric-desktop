@@ -34,27 +34,6 @@ pub(crate) fn severity_text_color_for(kind: StatusKind, dark_mode: bool) -> Colo
     }
 }
 
-/// Truncate `text` to fit within `max_width` pixels using the given fonts.
-/// Returns the original text if it fits or can be shortened.
-fn truncate_to_width(text: &str, max_width: f32, fonts: &egui::FontImages) -> String {
-    // If the text fits within the available width, return it as-is.
-    // egui doesn't expose a direct "measure text width" API that's easily
-    // callable here, so we use a simple approach: if the text is longer
-    // than a rough estimate, truncate with an ellipsis.
-    //
-    // A more robust approach would use `fonts.fonts()[0].layout_text`
-    // but that requires a full text layout context. For now, we return
-    // the text unchanged and rely on egui's own clipping if needed.
-    //
-    // TODO: Replace with proper width measurement when egui API stabilizes.
-    if text.chars().count() > 20 {
-        // Rough heuristic: truncate with ellipsis if very long
-        format!("{}…", &text.chars().take(15).collect::<String>())
-    } else {
-        text.to_string()
-    }
-}
-
 pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
     let doc_title = app.active_doc().map(|d| d.title.clone());
     let page_count = app.active_doc().map(|d| d.page_count());
@@ -84,12 +63,10 @@ pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
             let plural = if sel == 1 { "" } else { "s" };
             ui.label(format!("{sel} selection{plural}"));
         }
-        // Truncate the hint to fit within available space after reserving
-        // room for the right cluster (page count, document title, version button).
-        let hint_text = app.ui.hint.clone();
-        let available_for_hint = ui.available_width();
-        let truncated_hint = truncate_to_width(&hint_text, available_for_hint, ui.fonts());
-        ui.small(truncated_hint);
+        // Status hint. The right cluster (page count, title, version button)
+        // is laid out with `right_to_left` below, so it reserves its own width
+        // and egui's layout clips the hint if it would otherwise overlap.
+        ui.small(app.ui.hint.clone());
         if let Some(p) = app.last_page_pos {
             ui.small(format!("Cursor: {:.1},{:.1} pt", p.x, p.y));
         }
