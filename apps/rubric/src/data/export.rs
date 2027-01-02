@@ -128,17 +128,26 @@ pub fn export_all_pages_to_pdf(
     crate::data::pdf::export_pdf_to(source_pdf, output_path, markups, bates)
 }
 
-/// CSV writer following RFC 4180.
+/// CSV writer following RFC 4180, with OWASP CSV-injection neutralisation
+/// (issue #507).
 ///
-/// Quote fields that contain commas, quotes, or newlines using double quotes,
-/// with any interior double quotes escaped by doubling them.
+/// A field whose first character is a spreadsheet formula trigger (`=`, `+`,
+/// `-`, `@`, TAB or CR) is prefixed with a leading apostrophe so Excel and
+/// LibreOffice Calc display it as literal text instead of evaluating it.
+/// Fields that contain commas, quotes, LF or CR are then quoted with double
+/// quotes, interior double quotes doubled.
 fn format_csv_field(s: &str) -> String {
-    let needs_quote = s.contains(['"', ',', '\n', '\r']);
-    if needs_quote {
-        let escaped: String = s.replace('"', "\"\"");
-        format!("\"{}\"", escaped)
+    let neutralised = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{s}")
     } else {
         s.to_string()
+    };
+    let needs_quote = neutralised.contains(['"', ',', '\n', '\r']);
+    if needs_quote {
+        let escaped: String = neutralised.replace('"', "\"\"");
+        format!("\"{}\"", escaped)
+    } else {
+        neutralised
     }
 }
 
@@ -171,7 +180,7 @@ pub fn write_quantities_csv(
         let condition = &row.condition;
         let name = format_csv_field(&condition.name);
         let kind = format_csv_field(condition.kind.label());
-        let unit = row.unit.suffix();
+        let unit = format_csv_field(row.unit.suffix());
         let quantity = format!("{:.15}", row.total)
             .trim_end_matches('0')
             .trim_end_matches('.')
@@ -363,7 +372,8 @@ pub fn write_diff_csv(
 /// - `rows` must be the caller's already-filtered, already-sorted view: the
 ///   writer emits exactly those rows in the given order
 /// - Fields containing `"`, `,`, LF or CR are quoted with doubled quotes via
-///   [`format_csv_field`]
+///   [`format_csv_field`], which also neutralises formula-leading cells
+///   (issue #507)
 /// - Atomic write: temp file + rename, mirroring [`write_diff_csv`], and the
 ///   temp file is removed on every error path (no partial file, NFR3)
 pub fn write_markups_list_csv(
@@ -1357,6 +1367,65 @@ mod tests {
             "no rows means the header only (spec error-handling table)"
         );
 
+        let _ = fs::remove_file(&path);
+    }
+
+    /// Issue #507: every text cell starting with a spreadsheet formula trigger
+    /// is neutralised with a leading apostrophe (OWASP CSV injection), while
+    /// ordinary text and RFC 4180 quoting behave as before.
+    #[test]
+    fn csv_field_neutralises_formula_triggers() {
+        assert_eq!(format_csv_field("=SUM(A1)"), "'=SUM(A1)");
+        assert_eq!(format_csv_field("=1+1"), "'=1+1");
+        assert_eq!(format_csv_field("+1"), "'+1");
+        assert_eq!(format_csv_field("-1"), "'-1");
+        assert_eq!(format_csv_field("@cmd"), "'@cmd");
+        assert_eq!(format_csv_field("\tx"), "'\tx");
+        assert_eq!(format_csv_field("\rx"), "\"'\rx\"");
+        assert_eq!(format_csv_field("hello, world"), "\"hello, world\"");
+        assert_eq!(format_csv_field("a\"b"), "\"a\"\"b\"");
+        assert_eq!(format_csv_field("plain"), "plain");
+    }
+
+    /// Issue #507: end-to-end — a markup whose author, subject and comment
+    /// start with a formula trigger is exported as literal text.
+    #[test]
+    fn list_csv_neutralises_formula_cells() {
+        use crate::domain::markup::{Markup, MarkupGeometry, MarkupKind};
+        let mut project = crate::domain::project::Project::new("Injection");
+        let doc = project.active_mut().expect("document");
+        let mut markup = Markup::new(
+            0,
+            MarkupKind::Callout,
+            MarkupGeometry::Bounds(Rect::new(0.0, 0.0, 10.0, 10.0)),
+            "=cmd|'/c calc'!A0",
+        );
+        markup.subject = "=1+1".to_string();
+        markup
+            .add_comment("Reviewer", "+SUM(A1:A2)")
+            .expect("non-empty comment");
+        doc.add_markup(markup);
+        let rows = crate::domain::markup_list::MarkupList::from_document(doc);
+        let path = temp_list_csv_path();
+        write_markups_list_csv(&path, &project, rows.rows()).expect("write list CSV");
+        let raw = fs::read_to_string(&path).expect("read list CSV");
+        assert!(
+            raw.contains(",'=cmd|'/c calc'!A0,"),
+            "formula author must be prefixed with an apostrophe: {raw}"
+        );
+        assert!(
+            raw.contains(",'=1+1,"),
+            "formula subject must be prefixed with an apostrophe: {raw}"
+        );
+        assert!(
+            raw.contains(",'+SUM(A1:A2)"),
+            "formula comment must be prefixed with an apostrophe: {raw}"
+        );
+        // The page column is numeric and must stay unprefixed.
+        assert!(
+            raw.lines().nth(1).is_some_and(|l| l.starts_with("1,")),
+            "numeric page column must not be prefixed: {raw}"
+        );
         let _ = fs::remove_file(&path);
     }
 
