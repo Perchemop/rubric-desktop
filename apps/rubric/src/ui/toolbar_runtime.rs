@@ -314,13 +314,14 @@ impl ToolbarManager {
                     clicked = Self::render_toolbar_items(ui, &cfg.items, state, active_command);
                 });
             });
+        let painter = ui.painter();
         // Check if toolbar content overflows the available width.
         // If the total content width exceeds the visible inner area, show a chevron.
         let has_overflow = output.inner_rect.width() < output.content_size.x;
         // Draw chevron indicator at the clipped edge when overflow occurs.
         // Use a theme-aware colour so it's visible in both light and dark themes.
         if has_overflow {
-            let rect = output.rect;
+            let rect = output.inner_rect;
             let arrow_size = 8.0;
             let chevron_colour = ui.style().visuals().weak_text_color;
             // Draw a left-pointing chevron using three lines
