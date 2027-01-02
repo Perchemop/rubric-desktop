@@ -14,10 +14,11 @@ use std::path::PathBuf;
 use egui_kittest::kittest::Queryable as _;
 use rubric::domain::{Document, Markup, MarkupGeometry, MarkupKind, Page, Rect};
 use rubric::RubricApp;
+use rubric::ui::theme;
 
-/// Resolve the output directory from the environment, defaulting to
-/// `scripts/release-screenshots/` relative to the repo root (two levels up
-/// from this file, matching how the release script sets the variable).
+// Resolve the output directory from the environment, defaulting to
+// `scripts/release-screenshots/` relative to the repo root (two levels up
+// from this file, matching how the release script sets the variable).
 fn screenshot_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("RUBRIC_SCREENSHOT_DIR") {
         if !dir.is_empty() {
@@ -33,9 +34,9 @@ fn screenshot_dir() -> PathBuf {
         .join("release-screenshots")
 }
 
-/// Build a small review project (two markups on an A4 page) so the Export
-/// Report dialog has real content to show. ASCII-only labels: the bundled
-/// fonts lack non-ASCII glyphs and kittest panics on missing glyphs.
+// Build a small review project (two markups on an A4 page) so the Export
+// Report dialog has real content to show. ASCII-only labels: the bundled
+// fonts lack non-ASCII glyphs and kittest panics on missing glyphs.
 fn review_project() -> rubric::Project {
     let mut doc = Document::empty("Plan Set A");
     doc.add_page(Page::a4(1));
@@ -88,6 +89,7 @@ fn capture_release_feature_export_report() {
         .with_accessibility_check(false)
         .allow_missing_glyphs()
         .build_ui(|ui| {
+            crate::ui::theme::apply_theme(ui.ctx(), rubric::ui::theme::Theme::Light, false);
             app.run_logic(ui.ctx());
             app.draw_ui(ui);
         });
@@ -197,6 +199,7 @@ fn capture_release_feature_legend() {
         .with_accessibility_check(false)
         .allow_missing_glyphs()
         .build_ui(|ui| {
+            crate::ui::theme::apply_theme(ui.ctx(), rubric::ui::theme::Theme::Light, false);
             app.run_logic(ui.ctx());
             app.draw_ui(ui);
         });
@@ -326,6 +329,7 @@ fn capture_release_feature_find_bar() {
         .with_accessibility_check(false)
         .allow_missing_glyphs()
         .build_ui(|ui| {
+            crate::ui::theme::apply_theme(ui.ctx(), rubric::ui::theme::Theme::Light, false);
             app.run_logic(ui.ctx());
             app.draw_ui(ui);
         });
@@ -342,6 +346,8 @@ fn capture_release_feature_find_bar() {
     harness.remove_cursor();
     harness.run_steps(1);
 
+    // Render the current frame with the harness renderer (wgpu software
+    // path, same as snapshot tests) and write it as a PNG.
     let image = harness
         .render()
         .expect("harness render must succeed for screenshot capture");

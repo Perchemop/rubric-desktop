@@ -7,14 +7,21 @@
 //!
 //! # How it works
 //!
-//! The test constructs `AuditPair` entries from the `ui_egui::design_tokens`
-//! module's semantic colour roles and runs the headless `audit()` function
-//! from `ui_egui::design_tokens`. No display or egui rendering context is
+//! The test constructs `AuditPair` entries from the `rubric_theme` module's
+//! semantic colour roles and runs the headless `audit()` function
+//! from `rubric::ui::theme`. No display or egui rendering context is
 //! required, so these tests run in CI headlessly.
 
-use ui_egui::design_tokens::{
-    AuditPair, Color, WcagLevel, audit, dark, high_contrast_dark, high_contrast_light, light, meets,
-};
+use rubric::ui::theme::{self as rubric_theme, Theme};
+
+// Test all 22 semantic colour role pairs for WCAG AA contrast.
+//
+// The test constructs `AuditPair` entries from the `rubric_theme` module's
+// semantic colour roles and runs the headless `audit()` function
+// from `rubric::ui::theme`. No display or egui rendering context is
+// required, so these tests run in CI headlessly.
+
+use rubric_theme::{AuditPair, Color, WcagLevel, audit, light, dark, high_contrast_dark, high_contrast_light, meets};
 
 // Test all 22 semantic colour role pairs for WCAG AA contrast.
 //

@@ -68,7 +68,84 @@ const LIGHT_TEXT: Color32 = Color32::from_rgb(32, 34, 48);
 /// Body text on the dark chrome (audited, spec F-605).
 const DARK_TEXT: Color32 = Color32::from_rgb(232, 234, 242);
 
-/// Elevation shadow tokens (P1-6). Three levels for chrome depth:
+/// Light theme colours (audited, used by contrast tests).
+pub mod light {
+    /// Body text on the light chrome (audited, spec F-605).
+    pub const BODY_TEXT: Color32 = crate::ui::theme::LIGHT_TEXT;
+    /// Panel surface colour on light theme.
+    pub const PANEL: Color32 = Color32::from_rgb(250, 250, 252);
+    /// Window background colour on light theme.
+    pub const WINDOW: Color32 = Color32::from_rgb(252, 252, 253);
+    /// Extreme background colour on light theme.
+    pub const EXTREME_BG: Color32 = Color32::from_rgb(235, 238, 244);
+    /// Elevated background colour on light theme.
+    pub const ELEVATED_BG: Color32 = Color32::from_rgb(240, 242, 247);
+    /// Border colour on light theme.
+    pub const BORDER: Color32 = Color32::from_rgb(180, 185, 195);
+    /// Accent colour on light theme.
+    pub const ACCENT: Color32 = crate::ui::theme::ACCENT;
+    /// Link colour on light theme.
+    pub const LINK: Color32 = Color32::from_rgb(60, 60, 180);
+    /// Disabled text colour on light theme.
+    pub const DISABLED_TEXT: Color32 = Color32::from_rgb(100, 105, 120);
+    /// Highlight fill colour on light theme.
+    pub const HIGHLIGHT_FILL: Color32 = Color32::from_rgb(220, 230, 255);
+}
+
+/// Dark theme colours (audited, used by contrast tests).
+pub mod dark {
+    /// Body text on the dark chrome (audited, spec F-605).
+    pub const BODY_TEXT: Color32 = crate::ui::theme::DARK_TEXT;
+    /// Panel surface colour on dark theme.
+    pub const PANEL: Color32 = INK_700;
+    /// Window background colour on dark theme.
+    pub const WINDOW: Color32 = INK_700;
+    /// Extreme background colour on dark theme.
+    pub const EXTREME_BG: Color32 = INK_900;
+    /// Elevated background colour on dark theme.
+    pub const ELEVATED_BG: Color32 = Color32::from_rgb(38, 43, 72);
+    /// Border colour on dark theme.
+    pub const BORDER: Color32 = Color32::from_rgb(180, 185, 195);
+    /// Accent colour on dark theme.
+    pub const ACCENT: Color32 = crate::ui::theme::ACCENT;
+    /// Link colour on dark theme.
+    pub const LINK: Color32 = ACCENT_2;
+    /// Disabled text colour on dark theme.
+    pub const DISABLED_TEXT: Color32 = Color32::from_rgb(100, 105, 120);
+    /// Highlight fill colour on dark theme.
+    pub const HIGHLIGHT_FILL: Color32 = Color32::from_rgb(50, 60, 120);
+}
+
+/// High-contrast light theme colours (audited, used by contrast tests).
+pub mod high_contrast_light {
+    /// Text colour on high-contrast light surface (pure black).
+    pub const TEXT: Color32 = HC_LIGHT_TEXT;
+    /// Background colour on high-contrast light surface (pure white).
+    pub const BACKGROUND: Color32 = Color32::WHITE;
+    /// Link colour on high-contrast light surface (dark blue).
+    pub const LINK: Color32 = HC_LIGHT_LINK;
+    /// Disabled text colour on high-contrast light surface.
+    pub const DISABLED: Color32 = Color32::from_rgb(100, 105, 120);
+    /// Focus ring colour on high-contrast light surface.
+    pub const FOCUS_RING: Color32 = Color32::from_rgb(0, 0, 180);
+}
+
+/// High-contrast dark theme colours (audited, used by contrast tests).
+pub mod high_contrast_dark {
+    /// Text colour on high-contrast dark surface (pure white).
+    pub const TEXT: Color32 = HC_DARK_TEXT;
+    /// Background colour on high-contrast dark surface (pure black).
+    pub const BACKGROUND: Color32 = Color32::BLACK;
+    /// Link colour on high-contrast dark surface (pale blue).
+    pub const LINK: Color32 = HC_DARK_LINK;
+    /// Disabled text colour on high-contrast dark surface.
+    pub const DISABLED: Color32 = Color32::from_rgb(100, 105, 120);
+    /// Focus ring colour on high-contrast dark surface.
+    pub const FOCUS_RING: Color32 = Color32::from_rgb(130, 190, 255);
+}
+
+/// High-contrast text on the dark chrome (audited, spec F-605).
+const HC_DARK_TEXT: Color32 = Color32::from_rgb(255, 255, 255); Three levels for chrome depth:
 ///
 ///   - ELEVATION_1: subtle lift for buttons, chips, small popovers
 ///   - ELEVATION_2: panel surfaces (inspector, tool chest, markups list)
