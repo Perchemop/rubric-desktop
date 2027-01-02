@@ -17,6 +17,21 @@
 ## Coordinate system
 PDF points (1 pt = 1/72 inch), origin at top-left, y down. All canvas/geometry maths in page space. Screen mapping: `screen = origin + pan + (pt * zoom)`.
 
+## Page origin and transform
+The page origin is canvas-relative, not a window constant. Each frame, the canvas panel records `ui.available_rect_before_wrap()` into `UiState::canvas_rect`, and the page origin is computed as `canvas_rect.min + CANVAS_MARGIN` (where `CANVAS_MARGIN` is 40.0 px, leaving room for rulers drawn outside the page edge). The screen transform formula is:
+
+```
+screen = page_origin + pan + page_pt * zoom
+```
+
+This means the page origin is layout-derived each frame; any code that positions the page (fit, zoom anchoring, centring on a find hit) must go through `canvas_rect` and `to_screen`/`to_page` rather than assuming the canvas starts at the origin.
+
+## Deferred fitting
+Fitting a document to the canvas is deferred to the first painted frame. A fresh `UiState` has no `canvas_rect` yet, so `fit_page_to_canvas` returns false until the first frame completes and the rect is recorded. This is tracked via `UiState::pending_fit`, which is set when a document is installed and cleared after the fit runs on the first paint (issue #470).
+
+## Rulers
+The rulers (horizontal and vertical strips) are drawn just outside the page edge, outside the canvas clip rect. Their visibility is governed by the `ruler_visible(base, clip, axis)` predicate: a ruler strip is drawn when `base` is past the clip rect's min corner on that axis, where `base` is the page's screen coordinate at the ruler's anchor line and `clip` is `painter.clip_rect()`. The rulers are `RULER_W` (30 px) thick for the left ruler and `RULER_H` (18 px) thick for the top ruler. They are drawn only while the strip reaches into the canvas clip rect; when panned beyond the edge, the strips go off-clip and are hidden. This replaces the old assumption that the canvas begins at the origin. The predicate takes the whole clip rect rather than a precomputed min coordinate deliberately: an earlier revision took the min as an `f32` and one call site passed `page_rect.min - RULER`, reducing the test to `base > base - RULER`, a tautology that could never hide a ruler.
+
 ## Rendering
 egui immediate mode. Canvas renders page rect, then all markups, selection handles, draft. Hit testing against page space.
 

@@ -43,6 +43,9 @@ jobs:
       run: cargo test --all --locked
       env:
         RUBRIC_PDFIUM_PATH: /home/runner/pdfium/lib
+        # Isolate the preference file: parallel test threads must not read or
+        # write a developer's real ~/.config/rubric/prefs.json (issue #470).
+        RUBRIC_PREFS_PATH: /home/runner/rubric-test-prefs/prefs.json
     # kittest snapshot round-trip (G4-2b): a failing or re-baselined snapshot
     # writes `{name}.new.png` / `{name}.diff.png`; upload them so the new
     # baseline can be downloaded, committed and the branch re-run green.
@@ -57,6 +60,8 @@ jobs:
       run: cargo clippy -p rubric --features hayro -- -D warnings
     - name: Tests (with hayro feature)
       run: cargo test -p rubric --features hayro --locked
+      env:
+        RUBRIC_PREFS_PATH: /home/runner/rubric-test-prefs/prefs.json
     - name: Build release
       run: cargo build --release --locked
 
@@ -73,6 +78,8 @@ jobs:
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
     - name: Run contrast tests
       run: cargo test -p rubric --lib theme::tests -- --nocapture
+      env:
+        RUBRIC_PREFS_PATH: /home/runner/rubric-test-prefs/prefs.json
 
   # kittest snapshot evidence (guide II.27.12, G4-2b): rendered PNG artefacts
   # via wgpu + snapshot features. On macOS runners a real GPU is available;
@@ -91,6 +98,7 @@ jobs:
       env:
         RUBRIC_SNAPSHOTS: "1"
         UPDATE_SNAPSHOTS: "1"
+        RUBRIC_PREFS_PATH: /home/runner/rubric-test-prefs/prefs.json
     - name: Upload kittest snapshot artifacts
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

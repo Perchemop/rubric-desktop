@@ -18,7 +18,15 @@ use super::DataError;
 /// Path of the preferences config file, or `None` when no config directory
 /// can be located. Mirrors [`super::recent::recent_config_path`]'s
 /// `ProjectDirs` pattern, using the config dir.
+///
+/// `RUBRIC_PREFS_PATH` overrides the location. The test suite sets it so
+/// parallel `cargo test` threads cannot read or write the developer's real
+/// config dir (issue #470: a shared `~/.config/rubric/prefs.json` leaked one
+/// test's zoom into every other test's fresh `RubricApp`).
 pub fn prefs_config_path() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("RUBRIC_PREFS_PATH") {
+        return Some(PathBuf::from(p));
+    }
     ProjectDirs::from("dev", "Rubric", "Rubric")
         .map(|pd| pd.config_dir().to_path_buf())
         .or_else(|| {
