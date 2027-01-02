@@ -15,6 +15,12 @@ pub fn quarter_turns(rotation: i32) -> u8 {
     (rotation / 90).rem_euclid(4) as u8
 }
 
+/// Screen-space gap (px) kept between the canvas rect and the page on a fit,
+/// on every side (issues #450, #470). Must be at least the ruler sizes so the
+/// rulers drawn just outside the page edge (`canvas_draw::RULER_W` 30 px,
+/// `canvas_draw::RULER_H` 18 px) stay inside the canvas clip rect.
+pub(crate) const CANVAS_MARGIN: f32 = 40.0;
+
 /// Map page point to screen space.
 pub fn to_screen(page: Pt, pan: Vec2, zoom: f32, origin: Pos2) -> Pos2 {
     origin + pan + Vec2::new(page.x * zoom, page.y * zoom)

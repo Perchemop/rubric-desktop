@@ -304,6 +304,14 @@ pub(crate) struct UiState {
     /// Last known canvas viewport size (points), captured each frame in the
     /// central panel so Fit Page can scale to it.
     pub(crate) canvas_size: Vec2,
+    /// Canvas viewport rect in window coordinates for the current frame
+    /// (issue #470). Written by `app_canvas::draw_canvas_panel` before the
+    /// canvas is painted; `page_origin` and every centring routine are
+    /// relative to it. `Rect::NOTHING` until the first frame.
+    pub(crate) canvas_rect: egui::Rect,
+    /// A document was installed since the last frame and must be fitted once
+    /// the canvas rect is known (issue #470). Consumed by the canvas panel.
+    pub(crate) pending_fit: bool,
     pub(crate) page_origin: Pos2,
     /// One-frame flag raised by the canvas empty state's "Import PDF…"
     /// button; consumed in `draw_ui` right after the central panel.
@@ -537,7 +545,11 @@ impl Default for UiState {
             zoom: 1.0,
             pan: Vec2::ZERO,
             canvas_size: Vec2::ZERO,
-            page_origin: Pos2::new(40.0, 40.0),
+            canvas_rect: egui::Rect::NOTHING,
+            pending_fit: false,
+            // Set every frame by app_canvas (issue #470). ZERO, not (40,40), so
+            // nothing can rely on a stale window-anchored origin.
+            page_origin: Pos2::ZERO,
             request_import: false,
             bates_dirty: false,
             hint: "Ctrl+S Save · Ctrl+O Open · Ctrl+Z Undo · Ctrl+Y Redo · Ctrl+A Select All · Del Delete · Esc Cancel"
@@ -1383,7 +1395,7 @@ impl RubricApp {
     /// is centred rather than clipped top-left (the canvas transform adds
     /// page_origin itself, so it is not subtracted here). Pure view state: does
     /// not persist preferences, so it is safe to call from tests.
-    pub(crate) fn fit_page_to_canvas(&mut self) {
+    pub(crate) fn fit_page_to_canvas(&mut self) -> bool {
         let (page_w, page_h) = self
             .active_doc()
             .and_then(|doc| doc.pages.get(self.ui.current_page))
@@ -1395,18 +1407,10 @@ impl RubricApp {
             let zx = (avail.x - margin) / page_w;
             let zy = (avail.y - margin) / page_h;
             self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-            // Centre the page. The canvas transform is
-            // `screen = page_origin + pan + page_pt * zoom`
-            // (canvas_geom::to_screen), so to place the page centre on the
-            // canvas centre we need `pan = canvas/2 - page_size*zoom/2`. The
-            // page_origin cancels (it is added by the transform, not by pan),
-            // matching the jump_to centring convention above.
-            // pan is a Vec2, so page_origin is not mixed in here.
-            let page_size = Vec2::new(page_w, page_h) * self.ui.zoom;
-            self.ui.pan = (avail / 2.0) - page_size / 2.0;
+            return true;
         } else {
             self.ui.zoom = 1.0;
-            self.ui.pan = Vec2::ZERO;
+            return false;
         }
     }
 
@@ -4804,8 +4808,13 @@ mod kittest_tests {
     /// Build a harness over the real app shell, exactly like eframe calls it
     /// (logic pass, then paint pass with the root Ui).
     fn shell_harness(app: &mut RubricApp) -> egui_kittest::Harness<'_> {
+        shell_harness_with_size(app, vec2(1100.0, 720.0))
+    }
+
+    /// Build the shell harness at an explicit window size (issue #470).
+    fn shell_harness_with_size(app: &mut RubricApp, size: egui::Vec2) -> egui_kittest::Harness<'_> {
         egui_kittest::Harness::builder()
-            .with_size(vec2(1100.0, 720.0))
+            .with_size(size)
             // v0.8.2 P2: the compare-dialog kittest asserts rows by their own
             // accessible labels; the harness accessibility check trips on
             // unrelated side-panel widgets (layer name, scale, opacity) that
@@ -4821,6 +4830,18 @@ mod kittest_tests {
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
             })
+    }
+
+    /// Issue #470: page coordinates are canvas-relative now. In the headless
+    /// kittest shell the chrome is narrower than in the built binary: at
+    /// 1100x720 the kittest canvas measures 451x357 at (353,159) (the
+    /// binary's measures 467x352 at (345,151)), so at 100 % zoom the default
+    /// harness only shows page x <= 411, y <= 317. The pointer tests aim at
+    /// page points up to (510, 320). At 1400x900 the kittest canvas is about
+    /// 751x537, i.e. page x <= 711, y <= 497 at the same 100 % zoom, so
+    /// every target, tolerance and the 8 px snap radius stay as designed.
+    fn wide_shell_harness(app: &mut RubricApp) -> egui_kittest::Harness<'_> {
+        shell_harness_with_size(app, vec2(1400.0, 900.0))
     }
 
     #[test]
@@ -5520,7 +5541,8 @@ mod kittest_tests {
         let canvas = harness
             .get_by_label("Canvas — page preview and markup drawing area")
             .rect();
-        egui::Pos2::new(canvas.min.x + 40.0 + page.x, canvas.min.y + 40.0 + page.y)
+        let m = crate::ui::canvas_geom::CANVAS_MARGIN;
+        egui::Pos2::new(canvas.min.x + m + page.x, canvas.min.y + m + page.y)
     }
 
     /// v0.8.4 P1 (spec R1/AC1): the first measure drag on an unscaled page
@@ -5866,15 +5888,29 @@ mod kittest_tests {
 
     /// Screen position where the page point `p` currently renders, read from
     /// the live view transform (page origin, pan, zoom) between harnesses.
-    /// [`canvas_click_point`] lands on `canvas.min + p` in page space (its
-    /// +40 offset only cancels the default page origin), which is fine for
-    /// the relative-geometry assertions in the v0.8.4 tests but wrong for
-    /// tests that assert absolute page coordinates such as snap targets.
+    /// Issue #470: the page is canvas-relative now, so this asserts the
+    /// mapped point is strictly inside `canvas_rect`; a page point that falls
+    /// outside would click a panel instead of the page, and the assert fails
+    /// loudly rather than letting the test pass against the wrong widget.
     fn page_screen_point(app: &RubricApp, p: (f32, f32)) -> egui::Pos2 {
         let origin = app.ui.page_origin;
         let pan = app.ui.pan;
         let zoom = app.ui.zoom;
-        egui::Pos2::new(origin.x + pan.x + zoom * p.0, origin.y + pan.y + zoom * p.1)
+        let pt = egui::Pos2::new(origin.x + pan.x + zoom * p.0, origin.y + pan.y + zoom * p.1);
+        assert_inside_canvas(app, pt, p);
+        pt
+    }
+
+    /// Issue #470: the page is canvas-relative now, so a page point that
+    /// falls outside the canvas would click a panel instead of the page.
+    /// Fail loudly with the page point and the rect rather than silently
+    /// aiming at the inspector.
+    fn assert_inside_canvas(app: &RubricApp, pt: egui::Pos2, p: (f32, f32)) {
+        let rect = app.ui.canvas_rect;
+        assert!(
+            pt.x > rect.min.x && pt.x < rect.max.x && pt.y > rect.min.y && pt.y < rect.max.y,
+            "page point {p:?} maps to {pt:?}, which is not strictly inside the canvas rect {rect:?}"
+        );
     }
 
     /// v0.8.5 P1 (spec R1/AC2): holding Shift while dragging a measure-length
@@ -5905,14 +5941,14 @@ mod kittest_tests {
         // see page_screen_point). The gesture stays in the page region the
         // shell's canvas viewport actually shows (the left panel covers the
         // first ~310 page points).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let mid = page_screen_point(&app, (400.0, 272.0));
         let b = page_screen_point(&app, (447.0, 290.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         press_shift(&harness, true);
         harness.drag_at(a);
@@ -5943,7 +5979,7 @@ mod kittest_tests {
         // (the round-2 lesson). The stale mid-flight draft continues here;
         // its start is the same promotion point a fresh drag would pick,
         // because both hovers target the same mid page point.
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         press_shift(&harness, true);
         harness.drag_at(a);
@@ -6009,7 +6045,7 @@ mod kittest_tests {
 
         // Aim the pointer at true page coordinates via the live view
         // transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         // Drag from (360, 250) to (454, 297): the endpoint lands 5 pt from
@@ -6020,7 +6056,7 @@ mod kittest_tests {
         let mid = page_screen_point(&app, (405.0, 272.0));
         let b = page_screen_point(&app, (454.0, 297.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(a);
         harness.run_steps(1);
@@ -6089,7 +6125,7 @@ mod kittest_tests {
 
         // Aim the pointer at true page coordinates via the live view
         // transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         // Hold the drag mid-flight with the cursor 5 pt from the committed
@@ -6097,7 +6133,7 @@ mod kittest_tests {
         let a = page_screen_point(&app, (360.0, 250.0));
         let mid = page_screen_point(&app, (405.0, 272.0));
         let near = page_screen_point(&app, (454.0, 297.0));
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(a);
         harness.run_steps(1);
@@ -6156,13 +6192,13 @@ mod kittest_tests {
 
         // Aim the pointer at true page coordinates via the live view
         // transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let mid = page_screen_point(&app, (410.0, 272.0));
         let near = page_screen_point(&app, (454.0, 297.0));
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         press_shift(&harness, true);
         // Drag from (360, 250): promotion lands at (410, 272) (the first
@@ -6288,14 +6324,14 @@ mod kittest_tests {
         let (ctx, mut app, ids) = multiselect_app();
         // Settle the shell once, then aim at true page coordinates via the
         // live view transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let b = page_screen_point(&app, (430.0, 250.0));
         let c = page_screen_point(&app, (500.0, 250.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
 
         // Plain click selects markup 0 (single-select behaviour unchanged).
@@ -6327,7 +6363,7 @@ mod kittest_tests {
         // path: Delete is gated on egui_wants_keyboard_input, which is false
         // while no text field has focus, so the shortcut fires here).
         {
-            let mut harness = shell_harness(&mut app);
+            let mut harness = wide_shell_harness(&mut app);
             harness.run_steps(1);
             harness.key_press(egui::Key::Delete);
             harness.run_steps(2);
@@ -6349,7 +6385,7 @@ mod kittest_tests {
         assert_eq!(app.ui.selected.len(), 0, "undo cleared the selection");
 
         // The untouched third markup must still be selectable at its point.
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         harness.hover_at(c);
         harness.run_steps(1);
@@ -6372,7 +6408,7 @@ mod kittest_tests {
     #[test]
     fn rubber_band_selects_intersected_and_esc_clears() {
         let (ctx, mut app, ids) = multiselect_app();
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
 
@@ -6382,7 +6418,7 @@ mod kittest_tests {
         let mid = page_screen_point(&app, (420.0, 260.0));
         let to = page_screen_point(&app, (495.0, 310.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(from);
         harness.run_steps(1);
@@ -6407,7 +6443,7 @@ mod kittest_tests {
         // count-bearing status message (R8).
         let from3 = page_screen_point(&app, (340.0, 200.0));
         let to3 = page_screen_point(&app, (510.0, 320.0));
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.key_press(egui::Key::Escape);
         harness.run_steps(2);
@@ -6417,7 +6453,7 @@ mod kittest_tests {
             "Esc cleared the earlier selection"
         );
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.drag_at(from3);
         harness.run_steps(1);
         harness.hover_at(to3);
@@ -6432,7 +6468,7 @@ mod kittest_tests {
         );
 
         {
-            let mut harness = shell_harness(&mut app);
+            let mut harness = wide_shell_harness(&mut app);
             harness.run_steps(1);
             harness.key_press(egui::Key::Delete);
             harness.run_steps(2);
@@ -6462,7 +6498,7 @@ mod kittest_tests {
         // band, Esc clears the selection and deletes nothing.
         let from3b = page_screen_point(&app, (340.0, 200.0));
         let to3b = page_screen_point(&app, (510.0, 320.0));
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(from3b);
         harness.run_steps(1);
@@ -6491,11 +6527,11 @@ mod kittest_tests {
         app.select_all_on_page();
         assert_eq!(app.ui.selected.len(), 3);
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let empty = page_screen_point(&app, (350.0, 200.0));
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(empty);
         harness.run_steps(1);
@@ -6517,13 +6553,13 @@ mod kittest_tests {
     #[test]
     fn ctrl_click_toggles_membership_and_primary() {
         let (ctx, mut app, ids) = multiselect_app();
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let b = page_screen_point(&app, (430.0, 250.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
 
         // Plain click A, then Ctrl+click B: both selected, B primary.
@@ -6554,7 +6590,7 @@ mod kittest_tests {
         );
 
         // Ctrl+click B again toggles it off; primary falls back to A.
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         let mut mods = egui::Modifiers::default();
         mods.ctrl = true;
@@ -6596,7 +6632,7 @@ mod kittest_tests {
         }
         // Settle the shell, then aim at true page coordinates via the live
         // view transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let grab = page_screen_point(&app, (360.0, 250.0));
@@ -6609,7 +6645,7 @@ mod kittest_tests {
 
         // Phase 1: plain click selects markup 0; Shift+clicks add markups 1
         // and 2, so ALL THREE are selected (AC-3's selection size).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.hover_at(grab);
         harness.run_steps(1);
@@ -6655,7 +6691,7 @@ mod kittest_tests {
 
         // Phase 2: drag markup 0 by the pointer delta (grab -> release);
         // all THREE selected markups must translate together.
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.hover_at(grab);
         harness.run_steps(1);

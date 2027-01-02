@@ -1233,6 +1233,18 @@ pub(crate) fn draw_canvas(
         )
     });
     if !is_export {
+        // Issue #470: the live origin is owned by app_canvas and tracks the
+        // canvas rect. The export harness (data/render.rs) pins its own
+        // origin and is exempt.
+        debug_assert!(
+            (ui_state.page_origin
+                - (response.rect.min + egui::Vec2::splat(crate::ui::canvas_geom::CANVAS_MARGIN)))
+            .length()
+                <= 0.5,
+            "page_origin {:?} must equal response.rect.min + CANVAS_MARGIN (rect {:?})",
+            ui_state.page_origin,
+            response.rect
+        );
         let backdrop = ui.visuals().extreme_bg_color;
         painter.rect_filled(response.rect, egui::CornerRadius::ZERO, backdrop);
     }
