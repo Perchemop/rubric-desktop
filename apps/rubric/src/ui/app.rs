@@ -4317,13 +4317,22 @@ impl RubricApp {
                     _ => None,
                 };
                 let mut active_command: Option<String> = None;
+                let toolbar_state = crate::ui::toolbar_runtime::ToolbarState {
+                    active_tool: Some(self.ui.active_tool),
+                    dirty: self.ui.dirty,
+                    has_style_clipboard: self.ui.style_clipboard.is_some(),
+                };
                 let mut win = egui::Window::new(name).resizable(false).collapsible(false);
                 if let Some((a, o)) = anchor {
                     win = win.anchor(a, o);
                 }
                 win.show(ui.ctx(), |ui| {
-                    self.toolbar_manager
-                        .render_custom_toolbar(ui, &id, &mut active_command);
+                    self.toolbar_manager.render_custom_toolbar(
+                        ui,
+                        &id,
+                        &toolbar_state,
+                        &mut active_command,
+                    );
                 });
                 if let Some(cmd_id) = active_command {
                     self.execute_toolbar_command(ui.ctx(), &cmd_id);
@@ -4682,10 +4691,12 @@ mod headless_tests {
         assert_eq!(app.report.as_ref().unwrap().notes, "my notes");
     }
 
-    /// F-608 AC-31/32: applying a predefined profile rebuilds the toolbar
-    /// manager from the profile layout (main tool order, quick access,
-    /// properties) — the profile is the persistence vehicle for toolbar
-    /// customization.
+    /// F-608 AC-31/32 / v0.8.13 P2: applying a predefined profile rebuilds the
+    /// toolbar manager from the profile layout. The Quick Access Area was
+    /// merged into Main, so the profile's quick-access commands are folded into
+    /// the Main row (prepended, deduplicated) and no separate `quick_access`
+    /// toolbar is rebuilt. Predefined profiles keep `save` only in their
+    /// quick-access list, so Main must still carry Save after the merge.
     #[test]
     fn predefined_profile_restores_toolbar_layout() {
         let ctx = egui::Context::default();
@@ -4701,31 +4712,38 @@ mod headless_tests {
             .iter()
             .find(|t| t.id == "main")
             .expect("main toolbar restored");
-        assert_eq!(
-            main.items.len(),
-            profile.toolbar_layout.tool_order.len(),
-            "main tool order restored from profile"
+
+        // Main leads with the profile's quick-access commands (Save first),
+        // then the profile's tool order, deduplicated.
+        let qa = profile.toolbar_layout.quick_access.as_ref().unwrap();
+        assert!(
+            main.items
+                .contains(&crate::ui::toolbar_runtime::ToolbarItem::Tool(
+                    "save".to_string()
+                )),
+            "the merged Save command survives a profile apply"
         );
-        let qa = app
-            .toolbar_manager
-            .toolbars
-            .iter()
-            .find(|t| t.id == "quick_access")
-            .expect("quick access restored");
-        let qa_tools = qa
-            .items
-            .iter()
-            .filter(|i| matches!(i, crate::ui::toolbar_runtime::ToolbarItem::Tool(_)))
-            .count();
         assert_eq!(
-            qa_tools,
-            profile
-                .toolbar_layout
-                .quick_access
-                .as_ref()
-                .map(|q| q.commands.len())
-                .unwrap_or(0),
-            "quick access commands restored from profile"
+            main.items.first(),
+            Some(&crate::ui::toolbar_runtime::ToolbarItem::Tool(
+                qa.commands.first().unwrap().clone()
+            )),
+            "quick-access commands lead the merged Main row"
+        );
+        // No duplicate command ids in the merged row.
+        let mut seen = std::collections::HashSet::new();
+        for item in &main.items {
+            if let crate::ui::toolbar_runtime::ToolbarItem::Tool(id) = item {
+                assert!(seen.insert(id.clone()), "duplicate '{}' in merged Main", id);
+            }
+        }
+
+        assert!(
+            app.toolbar_manager
+                .toolbars
+                .iter()
+                .all(|t| t.id != "quick_access"),
+            "quick access toolbar must be gone after the v0.8.13 P2 merge"
         );
     }
 
@@ -4953,6 +4971,78 @@ mod kittest_tests {
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
         harness.snapshot("shell_empty_state");
+    }
+
+    /// v0.8.13 P2 (shell subtraction): the Quick Access Area is merged into the
+    /// Main Toolbar, so the merged Save command renders once in the live shell
+    /// and no separate Quick Access toolbar is drawn.
+    #[test]
+    fn shell_renders_merged_save_without_quick_access_toolbar() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+
+        // The merged Save command is present exactly once (Quick Access used to
+        // carry it as a second copy next to Main). `query_all` yields matched
+        // nodes, so the label filter already counts only Save widgets.
+        let save_count = harness.query_all(By::new().label("Save")).count();
+        assert_eq!(
+            save_count, 1,
+            "the merged Save command must render exactly once after the merge"
+        );
+    }
+
+    /// v0.8.13 P2 (real command states): a freshly opened, clean project has no
+    /// unsaved changes, so the merged Save button renders disabled; with the
+    /// same toolbar state it is enabled once the project is dirty. The live
+    /// status bar likewise shows the unsaved-changes marker only when dirty.
+    #[test]
+    fn shell_save_button_disabled_until_dirty() {
+        let ctx = egui::Context::default();
+        let mut app = RubricApp::new_headless(&ctx, None);
+        assert!(!app.ui.dirty, "a fresh project starts clean");
+
+        // Clean: Save is present but disabled (nothing to save).
+        {
+            let mut harness = shell_harness(&mut app);
+            harness.run_steps(2);
+            let save = harness
+                .query_all(By::new().label("Save").predicate(|n| n.is_disabled()))
+                .next();
+            assert!(
+                save.is_some(),
+                "Save must be disabled while the project is clean"
+            );
+            assert!(
+                harness
+                    .query_all(By::new().label("Unsaved changes"))
+                    .next()
+                    .is_none(),
+                "the status bar shows no unsaved-changes marker while clean"
+            );
+        }
+
+        // Dirty: Save enables and the status bar reflects the unsaved changes.
+        app.ui.dirty = true;
+        {
+            let mut harness = shell_harness(&mut app);
+            harness.run_steps(2);
+            let save_enabled = harness
+                .query_all(By::new().label("Save").predicate(|n| !n.is_disabled()))
+                .next();
+            assert!(
+                save_enabled.is_some(),
+                "Save must enable once the project is dirty"
+            );
+            assert!(
+                harness
+                    .query_all(By::new().label("Unsaved changes"))
+                    .next()
+                    .is_some(),
+                "the status bar flags unsaved changes once dirty"
+            );
+        }
     }
 
     /// v0.8.2 P1 (AC1/AC4): with a non-empty diff the compare dialog shows the
