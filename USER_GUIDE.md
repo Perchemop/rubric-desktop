@@ -326,6 +326,7 @@ keyboard without touching the mouse.
 ## Profiles
 
 # Profiles
+Note: The Profiles menu is currently hidden — this feature is planned for a future release
 
 Profiles let one person keep several complete Rubric workspaces and switch between them without rebuilding a layout each time. A profile stores panel placement, toolbar configuration, theme override, measurement defaults, and canvas settings. It does **not** store your PDF, markups, project file, or recent-file list.
 

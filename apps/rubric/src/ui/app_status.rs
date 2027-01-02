@@ -89,3 +89,4 @@ pub(crate) fn severity_text_color_for(kind: StatusKind, dark_mode: bool) -> Colo
         (StatusKind::Info, _) => Color32::from_rgb(0, 0, 0),
     }
 }
+

@@ -603,12 +603,6 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                 ui.close();
             }
         });
-        ui.menu_button("Profiles", |ui| {
-            // Profiles UI hidden until layout persistence is implemented (v0.8.13).
-            // The Save Profile dialog is unreachable until then, preventing the
-            // defect where saving real layout OR honest text cannot both be guaranteed.
-            ui.label("(hidden until v0.8.13)");
-        });
         ui.menu_button("Help", |ui| {
             if ui.button("About Rubric").clicked() {
                 app.show_about = !app.show_about;
