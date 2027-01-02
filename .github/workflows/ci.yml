@@ -94,10 +94,16 @@ jobs:
     - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
     - name: Snapshot tests (render the shell)
+      # This is the single gated pixel producer (issue #518). UPDATE_SNAPSHOTS
+      # is deliberately NOT set here: the default compare path returns
+      # SnapshotError::Diff on an over-threshold change, so a visual regression
+      # fails the job instead of silently rewriting the committed baseline. The
+      # ubuntu lavapipe job stays evidence-only (it keeps UPDATE_SNAPSHOTS=1 and
+      # never decides the build), because its software-renderer drift and SIGSEGV
+      # flakes must not be able to re-baseline or fail the gate.
       run: cargo test -p rubric --lib kittest_tests
       env:
         RUBRIC_SNAPSHOTS: "1"
-        UPDATE_SNAPSHOTS: "1"
         RUBRIC_PREFS_PATH: /home/runner/rubric-test-prefs/prefs.json
     - name: Upload kittest snapshot artifacts
       if: always()
