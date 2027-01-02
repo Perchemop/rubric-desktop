@@ -3,6 +3,30 @@
 //! Page space uses PDF points (y-down, origin top-left). Screen space uses
 //! egui pixels (y-down, origin top-left of the viewport), transformed by pan
 //! and zoom.
+//!
+//! # The contract (issue #470)
+//!
+//! ```text
+//! screen = page_origin + pan + page_pt * zoom
+//! ```
+//!
+//! `page_origin` is the canvas rect's min corner plus [`CANVAS_MARGIN`],
+//! recorded by the canvas panel every frame from
+//! `UiState::canvas_rect` (`available_rect_before_wrap`). It is therefore
+//! layout-derived, never a constant, and it does not cancel out of an
+//! expression: anything that positions the page (fit, zoom anchoring,
+//! centring on a find hit, ruler visibility) must go through `canvas_rect`
+//! and [`to_screen`]/[`to_page`] rather than assuming the canvas starts at
+//! the origin. A `debug_assert!` in `canvas::draw_canvas` checks the origin
+//! against the painted response rect in debug builds.
+//!
+//! Consequences worth remembering:
+//! * `to_page_rotated` is the exact inverse of `to_screen_rotated`, so
+//!   hit-testing is origin-invariant and cannot be the site of an origin bug.
+//! * Every `egui_kittest::Harness` builds its own `Context`, so a test that
+//!   measures geometry in one harness and clicks in another is measuring two
+//!   different layouts. Keep aim and click in the same harness, and assert the
+//!   aim lands inside `canvas_rect` (see `assert_inside_canvas`).
 
 use eframe::egui::{Pos2, Vec2};
 
