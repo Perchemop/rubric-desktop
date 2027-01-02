@@ -99,6 +99,9 @@ PROJECT_SESSIONS = {
     "session_bug_1798861009110_cc602c9f413dc120",
     "session_cat_1798865262611_1477eea181a4b375",
     "session_chicken_1798865279273_3a7cc94c4db2d8ea",
+    # v0.8.14 fix train (window 2027-01-02T05:36:18Z -> TODO end bound at publish time).
+    # Coordinator (ant) is already listed under the v0.8.13 train block.
+    "session_chick_1798870148312_e1a5f467e244a499",
 }
 
 DEFAULT_SESSIONS_DIR = os.path.expanduser("~/.jcode/sessions")
@@ -118,8 +121,10 @@ RELEASE_WINDOWS = {
     "0.8.11": ("2026-12-26T09:07:38Z", "2026-12-31T01:09:18Z"),
     # v0.8.12 train (window 2026-12-31T01:09:18Z -> TODO end bound at publish time).
     "0.8.12": ("2026-12-31T01:09:18Z", "2027-01-01T10:55:00Z"),
-    # v0.8.13 train (window 2027-01-01T10:55:00Z -> TODO end bound at publish time).
-    "0.8.13": ("2027-01-01T10:55:00Z", "TODO end bound at publish time"),
+    # v0.8.13 train (window 2027-01-01T10:55:00Z -> v0.8.13 publish 2027-01-02T05:36:18Z).
+    "0.8.13": ("2027-01-01T10:55:00Z", "2027-01-02T05:36:18Z"),
+    # v0.8.14 train (window 2027-01-02T05:36:18Z -> TODO end bound at publish time).
+    "0.8.14": ("2027-01-02T05:36:18Z", "TODO end bound at publish time"),
 }
 
 
