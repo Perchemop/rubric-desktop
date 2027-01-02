@@ -10,7 +10,14 @@ use std::collections::BTreeMap;
 
 use crate::domain::style::DefaultStyles;
 use crate::domain::style_preset::StylePresetLibrary;
+use crate::domain::view;
 use crate::domain::MeasureUnit;
+
+/// Lowest UI scale the app supports (50 %, the bottom of the UI Scale control
+/// in Preferences ▸ Interface).
+pub const MIN_UI_SCALE: f32 = 0.5;
+/// Highest UI scale the app supports (200 %, the top of the UI Scale control).
+pub const MAX_UI_SCALE: f32 = 2.0;
 
 /// Colour theme used by the application shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -145,6 +152,32 @@ fn default_quantities_tab_selected() -> bool {
     // Fresh installs open on the Markups List (the documented default tab);
     // the Quantities tab is restored only for users who selected it (T9).
     false
+}
+
+impl AppPrefs {
+    /// Clamp persisted values into the ranges the UI itself enforces and
+    /// replace non-finite floats with defaults. Returns `true` when anything
+    /// was changed, so the caller can repair the file on disk (issue #485).
+    ///
+    /// `ui_scale` is the critical one: an out-of-range value reaches
+    /// `egui_ctx.set_pixels_per_point` before the first frame and panics egui,
+    /// leaving the app in a startup crash loop the user cannot repair from
+    /// inside the app.
+    pub fn sanitise(&mut self) -> bool {
+        let before = (self.ui_scale, self.zoom, self.tool_chest_max_recents);
+        self.ui_scale = if self.ui_scale.is_finite() {
+            self.ui_scale.clamp(MIN_UI_SCALE, MAX_UI_SCALE)
+        } else {
+            1.0
+        };
+        self.zoom = if self.zoom.is_finite() {
+            self.zoom.clamp(view::MIN_ZOOM, view::MAX_ZOOM)
+        } else {
+            1.0
+        };
+        self.tool_chest_max_recents = self.tool_chest_max_recents.clamp(1, 32);
+        (self.ui_scale, self.zoom, self.tool_chest_max_recents) != before
+    }
 }
 
 impl Default for AppPrefs {
@@ -328,5 +361,38 @@ mod tests {
             let back: AppPrefs = serde_json::from_str(&json).expect("deserialize");
             assert_eq!(back.quantities_tab_selected, value);
         }
+    }
+
+    #[test]
+    fn sanitise_clamps_ui_scale_zoom_and_recents() {
+        for (raw, expected) in [
+            (0.0_f32, MIN_UI_SCALE),
+            (-2.0, MIN_UI_SCALE),
+            (1e9, MAX_UI_SCALE),
+            (f32::MAX, MAX_UI_SCALE),
+            (f32::NAN, 1.0),
+            (f32::INFINITY, 1.0),
+            (1.5, 1.5),
+        ] {
+            let mut prefs = AppPrefs {
+                ui_scale: raw,
+                ..AppPrefs::default()
+            };
+            let changed = prefs.sanitise();
+            assert_eq!(prefs.ui_scale, expected, "ui_scale {raw}");
+            assert_eq!(changed, raw != expected, "changed flag for {raw}");
+        }
+        let mut prefs = AppPrefs {
+            zoom: 1e9,
+            tool_chest_max_recents: 999,
+            ..AppPrefs::default()
+        };
+        assert!(prefs.sanitise());
+        assert_eq!(prefs.zoom, view::MAX_ZOOM);
+        assert_eq!(prefs.tool_chest_max_recents, 32);
+        assert!(
+            !prefs.sanitise(),
+            "already-sanitised prefs report no change"
+        );
     }
 }

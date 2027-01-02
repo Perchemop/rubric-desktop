@@ -18,6 +18,7 @@ use crate::data::{
 };
 use crate::domain::bates::BatesConfig;
 use crate::domain::style::DefaultStyles;
+use crate::domain::theme::{MAX_UI_SCALE, MIN_UI_SCALE};
 use crate::domain::units::calibrate_scale;
 use crate::domain::{
     view, AppPrefs, Corner, Document, EditorAction, Grid, History, Markup, MarkupGroupKey,
@@ -884,6 +885,15 @@ pub(crate) struct ExportJobState {
     pub(crate) total: usize,
 }
 
+/// Whether a parked crash report matches the egui scale-factor panic that an
+/// out-of-range persisted `ui_scale` caused before the window could open
+/// (issue #485). Used to break the startup crash loop by starting from default
+/// preferences for one session.
+fn crash_is_prefs_scale_panic(report: &crash_report::CrashReport) -> bool {
+    report.summary.contains("validate_scale_factor")
+        || report.summary.contains("set_pixels_per_point")
+}
+
 impl RubricApp {
     pub fn new(cc: &CreationContext<'_>, parked_crash: Option<crash_report::CrashReport>) -> Self {
         Self::new_headless(&cc.egui_ctx, parked_crash)
@@ -904,11 +914,25 @@ impl RubricApp {
     /// toolbar group open/closed) without touching the real config dir.
     pub fn new_with_prefs(
         egui_ctx: &egui::Context,
-        prefs: AppPrefs,
+        mut prefs: AppPrefs,
         parked_crash: Option<crash_report::CrashReport>,
     ) -> Self {
+        // Issue #485: if the last launch died inside egui's scale-factor check
+        // before a window could open, ignore the stored preferences for this
+        // session so the app always starts; the parked report is still kept
+        // for the review dialog below.
+        let recovered_from_scale_crash = parked_crash
+            .as_ref()
+            .is_some_and(crash_is_prefs_scale_panic);
+        if recovered_from_scale_crash {
+            prefs = AppPrefs::default();
+        }
+        // Defence in depth: never hand egui a value the UI itself would not
+        // allow, even when a caller (or a hand-edited file) bypasses load.
+        prefs.sanitise();
         theme::apply_theme(egui_ctx, prefs.theme, prefs.high_contrast);
-        egui_ctx.set_pixels_per_point(prefs.ui_scale);
+        let ui_scale = prefs.ui_scale.clamp(MIN_UI_SCALE, MAX_UI_SCALE);
+        egui_ctx.set_pixels_per_point(ui_scale);
         // A previous portable install leaves a `rubric.old` backup beside the
         // binary; once the new version starts successfully, the backup can
         // go. Failure is logged, never fatal (guide §7.2 fail-soft rule).
@@ -921,7 +945,7 @@ impl RubricApp {
             }
         }
         let project = Project::new("Untitled Rubric Project");
-        Self {
+        let mut app = Self {
             pending_replace: None,
             history: History::new(project),
             ui: UiState {
@@ -972,7 +996,7 @@ impl RubricApp {
             toast: None,
             theme: prefs.theme,
             high_contrast: prefs.high_contrast,
-            ui_scale: prefs.ui_scale,
+            ui_scale,
             // A crash report parked by a previous run (audit M3) is surfaced in
             // the review-and-send dialog once; nothing is sent without consent.
             report: parked_crash.map(|report| BugReportUi {
@@ -1014,7 +1038,14 @@ impl RubricApp {
             access_bar: crate::ui::panel_access_bar::PanelAccessBar::default(),
             settings: crate::domain::project::Settings::default(),
             export_job: None,
+        };
+        if recovered_from_scale_crash {
+            app.set_status(
+                StatusKind::Warning,
+                "Preferences could not be applied — started with defaults",
+            );
         }
+        app
     }
 
     /// Ensure the shared async render worker exists and return it. Takes the
@@ -7597,6 +7628,89 @@ mod kittest_tests {
         );
         drop(harness);
     }
+    /// Issue #485: an out-of-range persisted `ui_scale` must not panic egui at
+    /// construction; the call site clamps it into the supported 50–200 % range.
+    #[test]
+    fn out_of_range_ui_scale_in_prefs_does_not_panic() {
+        for (bad, expected) in [
+            (0.0_f32, 0.5_f32),
+            (-2.0, 0.5),
+            (1e9, 2.0),
+            (f32::MAX, 2.0),
+            (f32::NAN, 1.0),
+        ] {
+            let ctx = egui::Context::default();
+            let prefs = AppPrefs {
+                ui_scale: bad,
+                ..AppPrefs::default()
+            };
+            let app = RubricApp::new_with_prefs(&ctx, prefs, None);
+            // egui applies a new scale factor at the start of the next pass.
+            let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+            out.textures_delta.clear();
+            assert_eq!(
+                ctx.pixels_per_point(),
+                expected,
+                "pixels_per_point for {bad}"
+            );
+            assert_eq!(app.ui_scale, expected, "stored ui_scale for {bad}");
+        }
+    }
+
+    /// Issue #485: a parked crash report from the egui scale-factor panic
+    /// starts the session with default prefs (breaking the crash loop) and
+    /// shows a warning, while the parked report is still kept for the dialog.
+    #[test]
+    fn parked_scale_factor_crash_starts_with_defaults_and_warns() {
+        let ctx = egui::Context::default();
+        let report = crash_report::CrashReport::manual(
+            crash_report::Environment::capture("test"),
+            "assertion failed: validate_scale_factor(scale_factor)",
+        );
+        let mut prefs = AppPrefs::default();
+        prefs.ui_scale = 1.5;
+        prefs.theme = Theme::Dark;
+        let app = RubricApp::new_with_prefs(&ctx, prefs, Some(report));
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        assert_eq!(
+            ctx.pixels_per_point(),
+            1.0,
+            "default prefs are used after the scale-factor crash"
+        );
+        assert_eq!(app.theme, Theme::Light, "stored theme is ignored");
+        assert_eq!(app.ui.status_kind, StatusKind::Warning);
+        assert_eq!(
+            app.ui.status,
+            "Preferences could not be applied — started with defaults"
+        );
+        assert!(
+            app.report.is_some(),
+            "the parked crash report is still shown in the review dialog"
+        );
+    }
+
+    /// Issue #485: an unrelated parked crash does not discard the stored prefs.
+    #[test]
+    fn unrelated_parked_crash_keeps_stored_prefs() {
+        let ctx = egui::Context::default();
+        let report = crash_report::CrashReport::manual(
+            crash_report::Environment::capture("test"),
+            "index out of bounds: the len is 3 but the index is 7",
+        );
+        let prefs = AppPrefs {
+            ui_scale: 1.5,
+            ..AppPrefs::default()
+        };
+        let app = RubricApp::new_with_prefs(&ctx, prefs, Some(report));
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        assert_eq!(ctx.pixels_per_point(), 1.5);
+        assert_eq!(app.ui_scale, 1.5);
+        assert!(app.report.is_some());
+        assert_ne!(app.ui.status_kind, StatusKind::Warning);
+    }
+
     #[test]
     fn toolbar_group_state_survives_restart() {
         let ctx = egui::Context::default();
