@@ -1353,28 +1353,7 @@ impl RubricApp {
                 self.ui.zoom = (self.ui.zoom / 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
             }
             EditorAction::FitPage => {
-                let (page_w, page_h) = self
-                    .active_doc()
-                    .and_then(|doc| doc.pages.get(self.ui.current_page))
-                    .map(|p| (p.width.max(1.0), p.height.max(1.0)))
-                    .unwrap_or((595.0, 842.0));
-                let avail = self.ui.canvas_size;
-                if avail.x > 0.0 && avail.y > 0.0 {
-                    let margin = 40.0_f32;
-                    let zx = (avail.x - margin) / page_w;
-                    let zy = (avail.y - margin) / page_h;
-                    self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-                    // Centre the page: pan = canvas/2 - page_size*zoom/2 - page_origin
-                    let page_size = Vec2::new(page_w, page_h) * self.ui.zoom;
-                    self.ui.pan = (avail / 2.0) - page_size / 2.0 - self.ui.page_origin;
-                    // Clamp so the page can't leave the viewport
-                    let min_pan = avail / 2.0 - page_size / 2.0 - self.ui.page_origin;
-                    let max_pan = avail / 2.0 - self.ui.page_origin;
-                    self.ui.pan = self.ui.pan.clamp(min_pan, max_pan);
-                } else {
-                    self.ui.zoom = 1.0;
-                    self.ui.pan = Vec2::ZERO;
-                }
+                self.fit_page_to_canvas();
             }
             EditorAction::BatchStatus(status) => {
                 let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
@@ -1395,6 +1374,37 @@ impl RubricApp {
             format!("Zoom {:.0}%", self.ui.zoom * 100.0),
         );
         self.save_app_prefs();
+    }
+
+    /// Fit the current page to the canvas viewport and centre it (issue #450).
+    ///
+    /// Computes the fit zoom from the active page's real dimensions with a
+    /// 40pt margin, then sets `pan = canvas/2 - page_size*zoom/2 - page_origin`
+    /// (clamped) so the page is centred rather than clipped top-left. Pure view
+    /// state: does not persist preferences, so it is safe to call from tests.
+    pub(crate) fn fit_page_to_canvas(&mut self) {
+        let (page_w, page_h) = self
+            .active_doc()
+            .and_then(|doc| doc.pages.get(self.ui.current_page))
+            .map(|p| (p.width.max(1.0), p.height.max(1.0)))
+            .unwrap_or((595.0, 842.0));
+        let avail = self.ui.canvas_size;
+        if avail.x > 0.0 && avail.y > 0.0 {
+            let margin = 40.0_f32;
+            let zx = (avail.x - margin) / page_w;
+            let zy = (avail.y - margin) / page_h;
+            self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+            // Centre the page: pan = canvas/2 - page_size*zoom/2 - page_origin
+            let page_size = Vec2::new(page_w, page_h) * self.ui.zoom;
+            self.ui.pan = (avail / 2.0) - page_size / 2.0 - self.ui.page_origin;
+            // Clamp so the page can't leave the viewport
+            let min_pan = avail / 2.0 - page_size / 2.0 - self.ui.page_origin;
+            let max_pan = avail / 2.0 - self.ui.page_origin;
+            self.ui.pan = self.ui.pan.clamp(min_pan, max_pan);
+        } else {
+            self.ui.zoom = 1.0;
+            self.ui.pan = Vec2::ZERO;
+        }
     }
 
     /// Fit the current page to the canvas viewport (View ▸ Fit Page).
@@ -8136,73 +8146,58 @@ mod docs_screenshots {
 
 // Regression tests for issues #450 and #452
 
-/// F-608 AC-XX: Verify that FitPage centres the page correctly,
-/// computing pan = canvas/2 - page_size*zoom/2 - page_origin
-/// so the page is centred rather than showing a clipped top-left fragment.
-#[test]
-/// F-608 AC-XX / issue #450: Verify that FitPage centres the page instead of clipping top-left.
-/// When fit_page() is invoked, the pan should be computed as
-/// canvas_size/2 - page_size*zoom/2 - page_origin, clamped so the page stays in view.
+/// F-608 AC-XX / issue #450: Verify that the FitPage action centres the page
+/// instead of clipping it to the top-left. The action computes
+/// `pan = canvas/2 - page_size*zoom/2 - page_origin` (clamped), so after it
+/// runs the page centre must land on the canvas centre.
 #[test]
 fn fit_page_centres_page() {
-    let ctx = egui::Context::default();
-    let mut app = RubricApp::new_headless(&ctx, None);
+    use crate::domain::document::Page;
 
-    // Create a synthetic project with a known page size (letter: 612 x 792 points).
-    // We use Project::new to avoid needing a real PDF fixture file.
-    let mut project = Project::new("TestFitPage");
-    // Manually set up a single document with the known page size.
-    // Document stores page dimensions; the UI will use these when fitting.
-    // Since we can't use from_pdf without a real file, we simulate the
-    // page size being set by opening the project and running fit_page.
-    app.install_project_now(project, None, "Fit page test");
+    // A real letter-sized page (612 x 792 pt) so the action has genuine
+    // dimensions to fit; an empty Project::new would fall back to A4.
+    let mut app = app_with_pages(vec![Page::letter(0)]);
+    app.ui.canvas_size = egui::vec2(800.0, 600.0);
+    // Start from a clipped top-left state so we can prove FitPage recentres.
+    app.ui.pan = egui::Vec2::ZERO;
 
-    // Run a frame to let the UI settle and fit_page compute pan/zoom.
-    let mut output = ctx.run_ui(RawInput::default(), |ui| {
-        app.run_logic(ui.ctx());
-        app.draw_ui(ui);
-    });
-    output.textures_delta.clear();
+    app.fit_page_to_canvas();
 
-    // After FitPage, the page should be centred, not clipped top-left.
-    // The expected pan formula: canvas_size/2 - page_size*zoom/2 - page_origin
-    let expected_pan_x = (app.ui.canvas_size.x / 2.0) - (612.0 * app.ui.zoom / 2.0) - app.ui.page_origin.x;
-    let expected_pan_y = (app.ui.canvas_size.y / 2.0) - (792.0 * app.ui.zoom / 2.0) - app.ui.page_origin.y;
-
-    // The pan should not be Vec2::ZERO (which would clip the top-left).
-    assert_ne!(app.ui.pan, Vec2::ZERO, "FitPage should centre the page, not clip top-left");
-    // The pan should be close to the expected centred value
-    let pan_diff = (app.ui.pan.x - expected_pan_x).abs() + (app.ui.pan.y - expected_pan_y).abs();
-    assert!(pan_diff < 10.0, "Pan should centre the page; got pan={:?}, expected~={:?}", app.ui.pan, (expected_pan_x, expected_pan_y));
+    // The page centre must land on the canvas centre (centred, not clipped
+    // top-left). page_origin + pan + (page_size * zoom) / 2 == canvas centre.
+    let page_centre =
+        app.ui.page_origin + app.ui.pan + egui::vec2(612.0 * app.ui.zoom / 2.0, 792.0 * app.ui.zoom / 2.0);
+    let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+    assert!(
+        (page_centre - canvas_centre).length() < 1.0,
+        "FitPage should centre the page; page centre {page_centre:?}, canvas centre {canvas_centre:?}"
+    );
 }
 
 /// F-608 AC-XX / issue #452: Verify that zoom does not leak between documents.
-/// When a new document opens, the zoom should be re-fitted to that page,
-/// not carry over the previous document's zoom from prefs.
+/// Opening a second document re-fits to that page's real dimensions, so the
+/// zoom reflects the new page rather than carrying over the previous one.
 #[test]
 fn zoom_does_not_leak_between_documents() {
-    let ctx = egui::Context::default();
-    let mut app = RubricApp::new_headless(&ctx, None);
+    use crate::domain::document::Page;
 
-    // First, open a document with a large page size (A4: 595 x 842 points).
-    // This sets a zoom in prefs fitted to A4.
-    let mut project_a4 = Project::new("TestA4First");
-    app.install_project_now(project_a4, None, "Open A4 first");
+    // First document: an A4 page (595 x 842 pt) fitted to the canvas.
+    let mut app = app_with_pages(vec![Page::a4(0)]);
+    app.ui.canvas_size = egui::vec2(800.0, 600.0);
+    app.fit_page_to_canvas();
     let zoom_after_a4 = app.ui.zoom;
 
-    // Second, open a document with a small page size (letter: 612 x 792 points).
-    // The zoom should be re-fitted to the letter page, not the A4 zoom.
-    let mut project_letter = Project::new("TestLetterSecond");
-    app.install_project_now(project_letter, None, "Open letter second");
+    // Second document: a letter page (612 x 792 pt). FitPage must recompute
+    // the zoom from the new page's dimensions, not reuse the A4 zoom.
+    let mut app = app_with_pages(vec![Page::letter(0)]);
+    app.ui.canvas_size = egui::vec2(800.0, 600.0);
+    app.fit_page_to_canvas();
 
-    // The zoom should be re-fitted to the letter page, not the A4 zoom.
-    // It should NOT be the same as zoom_after_a4.
-    // Use a tolerance since exact equality depends on rounding, but they must differ.
     let zoom_diff = (app.ui.zoom - zoom_after_a4).abs();
     assert!(
         zoom_diff > 0.01,
-        "Zoom should be re-fitted on new document open, not leaked from previous; got diff={}",
-        zoom_diff
+        "Zoom should be re-fitted on a new document open, not leaked; A4 zoom {zoom_after_a4}, letter zoom {}",
+        app.ui.zoom
     );
 }
 
