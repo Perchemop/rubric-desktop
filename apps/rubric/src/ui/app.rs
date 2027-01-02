@@ -7934,6 +7934,64 @@ mod kittest_tests {
         };
         assert!(hit_page_rect(&flat, &zero).is_none());
     }
+
+    // Regression tests for issues #450 and #452
+
+    /// F-608 AC-XX / issue #450: Verify that the FitPage action centres the page
+    /// instead of clipping it to the top-left. The action computes
+    /// `pan = canvas/2 - page_size*zoom/2 - page_origin` (clamped), so after it
+    /// runs the page centre must land on the canvas centre.
+    #[test]
+    fn fit_page_centres_page() {
+        use crate::domain::document::Page;
+
+        // A real letter-sized page (612 x 792 pt) so the action has genuine
+        // dimensions to fit; an empty Project::new would fall back to A4.
+        let mut app = app_with_pages(vec![Page::letter(0)]);
+        app.ui.canvas_size = egui::vec2(800.0, 600.0);
+        // Start from a clipped top-left state so we can prove FitPage recentres.
+        app.ui.pan = egui::Vec2::ZERO;
+
+        app.fit_page_to_canvas();
+
+        // The page centre must land on the canvas centre (centred, not clipped
+        // top-left). page_origin + pan + (page_size * zoom) / 2 == canvas centre.
+        let page_centre = app.ui.page_origin
+            + app.ui.pan
+            + egui::vec2(612.0 * app.ui.zoom / 2.0, 792.0 * app.ui.zoom / 2.0);
+        let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+        assert!(
+            (page_centre - canvas_centre).length() < 1.0,
+            "FitPage should centre the page; page centre {page_centre:?}, canvas centre {canvas_centre:?}"
+        );
+    }
+
+    /// F-608 AC-XX / issue #452: Verify that zoom does not leak between documents.
+    /// Opening a second document re-fits to that page's real dimensions, so the
+    /// zoom reflects the new page rather than carrying over the previous one.
+    #[test]
+    fn zoom_does_not_leak_between_documents() {
+        use crate::domain::document::Page;
+
+        // First document: an A4 page (595 x 842 pt) fitted to the canvas.
+        let mut app = app_with_pages(vec![Page::a4(0)]);
+        app.ui.canvas_size = egui::vec2(800.0, 600.0);
+        app.fit_page_to_canvas();
+        let zoom_after_a4 = app.ui.zoom;
+
+        // Second document: a letter page (612 x 792 pt). FitPage must recompute
+        // the zoom from the new page's dimensions, not reuse the A4 zoom.
+        let mut app = app_with_pages(vec![Page::letter(0)]);
+        app.ui.canvas_size = egui::vec2(800.0, 600.0);
+        app.fit_page_to_canvas();
+
+        let zoom_diff = (app.ui.zoom - zoom_after_a4).abs();
+        assert!(
+            zoom_diff > 0.01,
+            "Zoom should be re-fitted on a new document open, not leaked; A4 zoom {zoom_after_a4}, letter zoom {}",
+            app.ui.zoom
+        );
+    }
 }
 
 // ============================================================================
@@ -8147,63 +8205,6 @@ mod docs_screenshots {
     }
 }
 
-// Regression tests for issues #450 and #452
-
-/// F-608 AC-XX / issue #450: Verify that the FitPage action centres the page
-/// instead of clipping it to the top-left. The action computes
-/// `pan = canvas/2 - page_size*zoom/2 - page_origin` (clamped), so after it
-/// runs the page centre must land on the canvas centre.
-#[test]
-fn fit_page_centres_page() {
-    use crate::domain::document::Page;
-
-    // A real letter-sized page (612 x 792 pt) so the action has genuine
-    // dimensions to fit; an empty Project::new would fall back to A4.
-    let mut app = app_with_pages(vec![Page::letter(0)]);
-    app.ui.canvas_size = egui::vec2(800.0, 600.0);
-    // Start from a clipped top-left state so we can prove FitPage recentres.
-    app.ui.pan = egui::Vec2::ZERO;
-
-    app.fit_page_to_canvas();
-
-    // The page centre must land on the canvas centre (centred, not clipped
-    // top-left). page_origin + pan + (page_size * zoom) / 2 == canvas centre.
-    let page_centre = app.ui.page_origin
-        + app.ui.pan
-        + egui::vec2(612.0 * app.ui.zoom / 2.0, 792.0 * app.ui.zoom / 2.0);
-    let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
-    assert!(
-        (page_centre - canvas_centre).length() < 1.0,
-        "FitPage should centre the page; page centre {page_centre:?}, canvas centre {canvas_centre:?}"
-    );
-}
-
-/// F-608 AC-XX / issue #452: Verify that zoom does not leak between documents.
-/// Opening a second document re-fits to that page's real dimensions, so the
-/// zoom reflects the new page rather than carrying over the previous one.
-#[test]
-fn zoom_does_not_leak_between_documents() {
-    use crate::domain::document::Page;
-
-    // First document: an A4 page (595 x 842 pt) fitted to the canvas.
-    let mut app = app_with_pages(vec![Page::a4(0)]);
-    app.ui.canvas_size = egui::vec2(800.0, 600.0);
-    app.fit_page_to_canvas();
-    let zoom_after_a4 = app.ui.zoom;
-
-    // Second document: a letter page (612 x 792 pt). FitPage must recompute
-    // the zoom from the new page's dimensions, not reuse the A4 zoom.
-    let mut app = app_with_pages(vec![Page::letter(0)]);
-    app.ui.canvas_size = egui::vec2(800.0, 600.0);
-    app.fit_page_to_canvas();
-
-    let zoom_diff = (app.ui.zoom - zoom_after_a4).abs();
-    assert!(
-        zoom_diff > 0.01,
-        "Zoom should be re-fitted on a new document open, not leaked; A4 zoom {zoom_after_a4}, letter zoom {}",
-        app.ui.zoom
-    );
-}
 
 #[cfg(all(test, unix))]
 mod portable_install_tests {
