@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
+## [0.8.14] - 2027-01-02
+
+Design-audit sprint 1 follow-up: six GUI/usability fixes from the
+post-v0.8.13 audit (#447-#452).
+
+### Fixed
+
+- **#447** removed the duplicate `design_tokens` palette (279 dead lines)
+  and pointed the a11y contrast job at the real shipped theme palettes
+- **#448** status bar no longer overlaps the page canvas
+- **#449** toolbar overflow shows a scroll cue; status bar carries a
+  user-facing label
+- **#450** FitPage now centres the page on the canvas (was clipped
+  top-left)
+- **#451** removed the hidden Profiles placeholder menu
+- **#452** zoom no longer leaks between documents; each open re-fits to
+  the new page's real dimensions
+
 ## [0.8.13] - 2027-01-02
 
 Design-audit sprint 1: shell subtraction + find-bar centring.
