@@ -63,13 +63,10 @@ pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
             let plural = if sel == 1 { "" } else { "s" };
             ui.label(format!("{sel} selection{plural}"));
         }
-        // Status hint. The right cluster (page count, title, version button)
-        // is laid out with `right_to_left` below, so it reserves its own width
-        // and egui's layout clips the hint if it would otherwise overlap.
-        ui.small(app.ui.hint.clone());
-        if let Some(p) = app.last_page_pos {
-            ui.small(format!("Cursor: {:.1},{:.1} pt", p.x, p.y));
-        }
+        // Reserve the right cluster (version button, page count, title) first.
+        // In `right_to_left` layout the cluster is allocated its preferred
+        // width from the right edge, so the hint that follows gets the left
+        // remainder and truncates instead of overlapping the cluster.
         if let (Some(pages), Some(title)) = (page_count, doc_title) {
             let plural = if pages == 1 { "" } else { "s" };
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -90,5 +87,14 @@ pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
                 ui.small(title);
             });
         }
+        // Shortcut hint: flexible, truncated to whatever width is left after
+        // the right cluster above, so a long hint never collides with the
+        // page/title cluster or pushes the version chip off screen.
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.add(egui::Label::new(egui::RichText::new(app.ui.hint.clone()).small()).truncate());
+            if let Some(p) = app.last_page_pos {
+                ui.small(format!("Cursor: {:.1},{:.1} pt", p.x, p.y));
+            }
+        });
     });
 }
