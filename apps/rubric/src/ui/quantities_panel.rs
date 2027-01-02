@@ -175,7 +175,7 @@ pub(crate) fn draw_quantities_content(
                     // Quantity cell (unit suffix baked in by format_quantity).
                     r.col(|ui| {
                         let total_str = format_quantity(row);
-                        let resp = ui.label(total_str);
+                        let mut resp = ui.label(total_str);
                         if row.mixed_units && !is_unassigned {
                             resp = resp.on_hover_text(format!(
                                 "Mixed units: contributors span multiple display units. Total shown in project default unit ({}).",
