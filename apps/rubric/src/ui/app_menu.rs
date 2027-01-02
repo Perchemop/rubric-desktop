@@ -300,7 +300,7 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             }
             ui.separator();
             // Find... entry opening the find bar (same action as Ctrl+F / Cmd+F)
-            if ui.add(egui::MenuItem::new("Find...").shortcut_text("F3").enabled(true)) {
+            if crate::ui::app::menu_shortcut_button(ui, "Find...", "Ctrl+F") {
                 app.toggle_find_bar();
             }
             crate::ui::menu::draw_selection_commands(ui, &mut app.ui);
