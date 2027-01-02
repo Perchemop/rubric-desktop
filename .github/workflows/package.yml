@@ -339,6 +339,18 @@ jobs:
         run: |
           cargo build --release
           copy target\release\rubric.exe .
+      - name: Resolve release version
+        shell: pwsh
+        run: |
+          # Single source of truth for the version is apps/rubric/Cargo.toml.
+          # The MSI's ProductVersion and Upgrade rows must carry the same
+          # version as the executable, or Windows treats a new installer as a
+          # repair of the old product instead of an upgrade.
+          $toml = Get-Content apps/rubric/Cargo.toml -Raw
+          if ($toml -notmatch '(?m)^version\s*=\s*"([^"]+)"\s*$') {
+            throw "Could not read the package version from apps/rubric/Cargo.toml"
+          }
+          "RUBRIC_VERSION=$($Matches[1])" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Fetch PDFium runtime (pinned; bundled into the MSI and zip)
         shell: bash
         run: |
@@ -354,9 +366,14 @@ jobs:
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
           wix extension add WixToolset.UI.wixext/4.0.5
           # The product definition (packaging/wix/Product.wxs) is kept in-repo so
-          # installer metadata is reviewable; this only runs it. Both preprocessor
-          # variables it references must be defined here, or the build fails with
-          # WIX0150 ("Undefined preprocessor variable").
+          # installer metadata is reviewable; this only runs it. Every
+          # preprocessor variable it references must be defined here, or the
+          # build fails with WIX0150 ("Undefined preprocessor variable").
+          # Version comes from apps/rubric/Cargo.toml via "Resolve release
+          # version" so the MSI, its Upgrade rows and the exe agree.
+          if (-not $env:RUBRIC_VERSION) {
+            throw "RUBRIC_VERSION is not set (Resolve release version step)"
+          }
           #
           # The PDFium runtime is fetched by the pinned "Fetch PDFium runtime"
           # step above; a missing DLL fails the build here rather than silently
@@ -369,11 +386,48 @@ jobs:
           $found = "1"
           Push-Location packaging/wix
           wix build Product.wxs `
+            -d "Version=$env:RUBRIC_VERSION" `
             -d "PdfiumDllPath=$pdfiumPath" `
             -d "PDFIUM_DLL_FOUND=$found" `
             -arch x64 `
             -o ../../rubric.msi
           Pop-Location
+      - name: Verify MSI ProductVersion and upgrade range
+        shell: pwsh
+        run: |
+          # Fail the build if the MSI does not carry the resolved version.
+          # Windows Installer's COM API reads the tables without msitools.
+          $expected = $env:RUBRIC_VERSION
+          if (-not $expected) {
+            throw "RUBRIC_VERSION is not set (Resolve release version step)"
+          }
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $db = $installer.OpenDatabase((Resolve-Path rubric.msi).Path, 0)
+
+          $view = $db.OpenView("SELECT Value FROM Property WHERE Property = 'ProductVersion'")
+          $view.Execute()
+          $record = $view.Fetch()
+          if ($null -eq $record) {
+            throw "ProductVersion property not found in rubric.msi"
+          }
+          $actual = $record.GetString(1)
+          if ($actual -ne $expected) {
+            throw "MSI ProductVersion mismatch: expected $expected, got $actual"
+          }
+
+          # MajorUpgrade must detect every older install up to $expected.
+          $upgrade = $db.OpenView("SELECT VersionMax, Attributes FROM Upgrade WHERE ActionProperty = 'WIX_UPGRADE_DETECTED'")
+          $upgrade.Execute()
+          $row = $upgrade.Fetch()
+          if ($null -eq $row) {
+            throw "No WIX_UPGRADE_DETECTED row in the MSI Upgrade table"
+          }
+          $max = $row.GetString(1)
+          $attributes = $row.GetInteger(2)
+          if ($max -ne $expected -or ($attributes -band 1) -eq 0) {
+            throw "MSI Upgrade row does not cover versions up to $expected (VersionMax=$max, Attributes=$attributes)"
+          }
+          Write-Host "MSI ProductVersion $actual, upgrade row VersionMax $max (inclusive)"
       - name: Assemble portable zip
         shell: bash
         run: |
