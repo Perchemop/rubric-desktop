@@ -406,9 +406,13 @@ mod tests {
 
         // Panned right up to the canvas edge: the strip is off-clip.
         assert!(!ruler_visible(0.0, 0.0), "no strip above the clip min");
-        assert!(!ruler_visible(RULER_H - 1.0, 0.0), "strip is clipped away");
+        // The page sits exactly on the clip min: the strip lies at
+        // (clip_min - RULER .. clip_min), wholly off-clip.
+        assert!(!ruler_visible(0.0, RULER_H), "strip sits above the clip");
 
-        // Panned so the strip is partly visible: draw it.
+        // Panned so the strip is partly visible: draw it. The page base is
+        // past the clip min, so any part of the strip above it is on-clip.
+        assert!(ruler_visible(1.0, 0.0), "a sliver of strip is on-clip");
         assert!(ruler_visible(RULER_H + 1.0, 0.0));
     }
 }

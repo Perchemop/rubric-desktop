@@ -5583,6 +5583,11 @@ mod kittest_tests {
             .get_by_label("Canvas — page preview and markup drawing area")
             .rect();
         let m = crate::ui::canvas_geom::CANVAS_MARGIN;
+        // TEMP(#470 diag): canvas_click_point ignores zoom/pan, so its targets
+        // are only correct on the page at zoom 1.0. Dump the widget rect so a
+        // CI failure shows whether the widget or the view state moved; remove
+        // with the fix.
+        eprintln!("[470diag] canvas_click_point page={page:?} canvas={canvas:?}");
         egui::Pos2::new(canvas.min.x + m + page.x, canvas.min.y + m + page.y)
     }
 
@@ -5937,6 +5942,14 @@ mod kittest_tests {
         let origin = app.ui.page_origin;
         let pan = app.ui.pan;
         let zoom = app.ui.zoom;
+        // TEMP(#470 diag): the aim is only as good as the view state it reads,
+        // and a failing selection assert cannot distinguish a wrong aim from a
+        // view state that moved between harnesses. Dump the transform; remove
+        // with the fix.
+        eprintln!(
+            "[470diag] aim p={p:?} origin={origin:?} pan={pan:?} zoom={zoom} rect={:?}",
+            app.ui.canvas_rect
+        );
         let pt = egui::Pos2::new(origin.x + pan.x + zoom * p.0, origin.y + pan.y + zoom * p.1);
         assert_inside_canvas(app, pt, p);
         pt
@@ -6367,6 +6380,9 @@ mod kittest_tests {
         // live view transform (read between harnesses; see page_screen_point).
         let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
+        // TEMP(#470 diag): log the canvas widget rect in each harness, so a
+        // cross-harness rect shift shows up as two different widget rects.
+        let _probe = canvas_click_point(&harness, egui::vec2(0.0, 0.0));
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let b = page_screen_point(&app, (430.0, 250.0));
@@ -6374,6 +6390,7 @@ mod kittest_tests {
 
         let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
+        let _probe2 = canvas_click_point(&harness, egui::vec2(0.0, 0.0));
 
         // Plain click selects markup 0 (single-select behaviour unchanged).
         harness.hover_at(a);
