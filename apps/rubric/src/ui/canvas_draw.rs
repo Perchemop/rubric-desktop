@@ -239,6 +239,40 @@ pub(crate) fn draw_bates_overlay(
     painter.text(anchor, align, stamp, font, color);
 }
 
+/// Map the on-screen viewport rect back to page space (undoing the
+/// `to_screen` transform), then into the minimap's page-content rect.
+///
+/// Issue #480: the viewport rect must land inside `page_rect_minimap`, the
+/// page content area drawn in the minimap. That rect is built from `anchor`
+/// and then translated, so its own `top()`/`left()` already include the
+/// anchor offset; the previous code added `anchor.y` on top of `top()`,
+/// double-counting it and throwing the viewport rect outside the minimap.
+/// Reading the offset from `page_rect_minimap` alone is both correct and
+/// immune to that double-count.
+fn minimap_viewport_rect(
+    viewport_rect: egui::Rect,
+    origin: Pos2,
+    pan: Vec2,
+    zoom: f32,
+    page_rect_minimap: egui::Rect,
+    scale: f32,
+) -> egui::Rect {
+    let x1 = (viewport_rect.min.x - origin.x - pan.x) / zoom;
+    let y1 = (viewport_rect.min.y - origin.y - pan.y) / zoom;
+    let x2 = (viewport_rect.max.x - origin.x - pan.x) / zoom;
+    let y2 = (viewport_rect.max.y - origin.y - pan.y) / zoom;
+    egui::Rect::from_two_pos(
+        Pos2::new(
+            page_rect_minimap.left() + x1 * scale,
+            page_rect_minimap.top() + y1 * scale,
+        ),
+        Pos2::new(
+            page_rect_minimap.left() + x2 * scale,
+            page_rect_minimap.top() + y2 * scale,
+        ),
+    )
+}
+
 /// Draw a minimap in the bottom-right corner of the canvas showing the full
 /// page with a viewport rectangle indicating the current view area.
 pub(crate) fn draw_minimap(
@@ -293,22 +327,13 @@ pub(crate) fn draw_minimap(
     );
 
     // Draw viewport rectangle
-    // Map viewport_rect (in screen space) back to page space, then to minimap space
-    let viewport_page_x1 = (viewport_rect.min.x - origin.x - pan.x) / zoom;
-    let viewport_page_y1 = (viewport_rect.min.y - origin.y - pan.y) / zoom;
-    let viewport_page_x2 = (viewport_rect.max.x - origin.x - pan.x) / zoom;
-    let viewport_page_y2 = (viewport_rect.max.y - origin.y - pan.y) / zoom;
-
-    let viewport_minimap = egui::Rect::from_two_pos(
-        Pos2::new(
-            anchor.x + viewport_page_x1 * scale,
-            anchor.y + page_rect_minimap.top() + viewport_page_y1 * scale,
-        ),
-        Pos2::new(
-            anchor.x + viewport_page_x2 * scale,
-            anchor.y + page_rect_minimap.top() + viewport_page_y2 * scale,
-        ),
-    );
+    // Map viewport_rect (in screen space) back to page space, then to minimap
+    // space. `page_rect_minimap` is built from `anchor` and then translated, so
+    // its `top()` already includes `anchor.y`; adding `anchor.y` again used to
+    // double-count it and push the viewport rect outside the minimap (issue
+    // #480). The offset comes from the page rect alone.
+    let viewport_minimap =
+        minimap_viewport_rect(viewport_rect, origin, pan, zoom, page_rect_minimap, scale);
     painter.rect_stroke(
         viewport_minimap,
         1.0,
@@ -455,5 +480,77 @@ mod tests {
             "a sliver of strip is on-clip"
         );
         assert!(ruler_visible(&painter, RULER_H + 1.0, true));
+    }
+
+    /// Issue #480: the minimap viewport rect must stay inside the page-content
+    /// rect it is drawn against. The old code added `anchor.y` on top of
+    /// `page_rect_minimap.top()`, but that rect is built from `anchor` and then
+    /// translated, so `top()` already includes `anchor.y`; double-counting it
+    /// threw the viewport rect outside the minimap. This drives the real
+    /// helper and asserts containment, plus that the old formula would have
+    /// violated it, so the regression cannot silently return.
+    #[test]
+    fn minimap_viewport_rect_stays_inside_the_page_content_rect() {
+        // Canvas 1000x800, minimap 140 wide in the bottom-right corner.
+        let canvas_size = Vec2::new(1000.0, 800.0);
+        let minimap_w = 140.0;
+        // Page aspect 2:1 -> minimap 140x70.
+        let minimap_h = 70.0;
+        let anchor = Pos2::new(
+            canvas_size.x - 10.0 - minimap_w,
+            canvas_size.y - 10.0 - minimap_h,
+        );
+        // Page 600x300 scaled into the minimap width; content is vertically
+        // centred, exactly as draw_minimap builds it.
+        let scale = minimap_w / 600.0;
+        let page_height_scaled = 300.0 * scale;
+        let page_rect_minimap =
+            egui::Rect::from_min_size(anchor, Vec2::new(minimap_w, page_height_scaled))
+                .translate(Vec2::new(0.0, (minimap_h - page_height_scaled) / 2.0));
+
+        // A viewport sitting on the page origin: page_pt (0,0) maps to screen
+        // (origin + pan). With pan 0 and origin at the canvas corner.
+        let origin = Pos2::new(20.0, 20.0);
+        let pan = Vec2::ZERO;
+        let zoom = 1.0;
+        let viewport_rect = egui::Rect::from_min_size(origin, Vec2::new(400.0, 300.0));
+
+        let vm = minimap_viewport_rect(viewport_rect, origin, pan, zoom, page_rect_minimap, scale);
+
+        // Containment: the viewport rect must be within the page-content rect.
+        assert!(
+            vm.min.x >= page_rect_minimap.left() - 0.5,
+            "viewport left {} escaped page left {}",
+            vm.min.x,
+            page_rect_minimap.left()
+        );
+        assert!(
+            vm.min.y >= page_rect_minimap.top() - 0.5,
+            "viewport top {} escaped page top {}",
+            vm.min.y,
+            page_rect_minimap.top()
+        );
+        assert!(
+            vm.max.x <= page_rect_minimap.right() + 0.5,
+            "viewport right {} escaped page right {}",
+            vm.max.x,
+            page_rect_minimap.right()
+        );
+        assert!(
+            vm.max.y <= page_rect_minimap.bottom() + 0.5,
+            "viewport bottom {} escaped page bottom {}",
+            vm.max.y,
+            page_rect_minimap.bottom()
+        );
+
+        // The old formula double-counted anchor.y. Reproduce it and prove it
+        // lands outside the page-content rect, so this test guards the fix.
+        let old_top = anchor.y + page_rect_minimap.top();
+        assert!(
+            old_top > page_rect_minimap.bottom(),
+            "old formula should have escaped downward (anchor.y={} + top={})",
+            anchor.y,
+            page_rect_minimap.top()
+        );
     }
 }
