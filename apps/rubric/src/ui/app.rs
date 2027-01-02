@@ -5586,6 +5586,21 @@ mod kittest_tests {
         egui::Pos2::new(canvas.min.x + m + page.x, canvas.min.y + m + page.y)
     }
 
+    /// Issue #470: pin the view so a test can reason in page units.
+    ///
+    /// `canvas_click_point` maps page points 1:1, which is only true at zoom
+    /// 1.0 with no pan. The headless shell otherwise paints at whatever zoom
+    /// `load_prefs()` yields, and a test asserting "35 px of drag == 35 pt of
+    /// markup" then measures `35 / zoom` instead. Clearing `pending_fit` keeps
+    /// the first painted frame from re-fitting the page. Pure view state: no
+    /// prefs are read or written, so the test cannot be perturbed by another
+    /// test's saved zoom.
+    fn pin_unit_view(app: &mut RubricApp) {
+        app.ui.pending_fit = false;
+        app.ui.zoom = 1.0;
+        app.ui.pan = egui::Vec2::ZERO;
+    }
+
     /// v0.8.4 P1 (spec R1/AC1): the first measure drag on an unscaled page
     /// opens the calibration dialog (with the new acknowledgement button),
     /// discards the gesture (no markup, no snapshot), and the measure tool
@@ -6355,6 +6370,10 @@ mod kittest_tests {
         // add_page may move the canvas to the new page; the tests target
         // the markups on page 0.
         app.ui.current_page = 0;
+        // Issue #470: these tests aim at fixed page coordinates and assert
+        // extents in page units, which only holds at zoom 1.0. Pin the view
+        // before the first painted frame can re-fit the page.
+        pin_unit_view(&mut app);
         (ctx, app, ids)
     }
 
@@ -7287,6 +7306,9 @@ mod kittest_tests {
         // fresh shell only lays out the first families; a label click on the
         // below-the-fold Legend button is not deterministic, the arming is.
         app.select_tool(Tool::Legend);
+        // Issue #470: the drag is 35 px and the assertion is 35 pt, which are
+        // the same number only at zoom 1.0. Pin the view first.
+        pin_unit_view(&mut app);
         let snapshots_before = app.history.can_undo();
 
         let mut harness = shell_harness(&mut app);
