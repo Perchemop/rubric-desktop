@@ -5840,6 +5840,10 @@ mod kittest_tests {
         }
 
         let mut harness = shell_harness(&mut app);
+        // Pin the view first (issue #470): `canvas_click_point` maps page
+        // points 1:1, which only holds at zoom 1.0. Unpinned, this test
+        // measures `27 / zoom` and the badge label follows it.
+        pin_unit_view(&mut app);
         harness.run_steps(2);
         // Press, then move through a midpoint frame so egui promotes the
         // gesture to a drag and the Segment draft spans a real distance.
