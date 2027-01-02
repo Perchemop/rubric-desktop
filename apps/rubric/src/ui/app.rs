@@ -304,6 +304,14 @@ pub(crate) struct UiState {
     /// Last known canvas viewport size (points), captured each frame in the
     /// central panel so Fit Page can scale to it.
     pub(crate) canvas_size: Vec2,
+    /// Canvas viewport rect in window coordinates for the current frame
+    /// (issue #470). Written by `app_canvas::draw_canvas_panel` before the
+    /// canvas is painted; `page_origin` and every centring routine are
+    /// relative to it. `Rect::NOTHING` until the first frame.
+    pub(crate) canvas_rect: egui::Rect,
+    /// A document was installed since the last frame and must be fitted once
+    /// the canvas rect is known (issue #470). Consumed by the canvas panel.
+    pub(crate) pending_fit: bool,
     pub(crate) page_origin: Pos2,
     /// One-frame flag raised by the canvas empty state's "Import PDF…"
     /// button; consumed in `draw_ui` right after the central panel.
@@ -537,7 +545,11 @@ impl Default for UiState {
             zoom: 1.0,
             pan: Vec2::ZERO,
             canvas_size: Vec2::ZERO,
-            page_origin: Pos2::new(40.0, 40.0),
+            canvas_rect: egui::Rect::NOTHING,
+            pending_fit: false,
+            // Set every frame by app_canvas (issue #470). ZERO, not (40,40), so
+            // nothing can rely on a stale window-anchored origin.
+            page_origin: Pos2::ZERO,
             request_import: false,
             bates_dirty: false,
             hint: "Ctrl+S Save · Ctrl+O Open · Ctrl+Z Undo · Ctrl+Y Redo · Ctrl+A Select All · Del Delete · Esc Cancel"
@@ -1347,13 +1359,17 @@ impl RubricApp {
             | EditorAction::BringToFront
             | EditorAction::SendToBack => self.apply_z_order(action),
             EditorAction::ZoomIn => {
-                self.ui.zoom = (self.ui.zoom * 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+                self.zoom_around_canvas_centre(
+                    (self.ui.zoom * 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM),
+                );
             }
             EditorAction::ZoomOut => {
-                self.ui.zoom = (self.ui.zoom / 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+                self.zoom_around_canvas_centre(
+                    (self.ui.zoom / 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM),
+                );
             }
             EditorAction::FitPage => {
-                self.fit_page_to_canvas();
+                self.fit_page();
             }
             EditorAction::BatchStatus(status) => {
                 let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
@@ -1366,9 +1382,38 @@ impl RubricApp {
         }
     }
 
+    /// Set the zoom while keeping the page point under the canvas centre
+    /// where it is (issue #470): the page grows/shrinks about the middle of
+    /// the view, not about its top-left corner. Falls back to a plain zoom
+    /// change before the first frame (no canvas rect yet).
+    pub(crate) fn zoom_around_canvas_centre(&mut self, zoom: f32) {
+        let new_zoom = zoom.clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+        let rect = self.ui.canvas_rect;
+        if rect.width() <= 0.0 || rect.height() <= 0.0 {
+            self.ui.zoom = new_zoom;
+            return;
+        }
+        let centre = rect.center();
+        let old_zoom = self.ui.zoom.max(1e-4);
+        // Page point currently under the canvas centre.
+        let page_pt = (centre - self.ui.page_origin - self.ui.pan) / old_zoom;
+        self.ui.zoom = new_zoom;
+        self.ui.pan = (centre - self.ui.page_origin) - page_pt * new_zoom;
+    }
+
+    /// Anchor a zoom change on the canvas centre, announce it and remember
+    /// it (issue #470). Used by the View menu's zoom presets and Custom zoom
+    /// box, which used to set `zoom` directly and so scaled the page about
+    /// its top-left corner.
+    pub(crate) fn zoom_to_with_toast(&mut self, zoom: f32, label: &str) {
+        self.zoom_around_canvas_centre(zoom);
+        self.set_toast(StatusKind::Info, label);
+        self.save_app_prefs();
+    }
+
     /// Set the canvas zoom level, clamped to valid bounds, and update status.
     pub(crate) fn set_zoom_level(&mut self, zoom: f32) {
-        self.ui.zoom = zoom.clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+        self.zoom_around_canvas_centre(zoom);
         self.set_toast(
             StatusKind::Info,
             format!("Zoom {:.0}%", self.ui.zoom * 100.0),
@@ -1376,59 +1421,53 @@ impl RubricApp {
         self.save_app_prefs();
     }
 
-    /// Fit the current page to the canvas viewport and centre it (issue #450).
+    /// Fit the active page to the canvas viewport and centre it on the canvas
+    /// rect (issues #450, #452, #470).
     ///
-    /// Computes the fit zoom from the active page's real dimensions with a
-    /// 40pt margin, then sets `pan = canvas/2 - page_size*zoom/2` so the page
-    /// is centred rather than clipped top-left (the canvas transform adds
-    /// page_origin itself, so it is not subtracted here). Pure view state: does
-    /// not persist preferences, so it is safe to call from tests.
-    pub(crate) fn fit_page_to_canvas(&mut self) {
-        let (page_w, page_h) = self
+    /// `screen = page_origin + pan + page_pt * zoom` (canvas_geom). The page's
+    /// display box is `effective_bounds()` (w/h swapped for 90/270) with its
+    /// top-left at `page_origin + pan`, so putting that box's centre on the
+    /// canvas rect's centre means
+    /// `pan = (canvas_rect.center() - page_origin) - display_size * zoom / 2`.
+    /// With `page_origin = canvas_rect.min + CANVAS_MARGIN` the fit keeps the
+    /// page at least CANVAS_MARGIN from every canvas edge, which is also what
+    /// makes the rulers (drawn 18/30 px outside the page) visible.
+    ///
+    /// Pure view state: no toast, no prefs write. Returns `false` when the
+    /// canvas rect or the page is not known yet (before the first frame) so
+    /// callers can defer the fit (see `UiState::pending_fit`).
+    pub(crate) fn fit_page_to_canvas(&mut self) -> bool {
+        let rect = self.ui.canvas_rect;
+        if rect.width() <= 0.0 || rect.height() <= 0.0 {
+            return false;
+        }
+        let Some(page) = self
             .active_doc()
             .and_then(|doc| doc.pages.get(self.ui.current_page))
-            .map(|p| (p.width.max(1.0), p.height.max(1.0)))
-            .unwrap_or((595.0, 842.0));
-        let avail = self.ui.canvas_size;
-        if avail.x > 0.0 && avail.y > 0.0 {
-            let margin = 40.0_f32;
-            let zx = (avail.x - margin) / page_w;
-            let zy = (avail.y - margin) / page_h;
-            self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-            // Centre the page. The canvas transform is
-            // `screen = page_origin + pan + page_pt * zoom`
-            // (canvas_geom::to_screen), so to place the page centre on the
-            // canvas centre we need `pan = canvas/2 - page_size*zoom/2`. The
-            // page_origin cancels (it is added by the transform, not by pan),
-            // matching the jump_to centring convention above.
-            // pan is a Vec2, so page_origin is not mixed in here.
-            let page_size = Vec2::new(page_w, page_h) * self.ui.zoom;
-            self.ui.pan = (avail / 2.0) - page_size / 2.0;
-        } else {
-            self.ui.zoom = 1.0;
-            self.ui.pan = Vec2::ZERO;
-        }
+        else {
+            return false;
+        };
+        let bounds = page.effective_bounds();
+        let avail_w = (rect.width() - 2.0 * crate::ui::canvas_geom::CANVAS_MARGIN).max(1.0);
+        let avail_h = (rect.height() - 2.0 * crate::ui::canvas_geom::CANVAS_MARGIN).max(1.0);
+        let zoom = (avail_w / bounds.w.max(1.0))
+            .min(avail_h / bounds.h.max(1.0))
+            .clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+        self.ui.zoom = zoom;
+        let display = Vec2::new(bounds.w, bounds.h) * zoom;
+        self.ui.pan = (rect.center() - self.ui.page_origin) - display / 2.0;
+        true
     }
 
-    /// Fit the current page to the canvas viewport (View ▸ Fit Page).
+    /// View ▸ Fit Page / Ctrl+0 / toolbar Zoom Fit / context menu Fit Page
+    /// (issues #450, #470). The single user-facing fit: apply it, say so and
+    /// remember the zoom. No toast and no prefs write when it could not apply
+    /// (canvas not measured yet), so "no Fit page toast unless a fit happened".
     pub(crate) fn fit_page(&mut self) {
-        let (page_w, page_h) = self
-            .active_doc()
-            .and_then(|doc| doc.pages.get(self.ui.current_page))
-            .map(|p| (p.width.max(1.0), p.height.max(1.0)))
-            .unwrap_or((595.0, 842.0));
-        let avail = self.ui.canvas_size;
-        if avail.x > 0.0 && avail.y > 0.0 {
-            let margin = 40.0_f32;
-            let zx = (avail.x - margin) / page_w;
-            let zy = (avail.y - margin) / page_h;
-            self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-        } else {
-            self.ui.zoom = 1.0;
+        if self.fit_page_to_canvas() {
+            self.set_toast(StatusKind::Info, "Fit page");
+            self.save_app_prefs();
         }
-        self.ui.pan = Vec2::ZERO;
-        self.set_toast(StatusKind::Info, "Fit page");
-        self.save_app_prefs();
     }
 
     /// Apply `status` to every editable markup in `ids` (v0.8.8 R6). Snapshot
@@ -2706,9 +2745,11 @@ impl RubricApp {
                 self.ui.current_page = count - 1;
             }
         }
-        // Fit the page to the canvas on document open, so the zoom does not
-        // leak from the previous document's preferences.
-        self.fit_page();
+        // Issue #470: a fresh UiState has no canvas rect yet - the canvas is
+        // measured in the paint pass - so the fit cannot run here. Ask the
+        // canvas panel to fit on the first frame it paints. Deliberately no
+        // toast and no prefs write: an open is not a Fit command.
+        self.ui.pending_fit = true;
     }
 
     /// Install the project parked in [`Self::pending_replace`] (full-app
@@ -3138,9 +3179,14 @@ impl RubricApp {
             _ => centre,
         };
         // Pan offset that puts the mapped rect centre at the canvas centre.
-        // canvas_centre - page_origin is a pure Vec2 (the origin cancels).
-        let half = self.ui.canvas_size / 2.0;
-        self.ui.pan = half - mapped * zoom;
+        // canvas_geom: screen = page_origin + pan + page_pt * zoom, so the
+        // canvas rect's centre (not the canvas size's half) is the target.
+        // Issue #470: `page_origin` is layout-derived, so it cannot cancel.
+        let rect = self.ui.canvas_rect;
+        if rect.width() <= 0.0 || rect.height() <= 0.0 {
+            return;
+        }
+        self.ui.pan = (rect.center() - self.ui.page_origin) - mapped * zoom;
     }
 
     /// Toggle the find-bar overlay (v0.8.12 P2, Ctrl+F / Cmd+F). Opening
@@ -3418,14 +3464,14 @@ impl RubricApp {
                 self.set_toast(StatusKind::Info, "Pan: hold Space + drag or middle mouse");
             }
             "zi" => {
-                self.ui.zoom = (self.ui.zoom * 1.2).min(10.0);
+                self.zoom_around_canvas_centre((self.ui.zoom * 1.2).min(10.0));
                 self.set_toast(
                     StatusKind::Info,
                     format!("Zoom: {:.0}%", self.ui.zoom * 100.0),
                 );
             }
             "zo" => {
-                self.ui.zoom = (self.ui.zoom / 1.2).max(0.1);
+                self.zoom_around_canvas_centre((self.ui.zoom / 1.2).max(0.1));
                 self.set_toast(
                     StatusKind::Info,
                     format!("Zoom: {:.0}%", self.ui.zoom * 100.0),
@@ -3433,7 +3479,6 @@ impl RubricApp {
             }
             "zf" => {
                 self.fit_page();
-                self.set_toast(StatusKind::Info, "Fit to view");
             }
             "pf" => {
                 self.jump_to_page(0);
@@ -4804,8 +4849,13 @@ mod kittest_tests {
     /// Build a harness over the real app shell, exactly like eframe calls it
     /// (logic pass, then paint pass with the root Ui).
     fn shell_harness(app: &mut RubricApp) -> egui_kittest::Harness<'_> {
+        shell_harness_with_size(app, vec2(1100.0, 720.0))
+    }
+
+    /// Build the shell harness at an explicit window size (issue #470).
+    fn shell_harness_with_size(app: &mut RubricApp, size: egui::Vec2) -> egui_kittest::Harness<'_> {
         egui_kittest::Harness::builder()
-            .with_size(vec2(1100.0, 720.0))
+            .with_size(size)
             // v0.8.2 P2: the compare-dialog kittest asserts rows by their own
             // accessible labels; the harness accessibility check trips on
             // unrelated side-panel widgets (layer name, scale, opacity) that
@@ -4821,6 +4871,18 @@ mod kittest_tests {
                 app.run_logic(ui.ctx());
                 app.draw_ui(ui);
             })
+    }
+
+    /// Issue #470: page coordinates are canvas-relative now. In the headless
+    /// kittest shell the chrome is narrower than in the built binary: at
+    /// 1100x720 the kittest canvas measures 451x357 at (353,159) (the
+    /// binary's measures 467x352 at (345,151)), so at 100 % zoom the default
+    /// harness only shows page x <= 411, y <= 317. The pointer tests aim at
+    /// page points up to (510, 320). At 1400x900 the kittest canvas is about
+    /// 751x537, i.e. page x <= 711, y <= 497 at the same 100 % zoom, so
+    /// every target, tolerance and the 8 px snap radius stay as designed.
+    fn wide_shell_harness(app: &mut RubricApp) -> egui_kittest::Harness<'_> {
+        shell_harness_with_size(app, vec2(1400.0, 900.0))
     }
 
     #[test]
@@ -5520,7 +5582,23 @@ mod kittest_tests {
         let canvas = harness
             .get_by_label("Canvas — page preview and markup drawing area")
             .rect();
-        egui::Pos2::new(canvas.min.x + 40.0 + page.x, canvas.min.y + 40.0 + page.y)
+        let m = crate::ui::canvas_geom::CANVAS_MARGIN;
+        egui::Pos2::new(canvas.min.x + m + page.x, canvas.min.y + m + page.y)
+    }
+
+    /// Issue #470: pin the view so a test can reason in page units.
+    ///
+    /// `canvas_click_point` maps page points 1:1, which is only true at zoom
+    /// 1.0 with no pan. The headless shell otherwise paints at whatever zoom
+    /// `load_prefs()` yields, and a test asserting "35 px of drag == 35 pt of
+    /// markup" then measures `35 / zoom` instead. Clearing `pending_fit` keeps
+    /// the first painted frame from re-fitting the page. Pure view state: no
+    /// prefs are read or written, so the test cannot be perturbed by another
+    /// test's saved zoom.
+    fn pin_unit_view(app: &mut RubricApp) {
+        app.ui.pending_fit = false;
+        app.ui.zoom = 1.0;
+        app.ui.pan = egui::Vec2::ZERO;
     }
 
     /// v0.8.4 P1 (spec R1/AC1): the first measure drag on an unscaled page
@@ -5761,6 +5839,12 @@ mod kittest_tests {
             }
         }
 
+        // Pin the view before the harness exists (issue #470):
+        // `canvas_click_point` maps page points 1:1, which only holds at
+        // zoom 1.0. Unpinned, this test measures `27 / zoom` and the badge
+        // label follows it. The harness borrows `app` for its whole lifetime,
+        // so the pin has to happen while `app` is still free.
+        pin_unit_view(&mut app);
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
         // Press, then move through a midpoint frame so egui promotes the
@@ -5866,15 +5950,29 @@ mod kittest_tests {
 
     /// Screen position where the page point `p` currently renders, read from
     /// the live view transform (page origin, pan, zoom) between harnesses.
-    /// [`canvas_click_point`] lands on `canvas.min + p` in page space (its
-    /// +40 offset only cancels the default page origin), which is fine for
-    /// the relative-geometry assertions in the v0.8.4 tests but wrong for
-    /// tests that assert absolute page coordinates such as snap targets.
+    /// Issue #470: the page is canvas-relative now, so this asserts the
+    /// mapped point is strictly inside `canvas_rect`; a page point that falls
+    /// outside would click a panel instead of the page, and the assert fails
+    /// loudly rather than letting the test pass against the wrong widget.
     fn page_screen_point(app: &RubricApp, p: (f32, f32)) -> egui::Pos2 {
         let origin = app.ui.page_origin;
         let pan = app.ui.pan;
         let zoom = app.ui.zoom;
-        egui::Pos2::new(origin.x + pan.x + zoom * p.0, origin.y + pan.y + zoom * p.1)
+        let pt = egui::Pos2::new(origin.x + pan.x + zoom * p.0, origin.y + pan.y + zoom * p.1);
+        assert_inside_canvas(app, pt, p);
+        pt
+    }
+
+    /// Issue #470: the page is canvas-relative now, so a page point that
+    /// falls outside the canvas would click a panel instead of the page.
+    /// Fail loudly with the page point and the rect rather than silently
+    /// aiming at the inspector.
+    fn assert_inside_canvas(app: &RubricApp, pt: egui::Pos2, p: (f32, f32)) {
+        let rect = app.ui.canvas_rect;
+        assert!(
+            pt.x > rect.min.x && pt.x < rect.max.x && pt.y > rect.min.y && pt.y < rect.max.y,
+            "page point {p:?} maps to {pt:?}, which is not strictly inside the canvas rect {rect:?}"
+        );
     }
 
     /// v0.8.5 P1 (spec R1/AC2): holding Shift while dragging a measure-length
@@ -5905,14 +6003,14 @@ mod kittest_tests {
         // see page_screen_point). The gesture stays in the page region the
         // shell's canvas viewport actually shows (the left panel covers the
         // first ~310 page points).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let mid = page_screen_point(&app, (400.0, 272.0));
         let b = page_screen_point(&app, (447.0, 290.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         press_shift(&harness, true);
         harness.drag_at(a);
@@ -5943,7 +6041,7 @@ mod kittest_tests {
         // (the round-2 lesson). The stale mid-flight draft continues here;
         // its start is the same promotion point a fresh drag would pick,
         // because both hovers target the same mid page point.
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         press_shift(&harness, true);
         harness.drag_at(a);
@@ -6009,7 +6107,7 @@ mod kittest_tests {
 
         // Aim the pointer at true page coordinates via the live view
         // transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         // Drag from (360, 250) to (454, 297): the endpoint lands 5 pt from
@@ -6020,7 +6118,7 @@ mod kittest_tests {
         let mid = page_screen_point(&app, (405.0, 272.0));
         let b = page_screen_point(&app, (454.0, 297.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(a);
         harness.run_steps(1);
@@ -6089,7 +6187,7 @@ mod kittest_tests {
 
         // Aim the pointer at true page coordinates via the live view
         // transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         // Hold the drag mid-flight with the cursor 5 pt from the committed
@@ -6097,7 +6195,7 @@ mod kittest_tests {
         let a = page_screen_point(&app, (360.0, 250.0));
         let mid = page_screen_point(&app, (405.0, 272.0));
         let near = page_screen_point(&app, (454.0, 297.0));
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(a);
         harness.run_steps(1);
@@ -6156,13 +6254,13 @@ mod kittest_tests {
 
         // Aim the pointer at true page coordinates via the live view
         // transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let mid = page_screen_point(&app, (410.0, 272.0));
         let near = page_screen_point(&app, (454.0, 297.0));
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         press_shift(&harness, true);
         // Drag from (360, 250): promotion lands at (410, 272) (the first
@@ -6278,6 +6376,10 @@ mod kittest_tests {
         // add_page may move the canvas to the new page; the tests target
         // the markups on page 0.
         app.ui.current_page = 0;
+        // Issue #470: these tests aim at fixed page coordinates and assert
+        // extents in page units, which only holds at zoom 1.0. Pin the view
+        // before the first painted frame can re-fit the page.
+        pin_unit_view(&mut app);
         (ctx, app, ids)
     }
 
@@ -6288,14 +6390,14 @@ mod kittest_tests {
         let (ctx, mut app, ids) = multiselect_app();
         // Settle the shell once, then aim at true page coordinates via the
         // live view transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let b = page_screen_point(&app, (430.0, 250.0));
         let c = page_screen_point(&app, (500.0, 250.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
 
         // Plain click selects markup 0 (single-select behaviour unchanged).
@@ -6327,7 +6429,7 @@ mod kittest_tests {
         // path: Delete is gated on egui_wants_keyboard_input, which is false
         // while no text field has focus, so the shortcut fires here).
         {
-            let mut harness = shell_harness(&mut app);
+            let mut harness = wide_shell_harness(&mut app);
             harness.run_steps(1);
             harness.key_press(egui::Key::Delete);
             harness.run_steps(2);
@@ -6349,7 +6451,7 @@ mod kittest_tests {
         assert_eq!(app.ui.selected.len(), 0, "undo cleared the selection");
 
         // The untouched third markup must still be selectable at its point.
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         harness.hover_at(c);
         harness.run_steps(1);
@@ -6372,17 +6474,25 @@ mod kittest_tests {
     #[test]
     fn rubber_band_selects_intersected_and_esc_clears() {
         let (ctx, mut app, ids) = multiselect_app();
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
 
         // Band from an empty spot left of markup 0 over markups 0 and 1,
         // stopping short of markup 2 (page x = 500).
-        let from = page_screen_point(&app, (350.0, 210.0));
-        let mid = page_screen_point(&app, (420.0, 260.0));
-        let to = page_screen_point(&app, (495.0, 310.0));
+        //
+        // The band's y-range stays inside the fixture's markup y-range
+        // [220, 280] and well under the canvas ceiling. `page_origin` tracks
+        // the measured canvas rect, and the macOS `snapshot` job has measured
+        // it with its top edge 34 pt lower than the Linux jobs, which puts the
+        // usable page-y ceiling at 260 in the worst case. Aiming past it would
+        // click the bottom panel instead of the page, so `page_screen_point`
+        // refuses rather than letting the assertion silently miss.
+        let from = page_screen_point(&app, (350.0, 225.0));
+        let mid = page_screen_point(&app, (420.0, 237.0));
+        let to = page_screen_point(&app, (495.0, 250.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(from);
         harness.run_steps(1);
@@ -6405,9 +6515,9 @@ mod kittest_tests {
         // silently kill the next band), then a band over ALL THREE must
         // still select exactly 3, and the Delete key removes them with the
         // count-bearing status message (R8).
-        let from3 = page_screen_point(&app, (340.0, 200.0));
-        let to3 = page_screen_point(&app, (510.0, 320.0));
-        let mut harness = shell_harness(&mut app);
+        let from3 = page_screen_point(&app, (340.0, 225.0));
+        let to3 = page_screen_point(&app, (510.0, 250.0));
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.key_press(egui::Key::Escape);
         harness.run_steps(2);
@@ -6417,7 +6527,7 @@ mod kittest_tests {
             "Esc cleared the earlier selection"
         );
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.drag_at(from3);
         harness.run_steps(1);
         harness.hover_at(to3);
@@ -6432,7 +6542,7 @@ mod kittest_tests {
         );
 
         {
-            let mut harness = shell_harness(&mut app);
+            let mut harness = wide_shell_harness(&mut app);
             harness.run_steps(1);
             harness.key_press(egui::Key::Delete);
             harness.run_steps(2);
@@ -6460,9 +6570,9 @@ mod kittest_tests {
 
         // AC-2 Esc tail: with the three markups re-selected by the wide
         // band, Esc clears the selection and deletes nothing.
-        let from3b = page_screen_point(&app, (340.0, 200.0));
-        let to3b = page_screen_point(&app, (510.0, 320.0));
-        let mut harness = shell_harness(&mut app);
+        let from3b = page_screen_point(&app, (340.0, 225.0));
+        let to3b = page_screen_point(&app, (510.0, 250.0));
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(from3b);
         harness.run_steps(1);
@@ -6491,11 +6601,11 @@ mod kittest_tests {
         app.select_all_on_page();
         assert_eq!(app.ui.selected.len(), 3);
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let empty = page_screen_point(&app, (350.0, 200.0));
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(empty);
         harness.run_steps(1);
@@ -6517,13 +6627,13 @@ mod kittest_tests {
     #[test]
     fn ctrl_click_toggles_membership_and_primary() {
         let (ctx, mut app, ids) = multiselect_app();
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let b = page_screen_point(&app, (430.0, 250.0));
 
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
 
         // Plain click A, then Ctrl+click B: both selected, B primary.
@@ -6554,7 +6664,7 @@ mod kittest_tests {
         );
 
         // Ctrl+click B again toggles it off; primary falls back to A.
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         let mut mods = egui::Modifiers::default();
         mods.ctrl = true;
@@ -6596,7 +6706,7 @@ mod kittest_tests {
         }
         // Settle the shell, then aim at true page coordinates via the live
         // view transform (read between harnesses; see page_screen_point).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
         drop(harness);
         let grab = page_screen_point(&app, (360.0, 250.0));
@@ -6609,7 +6719,7 @@ mod kittest_tests {
 
         // Phase 1: plain click selects markup 0; Shift+clicks add markups 1
         // and 2, so ALL THREE are selected (AC-3's selection size).
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.hover_at(grab);
         harness.run_steps(1);
@@ -6655,7 +6765,7 @@ mod kittest_tests {
 
         // Phase 2: drag markup 0 by the pointer delta (grab -> release);
         // all THREE selected markups must translate together.
-        let mut harness = shell_harness(&mut app);
+        let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.hover_at(grab);
         harness.run_steps(1);
@@ -7210,6 +7320,9 @@ mod kittest_tests {
         // fresh shell only lays out the first families; a label click on the
         // below-the-fold Legend button is not deterministic, the arming is.
         app.select_tool(Tool::Legend);
+        // Issue #470: the drag is 35 px and the assertion is 35 pt, which are
+        // the same number only at zoom 1.0. Pin the view first.
+        pin_unit_view(&mut app);
         let snapshots_before = app.history.can_undo();
 
         let mut harness = shell_harness(&mut app);
@@ -7765,6 +7878,59 @@ mod kittest_tests {
         app
     }
 
+    /// Issue #470: serialises tests that call `save_app_prefs`. Preferences
+    /// live in one shared `~/.config/rubric/prefs.json`, so a test that
+    /// persists a zoom can corrupt a parallel test that reads it. Tests that
+    /// do persist take [`PrefsGuard`]; the pure view-state helpers do not write
+    /// and do not need it.
+    pub(super) static PREFS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Holds [`PREFS_TEST_LOCK`] for the test's lifetime and restores the
+    /// developer's real `prefs.json` on drop, so a persisted zoom never leaks
+    /// out of the test.
+    struct PrefsGuard {
+        _lock: std::sync::MutexGuard<'static, ()>,
+        path: std::path::PathBuf,
+        backup: Option<Vec<u8>>,
+    }
+
+    impl PrefsGuard {
+        fn new() -> Self {
+            let lock = PREFS_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let path = crate::data::prefs::prefs_config_path()
+                .expect("a config dir is locatable on CI and dev machines");
+            let backup = std::fs::read(&path).ok();
+            Self {
+                _lock: lock,
+                path,
+                backup,
+            }
+        }
+    }
+
+    impl Drop for PrefsGuard {
+        fn drop(&mut self) {
+            match &self.backup {
+                Some(bytes) => {
+                    let _ = std::fs::write(&self.path, bytes);
+                }
+                None => {
+                    let _ = std::fs::remove_file(&self.path);
+                }
+            }
+        }
+    }
+
+    /// Stand in for a painted canvas (issue #470): set the rect the same way
+    /// `canvas_panel` does, deriving `page_origin` from its min corner so the
+    /// test geometry matches what a real frame records.
+    fn fake_canvas(app: &mut RubricApp, size: egui::Vec2) {
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), size);
+        app.ui.canvas_rect = rect;
+        app.ui.canvas_size = size;
+        app.ui.page_origin = rect.min + egui::Vec2::splat(crate::ui::canvas_geom::CANVAS_MARGIN);
+    }
+
     /// v0.8.13 P1: jumping to a find hit centres the canvas on the hit rect.
     /// Exercises `jump_to_find_hit` -> `centre_canvas_on_active_hit` with a
     /// hand-built hit/rect pair (no PDF needed) and asserts the real
@@ -7776,7 +7942,7 @@ mod kittest_tests {
         use crate::ui::canvas_geom::to_screen_rotated;
 
         let mut app = app_with_pages(vec![Page::letter(0)]);
-        app.ui.canvas_size = vec2(800.0, 600.0);
+        fake_canvas(&mut app, vec2(800.0, 600.0));
         app.ui.zoom = 1.5;
         // 100x200 rect centred at (250, 300) in page space.
         app.ui.find.hits = vec![crate::data::search::SearchHit {
@@ -7806,7 +7972,7 @@ mod kittest_tests {
             page.height,
             page.rotation,
         );
-        let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+        let canvas_centre = app.ui.canvas_rect.center();
         assert!(
             (screen - canvas_centre).length() < 0.01,
             "hit centre must land on the canvas centre: screen {screen:?}, canvas {canvas_centre:?}"
@@ -7825,7 +7991,7 @@ mod kittest_tests {
         let mut page = Page::letter(0);
         page.rotation = 90;
         let mut app = app_with_pages(vec![page]);
-        app.ui.canvas_size = vec2(800.0, 600.0);
+        fake_canvas(&mut app, vec2(800.0, 600.0));
         app.ui.find.hits = vec![crate::data::search::SearchHit {
             page: 0,
             line: 0,
@@ -7847,7 +8013,7 @@ mod kittest_tests {
             page.height,
             page.rotation,
         );
-        let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+        let canvas_centre = app.ui.canvas_rect.center();
         assert!(
             (screen - canvas_centre).length() < 0.01,
             "rotation must still centre the hit: screen {screen:?}, canvas {canvas_centre:?}"
@@ -7935,55 +8101,83 @@ mod kittest_tests {
         assert!(hit_page_rect(&flat, &zero).is_none());
     }
 
-    // Regression tests for issues #450 and #452
+    // Regression tests for issues #450, #452 and #470
 
-    /// F-608 AC-XX / issue #450: Verify that the FitPage action centres the page
-    /// instead of clipping it to the top-left. The action computes
-    /// `pan = canvas/2 - page_size*zoom/2 - page_origin` (clamped), so after it
-    /// runs the page centre must land on the canvas centre.
+    /// Issues #450 / #470: `FitPage` centres the page on the canvas rect and
+    /// keeps it at least one canvas margin inside every edge, instead of
+    /// clipping it to the top-left corner. Starting from a deliberately clipped
+    /// state proves the recentring.
     #[test]
     fn fit_page_centres_page() {
         use crate::domain::document::Page;
+        use crate::ui::canvas_geom::CANVAS_MARGIN;
 
-        // A real letter-sized page (612 x 792 pt) so the action has genuine
-        // dimensions to fit; an empty Project::new would fall back to A4.
+        // A real letter-sized page (612 x 792 pt) so the fit has genuine
+        // dimensions to work from; an empty Project::new would fall back to A4.
         let mut app = app_with_pages(vec![Page::letter(0)]);
-        app.ui.canvas_size = egui::vec2(800.0, 600.0);
+        fake_canvas(&mut app, egui::vec2(800.0, 600.0));
         // Start from a clipped top-left state so we can prove FitPage recentres.
         app.ui.pan = egui::Vec2::ZERO;
 
-        app.fit_page_to_canvas();
+        assert!(app.fit_page_to_canvas(), "a measured canvas must fit");
 
-        // The page centre must land on the canvas centre (centred, not clipped
-        // top-left). page_origin + pan + (page_size * zoom) / 2 == canvas centre.
-        let page_centre = app.ui.page_origin
-            + app.ui.pan
-            + egui::vec2(612.0 * app.ui.zoom / 2.0, 792.0 * app.ui.zoom / 2.0);
-        let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+        // The page's display box centre lands on the canvas rect's centre.
+        let page = app.active_doc().expect("document").pages[0];
+        let bounds = page.effective_bounds();
+        let page_centre =
+            app.ui.page_origin + app.ui.pan + egui::vec2(bounds.w, bounds.h) * app.ui.zoom / 2.0;
+        let canvas_centre = app.ui.canvas_rect.center();
         assert!(
             (page_centre - canvas_centre).length() < 1.0,
             "FitPage should centre the page; page centre {page_centre:?}, canvas centre {canvas_centre:?}"
         );
+
+        // The whole page sits inside the canvas with at least the margin to
+        // spare, which is also what leaves room for the rulers.
+        let page_tl = app.ui.page_origin + app.ui.pan;
+        let page_br = page_tl + egui::vec2(bounds.w, bounds.h) * app.ui.zoom;
+        let rect = app.ui.canvas_rect;
+        assert!(
+            page_tl.x >= rect.min.x + CANVAS_MARGIN - 0.5
+                && page_tl.y >= rect.min.y + CANVAS_MARGIN - 0.5
+                && page_br.x <= rect.max.x - CANVAS_MARGIN + 0.5
+                && page_br.y <= rect.max.y - CANVAS_MARGIN + 0.5,
+            "a fitted page must keep the canvas margin: page {page_tl:?}..{page_br:?}, canvas {rect:?}"
+        );
     }
 
-    /// F-608 AC-XX / issue #452: Verify that zoom does not leak between documents.
-    /// Opening a second document re-fits to that page's real dimensions, so the
-    /// zoom reflects the new page rather than carrying over the previous one.
+    /// Issue #452: a document opened after another one is fitted to its own
+    /// page, so the previous document's zoom does not leak into it. The fit is
+    /// deferred to the first painted frame (`UiState::pending_fit`) because the
+    /// canvas rect only exists once the canvas has been measured.
     #[test]
     fn zoom_does_not_leak_between_documents() {
         use crate::domain::document::Page;
 
-        // First document: an A4 page (595 x 842 pt) fitted to the canvas.
+        // First document: A4 (595 x 842 pt), fitted to the canvas.
         let mut app = app_with_pages(vec![Page::a4(0)]);
-        app.ui.canvas_size = egui::vec2(800.0, 600.0);
-        app.fit_page_to_canvas();
+        fake_canvas(&mut app, egui::vec2(800.0, 600.0));
+        assert!(app.fit_page_to_canvas());
         let zoom_after_a4 = app.ui.zoom;
 
-        // Second document: a letter page (612 x 792 pt). FitPage must recompute
-        // the zoom from the new page's dimensions, not reuse the A4 zoom.
-        let mut app = app_with_pages(vec![Page::letter(0)]);
-        app.ui.canvas_size = egui::vec2(800.0, 600.0);
-        app.fit_page_to_canvas();
+        // Second document: letter (612 x 792 pt). The install defers the fit,
+        // and the first painted frame applies it against the new page.
+        let project = Project {
+            documents: vec![Document::new("Letter doc", vec![Page::letter(0)])],
+            active_document: 0,
+            ..Project::new("Letter doc")
+        };
+        assert!(app.install_project(project, None, "Opened letter doc".to_string()));
+        assert!(
+            app.ui.pending_fit,
+            "opening a document must defer the fit until the canvas is measured"
+        );
+
+        fake_canvas(&mut app, egui::vec2(800.0, 600.0));
+        if app.ui.pending_fit {
+            app.ui.pending_fit = false;
+            assert!(app.fit_page_to_canvas());
+        }
 
         let zoom_diff = (app.ui.zoom - zoom_after_a4).abs();
         assert!(
@@ -7991,6 +8185,128 @@ mod kittest_tests {
             "Zoom should be re-fitted on a new document open, not leaked; A4 zoom {zoom_after_a4}, letter zoom {}",
             app.ui.zoom
         );
+    }
+
+    /// Issue #470: the fit cannot run during `install_project` (nothing has
+    /// measured the canvas yet), so it must not fake one. It reports `false` and
+    /// leaves zoom and pan untouched, which is what lets the canvas panel apply
+    /// it on the first real frame.
+    #[test]
+    fn fit_before_the_canvas_is_measured_is_a_noop() {
+        use crate::domain::document::Page;
+
+        let mut app = app_with_pages(vec![Page::letter(0)]);
+        app.ui.zoom = 1.25;
+        app.ui.pan = egui::vec2(11.0, 13.0);
+        assert_eq!(app.ui.canvas_rect, egui::Rect::NOTHING);
+
+        assert!(
+            !app.fit_page_to_canvas(),
+            "an unmeasured canvas must not report a fit"
+        );
+        assert_eq!(app.ui.zoom, 1.25, "the zoom must be left alone");
+        assert_eq!(
+            app.ui.pan,
+            egui::vec2(11.0, 13.0),
+            "the pan must be left alone"
+        );
+    }
+
+    /// Issue #470: a painted frame, not a hand-set field, must record the
+    /// canvas rect and anchor the page origin to it.
+    ///
+    /// Every other geometry test on this branch seeds `UiState::canvas_rect`
+    /// through [`fake_canvas`], which reproduces what `canvas_panel` writes.
+    /// That proves the consumers are right but not that the writer runs: a
+    /// frame that never recorded the rect would still pass all of them, and
+    /// the page would keep the window-constant origin this issue is about.
+    ///
+    /// The rect is read off the canvas widget's own accessible node, so the
+    /// two sides of the comparison come from different places: one from the
+    /// layout of the frame that just painted, the other from `UiState` after
+    /// the harness was dropped. Nothing here compares a value to itself.
+    #[test]
+    fn a_painted_frame_records_the_canvas_rect_and_anchors_the_origin() {
+        use crate::domain::document::Page;
+
+        let mut app = app_with_pages(vec![Page::letter(0)]);
+        // Both fields are poisoned first: if the frame records nothing, the
+        // assertions below see these stale values and fail loudly instead of
+        // passing on whatever a previous frame happened to leave behind.
+        app.ui.canvas_rect = egui::Rect::from_min_size(egui::pos2(-999.0, -999.0), vec2(1.0, 1.0));
+        app.ui.page_origin = egui::pos2(-999.0, -999.0);
+
+        let mut harness = shell_harness(&mut app);
+        harness.run_steps(2);
+        // Read the widget rect while the harness owns `app`.
+        let widget = harness
+            .get_by_label("Canvas — page preview and markup drawing area")
+            .rect();
+        drop(harness);
+
+        assert!(
+            widget.width() > 1.0 && widget.height() > 1.0,
+            "the canvas widget must be laid out in the frame, got {widget:?}"
+        );
+        assert!(
+            (app.ui.canvas_rect.min - widget.min).length() < 1.0,
+            "a painted frame must record the rect it painted into: {} vs {widget:?}",
+            app.ui.canvas_rect
+        );
+        assert_eq!(
+            app.ui.page_origin,
+            widget.min + egui::Vec2::splat(crate::ui::canvas_geom::CANVAS_MARGIN),
+            "the page origin must hang off the painted rect, not a window constant"
+        );
+    }
+
+    /// Issue #470: every user-facing fit entry point - the View menu action,
+    /// the Ctrl+0/`zf` shortcut and the context menu - runs the same fit and
+    /// reports the same result, because they all funnel through `fit_page`.
+    /// Takes [`PrefsGuard`]: `fit_page` persists the zoom it just applied.
+    #[test]
+    fn every_fit_entry_point_centres_the_page_on_the_canvas() {
+        use crate::domain::document::Page;
+
+        let _guard = PrefsGuard::new();
+
+        let build = || {
+            let mut app = app_with_pages(vec![Page::letter(0)]);
+            fake_canvas(&mut app, egui::vec2(900.0, 700.0));
+            app
+        };
+        let centred = |app: &RubricApp| {
+            let page = app.active_doc().expect("document").pages[0];
+            let bounds = page.effective_bounds();
+            let page_centre = app.ui.page_origin
+                + app.ui.pan
+                + egui::vec2(bounds.w, bounds.h) * app.ui.zoom / 2.0;
+            (page_centre - app.ui.canvas_rect.center()).length()
+        };
+
+        // View menu / context menu: the EditorAction.
+        let mut a = build();
+        a.apply_editor_action(EditorAction::FitPage);
+        assert!(
+            centred(&a) < 1.0,
+            "EditorAction::FitPage must centre the page (off by {:?})",
+            centred(&a)
+        );
+
+        // Toolbar Zoom Fit button, the same entry the Ctrl+0 shortcut routes
+        // through.
+        let mut b = build();
+        let ctx = egui::Context::default();
+        b.execute_toolbar_command(&ctx, "zf");
+        assert!(
+            centred(&b) < 1.0,
+            "the zf shortcut must centre the page (off by {:?})",
+            centred(&b)
+        );
+
+        // Every entry point lands the page on the canvas centre.
+        assert_eq!(a.ui.zoom, b.ui.zoom, "every entry point fits the same zoom");
+        assert_eq!(a.ui.pan, b.ui.pan, "every entry point fits the same pan");
     }
 }
 

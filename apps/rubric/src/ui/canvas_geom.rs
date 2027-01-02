@@ -3,6 +3,30 @@
 //! Page space uses PDF points (y-down, origin top-left). Screen space uses
 //! egui pixels (y-down, origin top-left of the viewport), transformed by pan
 //! and zoom.
+//!
+//! # The contract (issue #470)
+//!
+//! ```text
+//! screen = page_origin + pan + page_pt * zoom
+//! ```
+//!
+//! `page_origin` is the canvas rect's min corner plus [`CANVAS_MARGIN`],
+//! recorded by the canvas panel every frame from
+//! `UiState::canvas_rect` (`available_rect_before_wrap`). It is therefore
+//! layout-derived, never a constant, and it does not cancel out of an
+//! expression: anything that positions the page (fit, zoom anchoring,
+//! centring on a find hit, ruler visibility) must go through `canvas_rect`
+//! and [`to_screen`]/[`to_page`] rather than assuming the canvas starts at
+//! the origin. A `debug_assert!` in `canvas::draw_canvas` checks the origin
+//! against the painted response rect in debug builds.
+//!
+//! Consequences worth remembering:
+//! * `to_page_rotated` is the exact inverse of `to_screen_rotated`, so
+//!   hit-testing is origin-invariant and cannot be the site of an origin bug.
+//! * Every `egui_kittest::Harness` builds its own `Context`, so a test that
+//!   measures geometry in one harness and clicks in another is measuring two
+//!   different layouts. Keep aim and click in the same harness, and assert the
+//!   aim lands inside `canvas_rect` (see `assert_inside_canvas`).
 
 use eframe::egui::{Pos2, Vec2};
 
@@ -14,6 +38,12 @@ use crate::domain::{Markup, Rect as DomainRect};
 pub fn quarter_turns(rotation: i32) -> u8 {
     (rotation / 90).rem_euclid(4) as u8
 }
+
+/// Screen-space gap (px) kept between the canvas rect and the page on a fit,
+/// on every side (issues #450, #470). Must be at least the ruler sizes so the
+/// rulers drawn just outside the page edge (`canvas_draw::RULER_W` 30 px,
+/// `canvas_draw::RULER_H` 18 px) stay inside the canvas clip rect.
+pub(crate) const CANVAS_MARGIN: f32 = 40.0;
 
 /// Map page point to screen space.
 pub fn to_screen(page: Pt, pan: Vec2, zoom: f32, origin: Pos2) -> Pos2 {
