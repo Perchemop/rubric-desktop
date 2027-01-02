@@ -234,12 +234,14 @@ impl ToolbarManager {
                     };
                     let enabled = !Self::command_disabled(id, state);
                     let tooltip = Self::command_tooltip(id);
-                    let resp =
-                        ui.add_enabled(enabled, egui::Button::new(label).selected(selected));
+                    let resp = ui.add_enabled(enabled, egui::Button::new(label).selected(selected));
+                    // egui 0.38: `on_hover_text` consumes the Response, so read
+                    // the click first, then attach the tooltip.
+                    let was_clicked = resp.clicked();
                     if !tooltip.is_empty() {
                         resp.on_hover_text(tooltip);
                     }
-                    if resp.clicked() {
+                    if was_clicked {
                         *active_command = Some(id.clone());
                         clicked = true;
                     }

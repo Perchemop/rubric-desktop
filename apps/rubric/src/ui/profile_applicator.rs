@@ -44,28 +44,38 @@ impl RubricApp {
         // Apply toolbar visibility and tool order
         self.toolbar_manager.toolbars.clear();
 
-        // Main toolbar
+        // Main toolbar. v0.8.13 P2: the Quick Access Area was merged into Main,
+        // so a profile's quick-access commands are folded into the Main row
+        // (prepended, deduplicated) instead of rebuilding a separate toolbar.
+        // Predefined profiles keep `save` only in their quick_access list, so
+        // without this merge the Save command would vanish on profile apply.
         if toolbar_layout.visible {
+            let mut items: Vec<crate::ui::toolbar_runtime::ToolbarItem> = Vec::new();
+            if let Some(qa) = &toolbar_layout.quick_access {
+                for id in &qa.commands {
+                    let item = crate::ui::toolbar_runtime::ToolbarItem::Tool(id.clone());
+                    if !items.contains(&item) {
+                        items.push(item);
+                    }
+                }
+            }
+            for id in &toolbar_layout.tool_order {
+                let item = crate::ui::toolbar_runtime::ToolbarItem::from_flat_id(id);
+                if !items.contains(&item) {
+                    items.push(item);
+                }
+            }
             let main_toolbar = crate::ui::toolbar_runtime::ToolbarConfig {
                 id: "main".to_string(),
                 name: "Main Toolbar".to_string(),
                 predefined: true,
                 dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
                 visible: true,
-                items: toolbar_layout
-                    .tool_order
-                    .iter()
-                    .map(|id| crate::ui::toolbar_runtime::ToolbarItem::from_flat_id(id))
-                    .collect(),
+                items,
                 locked_override: toolbar_layout.lock_overrides.get("main").copied(),
             };
             self.toolbar_manager.toolbars.push(main_toolbar);
         }
-
-        // v0.8.13 P2: the Quick Access Area was merged into the Main Toolbar,
-        // so a profile's quick_access layout no longer rebuilds a separate
-        // toolbar. The field is still read for backwards compatibility (older
-        // profiles carry it) but intentionally has no runtime toolbar now.
 
         // Properties Toolbar - restore from profile if available
         let (properties_visible, properties_items) =

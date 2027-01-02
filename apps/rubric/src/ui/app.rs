@@ -4327,8 +4327,12 @@ impl RubricApp {
                     win = win.anchor(a, o);
                 }
                 win.show(ui.ctx(), |ui| {
-                    self.toolbar_manager
-                        .render_custom_toolbar(ui, &id, &toolbar_state, &mut active_command);
+                    self.toolbar_manager.render_custom_toolbar(
+                        ui,
+                        &id,
+                        &toolbar_state,
+                        &mut active_command,
+                    );
                 });
                 if let Some(cmd_id) = active_command {
                     self.execute_toolbar_command(ui.ctx(), &cmd_id);
@@ -4688,10 +4692,11 @@ mod headless_tests {
     }
 
     /// F-608 AC-31/32 / v0.8.13 P2: applying a predefined profile rebuilds the
-    /// toolbar manager from the profile layout (main tool order, properties) —
-    /// the profile is the persistence vehicle for toolbar customization. The
-    /// Quick Access Area was merged into Main, so no `quick_access` toolbar is
-    /// rebuilt even though the profile still carries the layout.
+    /// toolbar manager from the profile layout. The Quick Access Area was
+    /// merged into Main, so the profile's quick-access commands are folded into
+    /// the Main row (prepended, deduplicated) and no separate `quick_access`
+    /// toolbar is rebuilt. Predefined profiles keep `save` only in their
+    /// quick-access list, so Main must still carry Save after the merge.
     #[test]
     fn predefined_profile_restores_toolbar_layout() {
         let ctx = egui::Context::default();
@@ -4707,11 +4712,32 @@ mod headless_tests {
             .iter()
             .find(|t| t.id == "main")
             .expect("main toolbar restored");
-        assert_eq!(
-            main.items.len(),
-            profile.toolbar_layout.tool_order.len(),
-            "main tool order restored from profile"
+
+        // Main leads with the profile's quick-access commands (Save first),
+        // then the profile's tool order, deduplicated.
+        let qa = profile.toolbar_layout.quick_access.as_ref().unwrap();
+        assert!(
+            main.items
+                .contains(&crate::ui::toolbar_runtime::ToolbarItem::Tool(
+                    "save".to_string()
+                )),
+            "the merged Save command survives a profile apply"
         );
+        assert_eq!(
+            main.items.first(),
+            Some(&crate::ui::toolbar_runtime::ToolbarItem::Tool(
+                qa.commands.first().unwrap().clone()
+            )),
+            "quick-access commands lead the merged Main row"
+        );
+        // No duplicate command ids in the merged row.
+        let mut seen = std::collections::HashSet::new();
+        for item in &main.items {
+            if let crate::ui::toolbar_runtime::ToolbarItem::Tool(id) = item {
+                assert!(seen.insert(id.clone()), "duplicate '{}' in merged Main", id);
+            }
+        }
+
         assert!(
             app.toolbar_manager
                 .toolbars
