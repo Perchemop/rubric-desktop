@@ -303,6 +303,8 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             if crate::ui::app::menu_shortcut_button(ui, "Find...", "Ctrl+F") {
                 app.toggle_find_bar();
             }
+            // AccessKit: provide accessible name for Find entry.
+            ui.widget_info(egui::WidgetInfo::default().label("Find..."));
             crate::ui::menu::draw_selection_commands(ui, &mut app.ui);
         });
         ui.menu_button("View", |ui| {

@@ -238,6 +238,10 @@ impl ToolbarManager {
                     // egui 0.38: `on_hover_text` consumes the Response, so read
                     // the click first, then attach the tooltip.
                     let was_clicked = resp.clicked();
+                    // AccessKit: provide labelled_by for screen readers.
+                    // Button text serves as the accessible name, but we set
+                    // labelled_by explicitly for controls that need it.
+                    resp.widget_info(egui::WidgetInfo::default().label(label));
                     if !tooltip.is_empty() {
                         resp.on_hover_text(tooltip);
                     }
