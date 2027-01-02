@@ -96,10 +96,10 @@ pub(crate) fn draw_quantities_content(
         })
         .body(|mut body| {
             for row in &rows {
+                let is_unassigned = row.condition.id.is_nil();
                 body.row(22.0, |mut row| {
                     // Condition name cell
                     row.col(|ui| {
-                        let is_unassigned = row.condition.id.is_nil();
                         let selected = state.selected.contains(&row.condition.id);
                         ui.selectable_label(selected, &row.condition.name);
                     });
@@ -113,7 +113,7 @@ pub(crate) fn draw_quantities_content(
                             ConditionKind::WallSurface => "Wall surface",
                             ConditionKind::Count => "Count",
                         };
-                        if row.condition.id.is_unassigned() {
+                        if is_unassigned {
                             ui.add(egui::Label::new(" "));
                         } else if ui.label(kind_text).clicked() {
                             select_markups(project, row.condition.id, is_unassigned, state);
@@ -158,9 +158,9 @@ pub(crate) fn draw_quantities_content(
     (action, dirty)
 }
 
-///// Draw a single quantity row.
+//// Draw a single quantity row.
 //
-///// Returns an action if the row was clicked/double-clicked/Enter pressed.
+//// Returns an action if the row was clicked/double-clicked/Enter pressed.
 fn draw_quantity_row(
     ui: &mut Ui,
     project: &Project,
