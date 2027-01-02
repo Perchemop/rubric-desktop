@@ -1,4 +1,13 @@
 # Changelog
+## [0.8.13] - Unreleased
+
+### Added
+
+- **P1 (#437)** find-bar hit centring + Edit-menu Find entry with Ctrl+F/Cmd+F
+- **P2 (#438)** shell subtraction: Quick Access merged into Main toolbar, CommandButton hover/active/disabled states, toolbar overflow via horizontal scroll, status bar real state (dirty marker + selection count), profile quick-access folded into Main on apply
+- **P3 (#439)** designed empty state replacing stale shell_empty_state baseline
+- **P4** PR #TBD: a11y + kittest coverage for shell changes
+
 
 All notable changes to this project will be documented here. Format: semantic-ish for this repo (Added/Changed/Fixed/Docs).
 
