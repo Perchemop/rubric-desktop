@@ -494,7 +494,10 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     .changed()
                 {
                     app.ui_scale = ui_scale as f32 / 100.0;
-                    ui.ctx().set_pixels_per_point(app.ui_scale);
+                    ui.ctx().set_pixels_per_point(app.ui_scale.clamp(
+                        crate::domain::theme::MIN_UI_SCALE,
+                        crate::domain::theme::MAX_UI_SCALE,
+                    ));
                     app.set_status(
                         crate::ui::app::StatusKind::Info,
                         format!("UI scale {}%", ui_scale),

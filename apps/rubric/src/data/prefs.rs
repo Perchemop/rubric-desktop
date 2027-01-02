@@ -58,12 +58,21 @@ pub fn save_prefs(prefs: &AppPrefs) -> Result<(), DataError> {
 }
 
 /// Load preferences from an explicit path: missing file or any parse failure
-/// yields [`AppPrefs::default`].
+/// yields [`AppPrefs::default`]. Loaded values are sanitised (issue #485), and
+/// if sanitising changed anything the repaired prefs are written back once so
+/// a bad value (e.g. `ui_scale: 0.0`, which panics egui before the window
+/// opens) does not survive to the next launch. A read-only config dir must
+/// still start, so a failed repair write is ignored.
 pub fn load_prefs_from<P: AsRef<Path>>(path: P) -> AppPrefs {
-    let Ok(bytes) = fs::read(path.as_ref()) else {
+    let path = path.as_ref();
+    let Ok(bytes) = fs::read(path) else {
         return AppPrefs::default();
     };
-    serde_json::from_slice(&bytes).unwrap_or_default()
+    let mut prefs: AppPrefs = serde_json::from_slice(&bytes).unwrap_or_default();
+    if prefs.sanitise() {
+        let _ = save_prefs_to(path, &prefs);
+    }
+    prefs
 }
 
 /// Save preferences to an explicit path as pretty JSON, creating the parent
@@ -197,5 +206,96 @@ mod tests {
             "kinds without an override stay empty"
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Issue #485: out-of-range or non-finite persisted values never reach
+    /// egui unchecked — every bad `ui_scale` loads clamped into 50–200 %.
+    #[test]
+    fn out_of_range_ui_scale_loads_clamped_and_never_panics() {
+        for (raw, expected) in [
+            ("0.0", 0.5_f32),
+            ("-2.0", 0.5),
+            ("1e9", 2.0),
+            ("1e308", 1.0),
+            ("null", 1.0),
+        ] {
+            let path = temp_prefs_path(&format!("bad_ui_scale_{raw}"));
+            std::fs::write(&path, format!("{{\"ui_scale\": {raw}}}")).expect("write");
+            let prefs = load_prefs_from(&path);
+            assert!(
+                prefs.ui_scale.is_finite() && (0.5..=2.0).contains(&prefs.ui_scale),
+                "ui_scale {raw} loaded as {}",
+                prefs.ui_scale
+            );
+            assert_eq!(prefs.ui_scale, expected, "ui_scale {raw}");
+            let _ = std::fs::remove_file(&path);
+        }
+        // A wrong-typed value fails the whole parse and falls back to defaults.
+        let path = temp_prefs_path("bad_ui_scale_string");
+        std::fs::write(&path, "{\"ui_scale\": \"1.0\"}").expect("write");
+        assert_eq!(load_prefs_from(&path).ui_scale, 1.0);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Issue #485: loading a prefs file with a bad `ui_scale` rewrites it with
+    /// the clamped value so the next launch does not see the bad value again.
+    #[test]
+    fn bad_ui_scale_is_rewritten_clamped_on_load() {
+        let path = temp_prefs_path("rewrite_ui_scale");
+        std::fs::write(&path, "{\"ui_scale\": 0.0, \"theme\": \"dark\"}").expect("write");
+        let prefs = load_prefs_from(&path);
+        assert_eq!(prefs.ui_scale, 0.5);
+        assert_eq!(prefs.theme, Theme::Dark, "other prefs survive the repair");
+        let raw = std::fs::read_to_string(&path).expect("read rewritten prefs");
+        let on_disk: AppPrefs = serde_json::from_str(&raw).expect("rewritten prefs parse");
+        assert_eq!(on_disk.ui_scale, 0.5, "bad value rewritten on disk: {raw}");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Issue #485: an unwritable config dir must not stop the app starting —
+    /// the clamped prefs are returned and the failed repair is ignored.
+    #[test]
+    fn bad_ui_scale_with_unwritable_dir_still_loads_clamped() {
+        let dir = std::env::temp_dir().join(format!(
+            "rubric_prefs_readonly_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create dir");
+        let path = dir.join("prefs.json");
+        fs::write(&path, "{\"ui_scale\": 0.0}").expect("write");
+        let mut perms = fs::metadata(&dir).expect("metadata").permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&dir, perms).expect("make dir read-only");
+        let prefs = load_prefs_from(&path);
+        // Restore write permission before asserting/cleaning up.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o755));
+        }
+        assert_eq!(prefs.ui_scale, 0.5);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Issue #485: zoom and the recent-tools cap are clamped too, and
+    /// non-finite values fall back to defaults.
+    #[test]
+    fn sanitise_clamps_zoom_and_recents_and_replaces_non_finite() {
+        let mut prefs = AppPrefs {
+            ui_scale: f32::NAN,
+            zoom: f32::INFINITY,
+            tool_chest_max_recents: 0,
+            ..AppPrefs::default()
+        };
+        assert!(prefs.sanitise());
+        assert_eq!(prefs.ui_scale, 1.0);
+        assert_eq!(prefs.zoom, 1.0);
+        assert_eq!(prefs.tool_chest_max_recents, 1);
+        assert!(
+            !prefs.sanitise(),
+            "already-sanitised prefs report no change"
+        );
     }
 }
