@@ -1394,12 +1394,15 @@ impl RubricApp {
             let zx = (avail.x - margin) / page_w;
             let zy = (avail.y - margin) / page_h;
             self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-            // Centre the page: pan = canvas/2 - page_size*zoom/2 - page_origin
+            // Centre the page: pan = canvas/2 - page_size*zoom/2 - page_origin.
+            // page_origin is a Pos2; convert to Vec2 so the arithmetic stays in
+            // Vec2 space (pan is a Vec2, not a Pos2).
+            let origin = Vec2::new(self.ui.page_origin.x, self.ui.page_origin.y);
             let page_size = Vec2::new(page_w, page_h) * self.ui.zoom;
-            self.ui.pan = (avail / 2.0) - page_size / 2.0 - self.ui.page_origin;
+            self.ui.pan = (avail / 2.0) - page_size / 2.0 - origin;
             // Clamp so the page can't leave the viewport
-            let min_pan = avail / 2.0 - page_size / 2.0 - self.ui.page_origin;
-            let max_pan = avail / 2.0 - self.ui.page_origin;
+            let min_pan = avail / 2.0 - page_size / 2.0 - origin;
+            let max_pan = avail / 2.0 - origin;
             self.ui.pan = self.ui.pan.clamp(min_pan, max_pan);
         } else {
             self.ui.zoom = 1.0;
