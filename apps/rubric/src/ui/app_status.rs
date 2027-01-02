@@ -23,6 +23,20 @@ pub(crate) fn draw_status_bar(app: &mut RubricApp, ui: &mut Ui) {
         .on_hover_text(app.ui.status.clone());
 
         ui.separator();
+        // v0.8.13 P2: reflect real state. An unsaved-changes marker and the
+        // live selection count track the document, so the bar is not just the
+        // last toast echoed back.
+        if app.ui.dirty {
+            let warn = severity_text_color(StatusKind::Warning, ui);
+            ui.add(egui::Label::new(
+                egui::RichText::new("Unsaved changes").color(warn),
+            ));
+        }
+        let sel = app.ui.selected.len();
+        if sel > 0 {
+            let plural = if sel == 1 { "" } else { "s" };
+            ui.label(format!("{sel} selection{plural}"));
+        }
         ui.small(app.ui.hint.clone());
         if let Some(p) = app.last_page_pos {
             ui.small(format!("Cursor: {:.1},{:.1} pt", p.x, p.y));

@@ -62,25 +62,10 @@ impl RubricApp {
             self.toolbar_manager.toolbars.push(main_toolbar);
         }
 
-        // Quick Access Area - restore from profile if available
-        let quick_access_items = if let Some(qa) = &toolbar_layout.quick_access {
-            qa.commands
-                .iter()
-                .map(|id| crate::ui::toolbar_runtime::ToolbarItem::Tool(id.clone()))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let quick_access = crate::ui::toolbar_runtime::ToolbarConfig {
-            id: "quick_access".to_string(),
-            name: "Quick Access Area".to_string(),
-            predefined: true,
-            dock: crate::ui::toolbar_runtime::ToolbarDock::Top,
-            visible: true,
-            items: quick_access_items,
-            locked_override: toolbar_layout.lock_overrides.get("quick_access").copied(),
-        };
-        self.toolbar_manager.toolbars.push(quick_access);
+        // v0.8.13 P2: the Quick Access Area was merged into the Main Toolbar,
+        // so a profile's quick_access layout no longer rebuilds a separate
+        // toolbar. The field is still read for backwards compatibility (older
+        // profiles carry it) but intentionally has no runtime toolbar now.
 
         // Properties Toolbar - restore from profile if available
         let (properties_visible, properties_items) =

@@ -71,7 +71,7 @@ fn draw_page_entry(app: &mut RubricApp, ui: &mut Ui, current: usize, count: usiz
     }
 }
 
-/// Draw the top bar: document tabs, main toolbar, quick access, active-tool chip, status, zoom, page nav.
+/// Draw the top bar: document tabs, main toolbar, active-tool chip, status, zoom, page nav.
 pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
     // Document tab bar (Bluebeam audit gap #11): one tab per document.
     ui.horizontal(|ui| {
@@ -116,19 +116,25 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
     });
     ui.separator();
 
-    // Render the main toolbar and quick access area from the new toolbar runtime.
+    // Render the main toolbar from the toolbar runtime (v0.8.13 P2: the Quick
+    // Access Area was merged into Main, so there is no separate pass here).
+    // The state feeds the real button states: the active tool paints the
+    // selected button, and Save/Paste disable when they cannot act.
     let mut active_command: Option<String> = None;
+    let toolbar_state = crate::ui::toolbar_runtime::ToolbarState {
+        active_tool: Some(app.ui.active_tool),
+        dirty: app.ui.dirty,
+        has_style_clipboard: app.ui.style_clipboard.is_some(),
+    };
     app.toolbar_manager
-        .render_main_toolbar(ui, &mut active_command);
-    app.toolbar_manager
-        .render_quick_access(ui, &mut active_command);
+        .render_main_toolbar(ui, &toolbar_state, &mut active_command);
 
     // Properties Toolbar (F-608): auto-shows when a markup is selected,
     // offering the edit/modify commands that act on the selection.
     if !app.ui.selected.is_empty() {
         ui.separator();
         app.toolbar_manager
-            .render_properties_toolbar(ui, &mut active_command);
+            .render_properties_toolbar(ui, &toolbar_state, &mut active_command);
     }
 
     // Top-docked custom toolbars (F-608) render after the predefined ones.
@@ -141,7 +147,7 @@ pub(crate) fn draw_top_bar(app: &mut RubricApp, ui: &mut Ui) {
         .collect();
     for id in custom_top {
         app.toolbar_manager
-            .render_custom_toolbar(ui, &id, &mut active_command);
+            .render_custom_toolbar(ui, &id, &toolbar_state, &mut active_command);
     }
 
     // Execute any activated command.
