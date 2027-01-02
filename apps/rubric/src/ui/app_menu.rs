@@ -376,8 +376,9 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
             for pct in crate::domain::view::ZOOM_PRESETS {
                 let zoom = pct as f32 / 100.0;
                 if ui.button(format!("{}%", pct)).clicked() {
-                    app.ui.zoom = crate::domain::view::clamp_zoom(zoom);
-                    app.set_toast(crate::ui::app::StatusKind::Info, format!("Zoom {}%", pct));
+                    // Issue #470: scale about the canvas centre instead of the
+                    // page's top-left corner.
+                    app.zoom_to_with_toast(zoom, &format!("Zoom {}%", pct));
                 }
             }
             ui.separator();
@@ -397,10 +398,10 @@ pub(crate) fn draw_menu_bar(app: &mut RubricApp, ui: &mut Ui) {
                     )
                     .changed()
                 {
-                    app.ui.zoom = crate::domain::view::clamp_zoom(custom_zoom as f32 / 100.0);
-                    app.set_toast(
-                        crate::ui::app::StatusKind::Info,
-                        format!("Zoom {}%", custom_zoom),
+                    // Issue #470: same centre anchor as the presets.
+                    app.zoom_to_with_toast(
+                        custom_zoom as f32 / 100.0,
+                        &format!("Zoom {}%", custom_zoom),
                     );
                 }
             });

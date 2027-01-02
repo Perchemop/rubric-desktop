@@ -1359,13 +1359,17 @@ impl RubricApp {
             | EditorAction::BringToFront
             | EditorAction::SendToBack => self.apply_z_order(action),
             EditorAction::ZoomIn => {
-                self.ui.zoom = (self.ui.zoom * 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+                self.zoom_around_canvas_centre(
+                    (self.ui.zoom * 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM),
+                );
             }
             EditorAction::ZoomOut => {
-                self.ui.zoom = (self.ui.zoom / 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+                self.zoom_around_canvas_centre(
+                    (self.ui.zoom / 1.25).clamp(view::MIN_ZOOM, view::MAX_ZOOM),
+                );
             }
             EditorAction::FitPage => {
-                self.fit_page_to_canvas();
+                self.fit_page();
             }
             EditorAction::BatchStatus(status) => {
                 let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
@@ -1378,9 +1382,38 @@ impl RubricApp {
         }
     }
 
+    /// Set the zoom while keeping the page point under the canvas centre
+    /// where it is (issue #470): the page grows/shrinks about the middle of
+    /// the view, not about its top-left corner. Falls back to a plain zoom
+    /// change before the first frame (no canvas rect yet).
+    pub(crate) fn zoom_around_canvas_centre(&mut self, zoom: f32) {
+        let new_zoom = zoom.clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+        let rect = self.ui.canvas_rect;
+        if rect.width() <= 0.0 || rect.height() <= 0.0 {
+            self.ui.zoom = new_zoom;
+            return;
+        }
+        let centre = rect.center();
+        let old_zoom = self.ui.zoom.max(1e-4);
+        // Page point currently under the canvas centre.
+        let page_pt = (centre - self.ui.page_origin - self.ui.pan) / old_zoom;
+        self.ui.zoom = new_zoom;
+        self.ui.pan = (centre - self.ui.page_origin) - page_pt * new_zoom;
+    }
+
+    /// Anchor a zoom change on the canvas centre, announce it and remember
+    /// it (issue #470). Used by the View menu's zoom presets and Custom zoom
+    /// box, which used to set `zoom` directly and so scaled the page about
+    /// its top-left corner.
+    pub(crate) fn zoom_to_with_toast(&mut self, zoom: f32, label: &str) {
+        self.zoom_around_canvas_centre(zoom);
+        self.set_toast(StatusKind::Info, label);
+        self.save_app_prefs();
+    }
+
     /// Set the canvas zoom level, clamped to valid bounds, and update status.
     pub(crate) fn set_zoom_level(&mut self, zoom: f32) {
-        self.ui.zoom = zoom.clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+        self.zoom_around_canvas_centre(zoom);
         self.set_toast(
             StatusKind::Info,
             format!("Zoom {:.0}%", self.ui.zoom * 100.0),
@@ -1388,51 +1421,53 @@ impl RubricApp {
         self.save_app_prefs();
     }
 
-    /// Fit the current page to the canvas viewport and centre it (issue #450).
+    /// Fit the active page to the canvas viewport and centre it on the canvas
+    /// rect (issues #450, #452, #470).
     ///
-    /// Computes the fit zoom from the active page's real dimensions with a
-    /// 40pt margin, then sets `pan = canvas/2 - page_size*zoom/2` so the page
-    /// is centred rather than clipped top-left (the canvas transform adds
-    /// page_origin itself, so it is not subtracted here). Pure view state: does
-    /// not persist preferences, so it is safe to call from tests.
+    /// `screen = page_origin + pan + page_pt * zoom` (canvas_geom). The page's
+    /// display box is `effective_bounds()` (w/h swapped for 90/270) with its
+    /// top-left at `page_origin + pan`, so putting that box's centre on the
+    /// canvas rect's centre means
+    /// `pan = (canvas_rect.center() - page_origin) - display_size * zoom / 2`.
+    /// With `page_origin = canvas_rect.min + CANVAS_MARGIN` the fit keeps the
+    /// page at least CANVAS_MARGIN from every canvas edge, which is also what
+    /// makes the rulers (drawn 18/30 px outside the page) visible.
+    ///
+    /// Pure view state: no toast, no prefs write. Returns `false` when the
+    /// canvas rect or the page is not known yet (before the first frame) so
+    /// callers can defer the fit (see `UiState::pending_fit`).
     pub(crate) fn fit_page_to_canvas(&mut self) -> bool {
-        let (page_w, page_h) = self
-            .active_doc()
-            .and_then(|doc| doc.pages.get(self.ui.current_page))
-            .map(|p| (p.width.max(1.0), p.height.max(1.0)))
-            .unwrap_or((595.0, 842.0));
-        let avail = self.ui.canvas_size;
-        if avail.x > 0.0 && avail.y > 0.0 {
-            let margin = 40.0_f32;
-            let zx = (avail.x - margin) / page_w;
-            let zy = (avail.y - margin) / page_h;
-            self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-            return true;
-        } else {
-            self.ui.zoom = 1.0;
+        let rect = self.ui.canvas_rect;
+        if rect.width() <= 0.0 || rect.height() <= 0.0 {
             return false;
         }
-    }
-
-    /// Fit the current page to the canvas viewport (View ▸ Fit Page).
-    pub(crate) fn fit_page(&mut self) {
-        let (page_w, page_h) = self
+        let Some(page) = self
             .active_doc()
             .and_then(|doc| doc.pages.get(self.ui.current_page))
-            .map(|p| (p.width.max(1.0), p.height.max(1.0)))
-            .unwrap_or((595.0, 842.0));
-        let avail = self.ui.canvas_size;
-        if avail.x > 0.0 && avail.y > 0.0 {
-            let margin = 40.0_f32;
-            let zx = (avail.x - margin) / page_w;
-            let zy = (avail.y - margin) / page_h;
-            self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-        } else {
-            self.ui.zoom = 1.0;
+        else {
+            return false;
+        };
+        let bounds = page.effective_bounds();
+        let avail_w = (rect.width() - 2.0 * crate::ui::canvas_geom::CANVAS_MARGIN).max(1.0);
+        let avail_h = (rect.height() - 2.0 * crate::ui::canvas_geom::CANVAS_MARGIN).max(1.0);
+        let zoom = (avail_w / bounds.w.max(1.0))
+            .min(avail_h / bounds.h.max(1.0))
+            .clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+        self.ui.zoom = zoom;
+        let display = Vec2::new(bounds.w, bounds.h) * zoom;
+        self.ui.pan = (rect.center() - self.ui.page_origin) - display / 2.0;
+        true
+    }
+
+    /// View ▸ Fit Page / Ctrl+0 / toolbar Zoom Fit / context menu Fit Page
+    /// (issues #450, #470). The single user-facing fit: apply it, say so and
+    /// remember the zoom. No toast and no prefs write when it could not apply
+    /// (canvas not measured yet), so "no Fit page toast unless a fit happened".
+    pub(crate) fn fit_page(&mut self) {
+        if self.fit_page_to_canvas() {
+            self.set_toast(StatusKind::Info, "Fit page");
+            self.save_app_prefs();
         }
-        self.ui.pan = Vec2::ZERO;
-        self.set_toast(StatusKind::Info, "Fit page");
-        self.save_app_prefs();
     }
 
     /// Apply `status` to every editable markup in `ids` (v0.8.8 R6). Snapshot
@@ -2710,9 +2745,11 @@ impl RubricApp {
                 self.ui.current_page = count - 1;
             }
         }
-        // Fit the page to the canvas on document open, so the zoom does not
-        // leak from the previous document's preferences.
-        self.fit_page();
+        // Issue #470: a fresh UiState has no canvas rect yet - the canvas is
+        // measured in the paint pass - so the fit cannot run here. Ask the
+        // canvas panel to fit on the first frame it paints. Deliberately no
+        // toast and no prefs write: an open is not a Fit command.
+        self.ui.pending_fit = true;
     }
 
     /// Install the project parked in [`Self::pending_replace`] (full-app
@@ -3142,9 +3179,14 @@ impl RubricApp {
             _ => centre,
         };
         // Pan offset that puts the mapped rect centre at the canvas centre.
-        // canvas_centre - page_origin is a pure Vec2 (the origin cancels).
-        let half = self.ui.canvas_size / 2.0;
-        self.ui.pan = half - mapped * zoom;
+        // canvas_geom: screen = page_origin + pan + page_pt * zoom, so the
+        // canvas rect's centre (not the canvas size's half) is the target.
+        // Issue #470: `page_origin` is layout-derived, so it cannot cancel.
+        let rect = self.ui.canvas_rect;
+        if rect.width() <= 0.0 || rect.height() <= 0.0 {
+            return;
+        }
+        self.ui.pan = (rect.center() - self.ui.page_origin) - mapped * zoom;
     }
 
     /// Toggle the find-bar overlay (v0.8.12 P2, Ctrl+F / Cmd+F). Opening
@@ -3422,14 +3464,14 @@ impl RubricApp {
                 self.set_toast(StatusKind::Info, "Pan: hold Space + drag or middle mouse");
             }
             "zi" => {
-                self.ui.zoom = (self.ui.zoom * 1.2).min(10.0);
+                self.zoom_around_canvas_centre((self.ui.zoom * 1.2).min(10.0));
                 self.set_toast(
                     StatusKind::Info,
                     format!("Zoom: {:.0}%", self.ui.zoom * 100.0),
                 );
             }
             "zo" => {
-                self.ui.zoom = (self.ui.zoom / 1.2).max(0.1);
+                self.zoom_around_canvas_centre((self.ui.zoom / 1.2).max(0.1));
                 self.set_toast(
                     StatusKind::Info,
                     format!("Zoom: {:.0}%", self.ui.zoom * 100.0),
@@ -3437,7 +3479,6 @@ impl RubricApp {
             }
             "zf" => {
                 self.fit_page();
-                self.set_toast(StatusKind::Info, "Fit to view");
             }
             "pf" => {
                 self.jump_to_page(0);
@@ -7801,6 +7842,59 @@ mod kittest_tests {
         app
     }
 
+    /// Issue #470: serialises tests that call `save_app_prefs`. Preferences
+    /// live in one shared `~/.config/rubric/prefs.json`, so a test that
+    /// persists a zoom can corrupt a parallel test that reads it. Tests that
+    /// do persist take [`PrefsGuard`]; the pure view-state helpers do not write
+    /// and do not need it.
+    pub(super) static PREFS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Holds [`PREFS_TEST_LOCK`] for the test's lifetime and restores the
+    /// developer's real `prefs.json` on drop, so a persisted zoom never leaks
+    /// out of the test.
+    struct PrefsGuard {
+        _lock: std::sync::MutexGuard<'static, ()>,
+        path: std::path::PathBuf,
+        backup: Option<Vec<u8>>,
+    }
+
+    impl PrefsGuard {
+        fn new() -> Self {
+            let lock = PREFS_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let path = crate::data::prefs::prefs_config_path()
+                .expect("a config dir is locatable on CI and dev machines");
+            let backup = std::fs::read(&path).ok();
+            Self {
+                _lock: lock,
+                path,
+                backup,
+            }
+        }
+    }
+
+    impl Drop for PrefsGuard {
+        fn drop(&mut self) {
+            match &self.backup {
+                Some(bytes) => {
+                    let _ = std::fs::write(&self.path, bytes);
+                }
+                None => {
+                    let _ = std::fs::remove_file(&self.path);
+                }
+            }
+        }
+    }
+
+    /// Stand in for a painted canvas (issue #470): set the rect the same way
+    /// `canvas_panel` does, deriving `page_origin` from its min corner so the
+    /// test geometry matches what a real frame records.
+    fn fake_canvas(app: &mut RubricApp, size: egui::Vec2) {
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), size);
+        app.ui.canvas_rect = rect;
+        app.ui.canvas_size = size;
+        app.ui.page_origin = rect.min + egui::Vec2::splat(crate::ui::canvas_geom::CANVAS_MARGIN);
+    }
+
     /// v0.8.13 P1: jumping to a find hit centres the canvas on the hit rect.
     /// Exercises `jump_to_find_hit` -> `centre_canvas_on_active_hit` with a
     /// hand-built hit/rect pair (no PDF needed) and asserts the real
@@ -7812,7 +7906,7 @@ mod kittest_tests {
         use crate::ui::canvas_geom::to_screen_rotated;
 
         let mut app = app_with_pages(vec![Page::letter(0)]);
-        app.ui.canvas_size = vec2(800.0, 600.0);
+        fake_canvas(&mut app, vec2(800.0, 600.0));
         app.ui.zoom = 1.5;
         // 100x200 rect centred at (250, 300) in page space.
         app.ui.find.hits = vec![crate::data::search::SearchHit {
@@ -7842,7 +7936,7 @@ mod kittest_tests {
             page.height,
             page.rotation,
         );
-        let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+        let canvas_centre = app.ui.canvas_rect.center();
         assert!(
             (screen - canvas_centre).length() < 0.01,
             "hit centre must land on the canvas centre: screen {screen:?}, canvas {canvas_centre:?}"
@@ -7861,7 +7955,7 @@ mod kittest_tests {
         let mut page = Page::letter(0);
         page.rotation = 90;
         let mut app = app_with_pages(vec![page]);
-        app.ui.canvas_size = vec2(800.0, 600.0);
+        fake_canvas(&mut app, vec2(800.0, 600.0));
         app.ui.find.hits = vec![crate::data::search::SearchHit {
             page: 0,
             line: 0,
@@ -7883,7 +7977,7 @@ mod kittest_tests {
             page.height,
             page.rotation,
         );
-        let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+        let canvas_centre = app.ui.canvas_rect.center();
         assert!(
             (screen - canvas_centre).length() < 0.01,
             "rotation must still centre the hit: screen {screen:?}, canvas {canvas_centre:?}"
@@ -7971,55 +8065,83 @@ mod kittest_tests {
         assert!(hit_page_rect(&flat, &zero).is_none());
     }
 
-    // Regression tests for issues #450 and #452
+    // Regression tests for issues #450, #452 and #470
 
-    /// F-608 AC-XX / issue #450: Verify that the FitPage action centres the page
-    /// instead of clipping it to the top-left. The action computes
-    /// `pan = canvas/2 - page_size*zoom/2 - page_origin` (clamped), so after it
-    /// runs the page centre must land on the canvas centre.
+    /// Issues #450 / #470: `FitPage` centres the page on the canvas rect and
+    /// keeps it at least one canvas margin inside every edge, instead of
+    /// clipping it to the top-left corner. Starting from a deliberately clipped
+    /// state proves the recentring.
     #[test]
     fn fit_page_centres_page() {
         use crate::domain::document::Page;
+        use crate::ui::canvas_geom::CANVAS_MARGIN;
 
-        // A real letter-sized page (612 x 792 pt) so the action has genuine
-        // dimensions to fit; an empty Project::new would fall back to A4.
+        // A real letter-sized page (612 x 792 pt) so the fit has genuine
+        // dimensions to work from; an empty Project::new would fall back to A4.
         let mut app = app_with_pages(vec![Page::letter(0)]);
-        app.ui.canvas_size = egui::vec2(800.0, 600.0);
+        fake_canvas(&mut app, egui::vec2(800.0, 600.0));
         // Start from a clipped top-left state so we can prove FitPage recentres.
         app.ui.pan = egui::Vec2::ZERO;
 
-        app.fit_page_to_canvas();
+        assert!(app.fit_page_to_canvas(), "a measured canvas must fit");
 
-        // The page centre must land on the canvas centre (centred, not clipped
-        // top-left). page_origin + pan + (page_size * zoom) / 2 == canvas centre.
-        let page_centre = app.ui.page_origin
-            + app.ui.pan
-            + egui::vec2(612.0 * app.ui.zoom / 2.0, 792.0 * app.ui.zoom / 2.0);
-        let canvas_centre = app.ui.page_origin + app.ui.canvas_size / 2.0;
+        // The page's display box centre lands on the canvas rect's centre.
+        let page = app.active_doc().expect("document").pages[0];
+        let bounds = page.effective_bounds();
+        let page_centre =
+            app.ui.page_origin + app.ui.pan + egui::vec2(bounds.w, bounds.h) * app.ui.zoom / 2.0;
+        let canvas_centre = app.ui.canvas_rect.center();
         assert!(
             (page_centre - canvas_centre).length() < 1.0,
             "FitPage should centre the page; page centre {page_centre:?}, canvas centre {canvas_centre:?}"
         );
+
+        // The whole page sits inside the canvas with at least the margin to
+        // spare, which is also what leaves room for the rulers.
+        let page_tl = app.ui.page_origin + app.ui.pan;
+        let page_br = page_tl + egui::vec2(bounds.w, bounds.h) * app.ui.zoom;
+        let rect = app.ui.canvas_rect;
+        assert!(
+            page_tl.x >= rect.min.x + CANVAS_MARGIN - 0.5
+                && page_tl.y >= rect.min.y + CANVAS_MARGIN - 0.5
+                && page_br.x <= rect.max.x - CANVAS_MARGIN + 0.5
+                && page_br.y <= rect.max.y - CANVAS_MARGIN + 0.5,
+            "a fitted page must keep the canvas margin: page {page_tl:?}..{page_br:?}, canvas {rect:?}"
+        );
     }
 
-    /// F-608 AC-XX / issue #452: Verify that zoom does not leak between documents.
-    /// Opening a second document re-fits to that page's real dimensions, so the
-    /// zoom reflects the new page rather than carrying over the previous one.
+    /// Issue #452: a document opened after another one is fitted to its own
+    /// page, so the previous document's zoom does not leak into it. The fit is
+    /// deferred to the first painted frame (`UiState::pending_fit`) because the
+    /// canvas rect only exists once the canvas has been measured.
     #[test]
     fn zoom_does_not_leak_between_documents() {
         use crate::domain::document::Page;
 
-        // First document: an A4 page (595 x 842 pt) fitted to the canvas.
+        // First document: A4 (595 x 842 pt), fitted to the canvas.
         let mut app = app_with_pages(vec![Page::a4(0)]);
-        app.ui.canvas_size = egui::vec2(800.0, 600.0);
-        app.fit_page_to_canvas();
+        fake_canvas(&mut app, egui::vec2(800.0, 600.0));
+        assert!(app.fit_page_to_canvas());
         let zoom_after_a4 = app.ui.zoom;
 
-        // Second document: a letter page (612 x 792 pt). FitPage must recompute
-        // the zoom from the new page's dimensions, not reuse the A4 zoom.
-        let mut app = app_with_pages(vec![Page::letter(0)]);
-        app.ui.canvas_size = egui::vec2(800.0, 600.0);
-        app.fit_page_to_canvas();
+        // Second document: letter (612 x 792 pt). The install defers the fit,
+        // and the first painted frame applies it against the new page.
+        let project = Project {
+            documents: vec![Document::new("Letter doc", vec![Page::letter(0)])],
+            active_document: 0,
+            ..Project::new("Letter doc")
+        };
+        assert!(app.install_project(project, None, "Opened letter doc".to_string()));
+        assert!(
+            app.ui.pending_fit,
+            "opening a document must defer the fit until the canvas is measured"
+        );
+
+        fake_canvas(&mut app, egui::vec2(800.0, 600.0));
+        if app.ui.pending_fit {
+            app.ui.pending_fit = false;
+            assert!(app.fit_page_to_canvas());
+        }
 
         let zoom_diff = (app.ui.zoom - zoom_after_a4).abs();
         assert!(
@@ -8027,6 +8149,80 @@ mod kittest_tests {
             "Zoom should be re-fitted on a new document open, not leaked; A4 zoom {zoom_after_a4}, letter zoom {}",
             app.ui.zoom
         );
+    }
+
+    /// Issue #470: the fit cannot run during `install_project` (nothing has
+    /// measured the canvas yet), so it must not fake one. It reports `false` and
+    /// leaves zoom and pan untouched, which is what lets the canvas panel apply
+    /// it on the first real frame.
+    #[test]
+    fn fit_before_the_canvas_is_measured_is_a_noop() {
+        use crate::domain::document::Page;
+
+        let mut app = app_with_pages(vec![Page::letter(0)]);
+        app.ui.zoom = 1.25;
+        app.ui.pan = egui::vec2(11.0, 13.0);
+        assert_eq!(app.ui.canvas_rect, egui::Rect::NOTHING);
+
+        assert!(
+            !app.fit_page_to_canvas(),
+            "an unmeasured canvas must not report a fit"
+        );
+        assert_eq!(app.ui.zoom, 1.25, "the zoom must be left alone");
+        assert_eq!(
+            app.ui.pan,
+            egui::vec2(11.0, 13.0),
+            "the pan must be left alone"
+        );
+    }
+
+    /// Issue #470: every user-facing fit entry point - the View menu action,
+    /// the Ctrl+0/`zf` shortcut and the context menu - runs the same fit and
+    /// reports the same result, because they all funnel through `fit_page`.
+    /// Takes [`PrefsGuard`]: `fit_page` persists the zoom it just applied.
+    #[test]
+    fn every_fit_entry_point_centres_the_page_on_the_canvas() {
+        use crate::domain::document::Page;
+
+        let _guard = PrefsGuard::new();
+
+        let build = || {
+            let mut app = app_with_pages(vec![Page::letter(0)]);
+            fake_canvas(&mut app, egui::vec2(900.0, 700.0));
+            app
+        };
+        let centred = |app: &RubricApp| {
+            let page = app.active_doc().expect("document").pages[0];
+            let bounds = page.effective_bounds();
+            let page_centre = app.ui.page_origin
+                + app.ui.pan
+                + egui::vec2(bounds.w, bounds.h) * app.ui.zoom / 2.0;
+            (page_centre - app.ui.canvas_rect.center()).length()
+        };
+
+        // View menu / context menu: the EditorAction.
+        let mut a = build();
+        a.apply_editor_action(EditorAction::FitPage);
+        assert!(
+            centred(&a) < 1.0,
+            "EditorAction::FitPage must centre the page (off by {:?})",
+            centred(&a)
+        );
+
+        // Toolbar Zoom Fit button, the same entry the Ctrl+0 shortcut routes
+        // through.
+        let mut b = build();
+        let ctx = egui::Context::default();
+        b.execute_toolbar_command(&ctx, "zf");
+        assert!(
+            centred(&b) < 1.0,
+            "the zf shortcut must centre the page (off by {:?})",
+            centred(&b)
+        );
+
+        // Every entry point lands the page on the canvas centre.
+        assert_eq!(a.ui.zoom, b.ui.zoom, "every entry point fits the same zoom");
+        assert_eq!(a.ui.pan, b.ui.pan, "every entry point fits the same pan");
     }
 }
 

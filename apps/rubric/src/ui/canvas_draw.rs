@@ -69,6 +69,21 @@ pub(crate) fn draw_grid(
     }
 }
 
+/// Horizontal thickness of the left ruler, in screen px.
+pub(crate) const RULER_W: f32 = 30.0;
+/// Vertical thickness of the top ruler, in screen px.
+pub(crate) const RULER_H: f32 = 18.0;
+
+/// Is the top ruler's strip (above the page) or the left ruler's strip (left
+/// of the page) still inside the canvas clip rect at `base`? Issue #470: the
+/// canvas rect is now the CentralPanel's own rect and `page_origin` is
+/// layout-derived, so the visible strip is `base - RULER .. base` and the test
+/// is `base > clip_min`, not the old `base - RULER > 0` which assumed the
+/// canvas began at the origin.
+fn ruler_visible(base: f32, clip_min: f32) -> bool {
+    base > clip_min
+}
+
 /// Rulers (spec F-406): labelled ticks in the margin just outside the page, so
 /// a canvas position can be read in page points. Tick spacing follows the
 /// 1/2/5 ladder in `domain::grid`, chosen from the zoom so labels never
@@ -84,8 +99,6 @@ pub(crate) fn draw_rulers(
     origin: Pos2,
     scale: &Scale,
 ) {
-    const RULER_H: f32 = 18.0;
-    const RULER_W: f32 = 30.0;
     let text_c = ui.visuals().text_color();
     let tick_c = Color32::from_rgba_unmultiplied(
         text_c.r(),
@@ -101,7 +114,7 @@ pub(crate) fn draw_rulers(
     // Top ruler: page x.
     let base_y = page_rect.min.y;
     let top = base_y - RULER_H;
-    if top > -RULER_H {
+    if ruler_visible(base_y, page_rect.min.y - RULER_H) {
         painter.line_segment(
             [
                 Pos2::new(page_rect.min.x, base_y - 1.0),
@@ -136,7 +149,7 @@ pub(crate) fn draw_rulers(
     // Left ruler: page y.
     let base_x = page_rect.min.x;
     let left = base_x - RULER_W;
-    if left > -RULER_W {
+    if ruler_visible(base_x, page_rect.min.x - RULER_W) {
         painter.line_segment(
             [
                 Pos2::new(base_x - 1.0, page_rect.min.y),
@@ -369,4 +382,33 @@ pub(crate) fn draw_selection(
         stroke,
         egui::StrokeKind::Middle,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Issue #470: the ruler strips live just outside the page edge, so they
+    /// are drawn only while the strip still reaches into the canvas clip rect.
+    /// The predicate takes the clip's own min corner: with the canvas rect at
+    /// (0, 0) a page at the canvas origin has nothing to show (`base - RULER`
+    /// is off-clip), while the fitted page one margin inside does.
+    #[test]
+    fn ruler_strips_are_drawn_only_inside_the_clip() {
+        // A fitted page sits CANVAS_MARGIN inside the canvas, so the strip
+        // (base - RULER .. base) is fully on-clip.
+        let base = crate::ui::canvas_geom::CANVAS_MARGIN;
+        assert!(ruler_visible(base, 0.0), "a fitted page shows its rulers");
+        assert!(
+            base - RULER_H > 0.0 && base - RULER_W > 0.0,
+            "the canvas margin must cover both ruler thicknesses"
+        );
+
+        // Panned right up to the canvas edge: the strip is off-clip.
+        assert!(!ruler_visible(0.0, 0.0), "no strip above the clip min");
+        assert!(!ruler_visible(RULER_H - 1.0, 0.0), "strip is clipped away");
+
+        // Panned so the strip is partly visible: draw it.
+        assert!(ruler_visible(RULER_H + 1.0, 0.0));
+    }
 }

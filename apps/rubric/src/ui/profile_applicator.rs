@@ -24,8 +24,11 @@ impl RubricApp {
         self.ui.grid = profile.measurement_defaults.grid;
         // rulers_visible is tracked via grid.snap
 
-        // Apply canvas settings
-        self.ui.zoom = profile.canvas_settings.zoom;
+        // Apply canvas settings. Issue #470: go through the canvas-centre
+        // anchored setter so a profile's zoom scales the page about the middle
+        // of the view instead of its top-left corner. Headless (no canvas rect
+        // yet) it is a plain clamped zoom change, so the value still lands.
+        self.zoom_around_canvas_centre(profile.canvas_settings.zoom);
         // ruler_visible and guides_visible are tracked via grid.snap
         // background_color would need a canvas_background field
 
