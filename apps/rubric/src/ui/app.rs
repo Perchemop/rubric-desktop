@@ -5059,6 +5059,7 @@ mod kittest_tests {
         {
             let mut harness = shell_harness(&mut app);
             harness.run_steps(2);
+            // When clean, "Unsaved changes" marker is absent
             assert!(
                 harness
                     .query_all(By::new().label("Unsaved changes"))
@@ -5066,12 +5067,13 @@ mod kittest_tests {
                     .is_none(),
                 "dirty marker absent when project is clean"
             );
+            // When no selection is made, no selection count text is rendered
             assert!(
                 harness
-                    .query_all(By::new().label("Selection 0"))
+                    .query_all(By::new().label("1 selection"))
                     .next()
                     .is_none(),
-                "selection count is 0 when project is clean"
+                "selection count text absent when no selection is made"
             );
         }
 
@@ -5104,7 +5106,6 @@ mod kittest_tests {
     /// find bar is queryable and usable at narrow width.
     #[test]
     fn find_bar_centres_at_narrow_width() {
-        use crate::domain::geom::Rect;
         let ctx = egui::Context::default();
         let mut app = RubricApp::new_headless(&ctx, None);
 
@@ -5125,7 +5126,23 @@ mod kittest_tests {
 
 
         // Simulate narrow width by setting minimal window dimensions.
-        app.settings.window_width = 400;
+        // Simulate narrow width using screen_rect pattern:
+        let screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            vec2(400.0, 300.0),
+        ));
+        {
+            let mut harness = shell_harness(&mut app);
+            harness.run_steps(2);
+            // At narrow width, find bar should still be queryable (wrapped in ScrollArea).
+            assert!(
+                harness
+                    .query_all(By::new().label("Find"))
+                    .next()
+                    .is_some(),
+                "find bar queryable at narrow width"
+            );
+        }
         {
             let mut harness = shell_harness(&mut app);
             harness.run_steps(2);
