@@ -5577,18 +5577,25 @@ mod kittest_tests {
     /// (panel widths differ per shell, so they are read, not assumed).
     fn canvas_click_point<State>(
         harness: &egui_kittest::Harness<'_, State>,
+        app: &RubricApp,
         page: egui::Vec2,
     ) -> egui::Pos2 {
         let canvas = harness
             .get_by_label("Canvas — page preview and markup drawing area")
             .rect();
         let m = crate::ui::canvas_geom::CANVAS_MARGIN;
-        // TEMP(#470 diag): canvas_click_point ignores zoom/pan, so its targets
-        // are only correct on the page at zoom 1.0. Dump the widget rect so a
-        // CI failure shows whether the widget or the view state moved; remove
-        // with the fix.
-        eprintln!("[470diag] canvas_click_point page={page:?} canvas={canvas:?}");
-        egui::Pos2::new(canvas.min.x + m + page.x, canvas.min.y + m + page.y)
+        // Issue #470: the page is canvas-relative AND zoomed. This helper used
+        // to return `canvas.min + CANVAS_MARGIN + page`, which lands on the
+        // page only when the fit zoom happens to be exactly 1.0. The headless
+        // shell fits the page, so the zoom is not 1.0 and those targets fell
+        // off the page: the legend drag committed 128.33 pt for a 35 px drag
+        // (35 / 0.2727) and the selection tests clicked beside their markups.
+        // Map through the real transform instead of assuming unit zoom.
+        let origin = canvas.min + egui::Vec2::splat(m) + app.ui.pan;
+        egui::Pos2::new(
+            origin.x + app.ui.zoom * page.x,
+            origin.y + app.ui.zoom * page.y,
+        )
     }
 
     /// v0.8.4 P1 (spec R1/AC1): the first measure drag on an unscaled page
@@ -5607,8 +5614,8 @@ mod kittest_tests {
         // read the real canvas rect from the built harness.
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
-        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
+        let a = canvas_click_point(&harness, &app, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, &app, egui::vec2(320.0, 220.0));
 
         harness.drag_at(a);
         harness.run_steps(1);
@@ -5655,8 +5662,8 @@ mod kittest_tests {
 
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
-        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
+        let a = canvas_click_point(&harness, &app, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, &app, egui::vec2(320.0, 220.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -5697,8 +5704,8 @@ mod kittest_tests {
 
         let mut harness = shell_harness(&mut app);
         harness.run_steps(2);
-        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&harness, egui::vec2(320.0, 220.0));
+        let a = canvas_click_point(&harness, &app, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, &app, egui::vec2(320.0, 220.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -5765,8 +5772,8 @@ mod kittest_tests {
         // The commit needs an on-page pointer-up: the page preview is much
         // smaller than the canvas in this headless viewport, so both drag
         // ends stay near the page origin (offsets within ~200 pt of it).
-        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
-        let b = canvas_click_point(&harness, egui::vec2(210.0, 220.0));
+        let a = canvas_click_point(&harness, &app, egui::vec2(120.0, 220.0));
+        let b = canvas_click_point(&harness, &app, egui::vec2(210.0, 220.0));
         // canvas rect only: `harness` mutably borrows `app`, so the page
         // scale cannot be read here (it is printed in the post-drop diag).
         eprintln!(
@@ -5782,7 +5789,7 @@ mod kittest_tests {
         // when dragged() first fires: one jump straight to b would start and
         // end the draft on the same point, and the commit drops it as
         // degenerate. Move through a midpoint so the draft spans a distance.
-        let mid = canvas_click_point(&harness, egui::vec2(165.0, 220.0));
+        let mid = canvas_click_point(&harness, &app, egui::vec2(165.0, 220.0));
         harness.hover_at(mid);
         harness.run_steps(1);
         harness.hover_at(b);
@@ -5833,9 +5840,9 @@ mod kittest_tests {
         harness.run_steps(2);
         // Press, then move through a midpoint frame so egui promotes the
         // gesture to a drag and the Segment draft spans a real distance.
-        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
-        let mid = canvas_click_point(&harness, egui::vec2(165.0, 220.0));
-        let b = canvas_click_point(&harness, egui::vec2(192.0, 220.0));
+        let a = canvas_click_point(&harness, &app, egui::vec2(120.0, 220.0));
+        let mid = canvas_click_point(&harness, &app, egui::vec2(165.0, 220.0));
+        let b = canvas_click_point(&harness, &app, egui::vec2(192.0, 220.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -5890,9 +5897,9 @@ mod kittest_tests {
         harness.run_steps(1);
         harness.key_press(egui::Key::Escape);
         harness.run_steps(1);
-        let a2 = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
-        let mid2 = canvas_click_point(&harness, egui::vec2(165.0, 220.0));
-        let b2 = canvas_click_point(&harness, egui::vec2(192.0, 220.0));
+        let a2 = canvas_click_point(&harness, &app, egui::vec2(120.0, 220.0));
+        let mid2 = canvas_click_point(&harness, &app, egui::vec2(165.0, 220.0));
+        let b2 = canvas_click_point(&harness, &app, egui::vec2(192.0, 220.0));
         harness.drag_at(a2);
         harness.run_steps(1);
         harness.hover_at(mid2);
@@ -5942,14 +5949,6 @@ mod kittest_tests {
         let origin = app.ui.page_origin;
         let pan = app.ui.pan;
         let zoom = app.ui.zoom;
-        // TEMP(#470 diag): the aim is only as good as the view state it reads,
-        // and a failing selection assert cannot distinguish a wrong aim from a
-        // view state that moved between harnesses. Dump the transform; remove
-        // with the fix.
-        eprintln!(
-            "[470diag] aim p={p:?} origin={origin:?} pan={pan:?} zoom={zoom} rect={:?}",
-            app.ui.canvas_rect
-        );
         let pt = egui::Pos2::new(origin.x + pan.x + zoom * p.0, origin.y + pan.y + zoom * p.1);
         assert_inside_canvas(app, pt, p);
         pt
@@ -6306,9 +6305,9 @@ mod kittest_tests {
         harness.run_steps(2);
         press_shift(&harness, true);
         // Drag mostly horizontal ending near the committed vertex (100, 100).
-        let a = canvas_click_point(&harness, egui::vec2(30.0, 60.0));
-        let mid = canvas_click_point(&harness, egui::vec2(75.0, 78.0));
-        let near = canvas_click_point(&harness, egui::vec2(104.0, 97.0));
+        let a = canvas_click_point(&harness, &app, egui::vec2(30.0, 60.0));
+        let mid = canvas_click_point(&harness, &app, egui::vec2(75.0, 78.0));
+        let near = canvas_click_point(&harness, &app, egui::vec2(104.0, 97.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -6380,9 +6379,6 @@ mod kittest_tests {
         // live view transform (read between harnesses; see page_screen_point).
         let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(2);
-        // TEMP(#470 diag): log the canvas widget rect in each harness, so a
-        // cross-harness rect shift shows up as two different widget rects.
-        let _probe = canvas_click_point(&harness, egui::vec2(0.0, 0.0));
         drop(harness);
         let a = page_screen_point(&app, (360.0, 250.0));
         let b = page_screen_point(&app, (430.0, 250.0));
@@ -6390,7 +6386,6 @@ mod kittest_tests {
 
         let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
-        let _probe2 = canvas_click_point(&harness, egui::vec2(0.0, 0.0));
 
         // Plain click selects markup 0 (single-select behaviour unchanged).
         harness.hover_at(a);
@@ -7321,9 +7316,9 @@ mod kittest_tests {
         // shell paints the A4 page (595x842 pt) at a fit zoom smaller than
         // 1, so far-flung targets would map off the page (the page-space
         // origin is unreadable while the harness borrows the app).
-        let a = canvas_click_point(&harness, egui::vec2(120.0, 220.0));
-        let mid = canvas_click_point(&harness, egui::vec2(165.0, 220.0));
-        let b = canvas_click_point(&harness, egui::vec2(200.0, 255.0));
+        let a = canvas_click_point(&harness, &app, egui::vec2(120.0, 220.0));
+        let mid = canvas_click_point(&harness, &app, egui::vec2(165.0, 220.0));
+        let b = canvas_click_point(&harness, &app, egui::vec2(200.0, 255.0));
         harness.drag_at(a);
         harness.run_steps(1);
         harness.hover_at(mid);
@@ -7353,13 +7348,6 @@ mod kittest_tests {
                 // which is only readable between two harnesses, so the
                 // invariant here is the extent, placed inside the page.
                 let approx = |a: f32, b: f32| (a - b).abs() < 1.5;
-                // TEMP(#470 diag): the committed extent is 128.33331 = 35 /
-                // 0.27272, so the drag extent is being divided by a fit zoom.
-                // Print the transform that produced it; remove with the fix.
-                eprintln!(
-                    "[470diag] legend zoom={} pan={:?} origin={:?} rect={:?} got={r:?}",
-                    app.ui.zoom, app.ui.pan, app.ui.page_origin, app.ui.canvas_rect
-                );
                 assert!(
                     approx(r.w, 35.0) && approx(r.h, 35.0),
                     "the markup carries the dragged extent, got {r:?}"
