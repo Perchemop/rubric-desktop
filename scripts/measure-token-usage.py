@@ -124,7 +124,7 @@ RELEASE_WINDOWS = {
     # v0.8.13 train (window 2027-01-01T10:55:00Z -> v0.8.13 publish 2027-01-02T05:36:18Z).
     "0.8.13": ("2027-01-01T10:55:00Z", "2027-01-02T05:36:18Z"),
     # v0.8.14 train (window 2027-01-02T05:36:18Z -> TODO end bound at publish time).
-    "0.8.14": ("2027-01-02T05:36:18Z", "TODO end bound at publish time"),
+    "0.8.14": ("2027-01-02T05:36:18Z", "2027-01-02T07:42:53Z"),
 }
 
 
