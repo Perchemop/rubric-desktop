@@ -6481,13 +6481,16 @@ mod kittest_tests {
         // Band from an empty spot left of markup 0 over markups 0 and 1,
         // stopping short of markup 2 (page x = 500).
         //
-        // The band stays inside the fixture's markup y-range [220, 280].
-        // The macOS `snapshot` job paints a shorter canvas than the Linux
-        // ones (the bottom panel takes its 400 pt maximum there), and a
-        // band that reached past page y 280 left the canvas at that zoom.
-        let from = page_screen_point(&app, (350.0, 210.0));
-        let mid = page_screen_point(&app, (420.0, 245.0));
-        let to = page_screen_point(&app, (495.0, 270.0));
+        // The band's y-range stays inside the fixture's markup y-range
+        // [220, 280] and well under the canvas ceiling. `page_origin` tracks
+        // the measured canvas rect, and the macOS `snapshot` job has measured
+        // it with its top edge 34 pt lower than the Linux jobs, which puts the
+        // usable page-y ceiling at 260 in the worst case. Aiming past it would
+        // click the bottom panel instead of the page, so `page_screen_point`
+        // refuses rather than letting the assertion silently miss.
+        let from = page_screen_point(&app, (350.0, 225.0));
+        let mid = page_screen_point(&app, (420.0, 237.0));
+        let to = page_screen_point(&app, (495.0, 250.0));
 
         let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
@@ -6512,8 +6515,8 @@ mod kittest_tests {
         // silently kill the next band), then a band over ALL THREE must
         // still select exactly 3, and the Delete key removes them with the
         // count-bearing status message (R8).
-        let from3 = page_screen_point(&app, (340.0, 205.0));
-        let to3 = page_screen_point(&app, (510.0, 285.0));
+        let from3 = page_screen_point(&app, (340.0, 225.0));
+        let to3 = page_screen_point(&app, (510.0, 250.0));
         let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.key_press(egui::Key::Escape);
@@ -6567,8 +6570,8 @@ mod kittest_tests {
 
         // AC-2 Esc tail: with the three markups re-selected by the wide
         // band, Esc clears the selection and deletes nothing.
-        let from3b = page_screen_point(&app, (340.0, 205.0));
-        let to3b = page_screen_point(&app, (510.0, 285.0));
+        let from3b = page_screen_point(&app, (340.0, 225.0));
+        let to3b = page_screen_point(&app, (510.0, 250.0));
         let mut harness = wide_shell_harness(&mut app);
         harness.run_steps(1);
         harness.drag_at(from3b);
