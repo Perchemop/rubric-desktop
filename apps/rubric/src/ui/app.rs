@@ -1379,9 +1379,10 @@ impl RubricApp {
     /// Fit the current page to the canvas viewport and centre it (issue #450).
     ///
     /// Computes the fit zoom from the active page's real dimensions with a
-    /// 40pt margin, then sets `pan = canvas/2 - page_size*zoom/2 - page_origin`
-    /// (clamped) so the page is centred rather than clipped top-left. Pure view
-    /// state: does not persist preferences, so it is safe to call from tests.
+    /// 40pt margin, then sets `pan = canvas/2 - page_size*zoom/2` so the page
+    /// is centred rather than clipped top-left (the canvas transform adds
+    /// page_origin itself, so it is not subtracted here). Pure view state: does
+    /// not persist preferences, so it is safe to call from tests.
     pub(crate) fn fit_page_to_canvas(&mut self) {
         let (page_w, page_h) = self
             .active_doc()
@@ -1394,16 +1395,15 @@ impl RubricApp {
             let zx = (avail.x - margin) / page_w;
             let zy = (avail.y - margin) / page_h;
             self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
-            // Centre the page: pan = canvas/2 - page_size*zoom/2 - page_origin.
-            // page_origin is a Pos2; convert to Vec2 so the arithmetic stays in
-            // Vec2 space (pan is a Vec2, not a Pos2).
-            let origin = Vec2::new(self.ui.page_origin.x, self.ui.page_origin.y);
+            // Centre the page. The canvas transform is
+            // `screen = page_origin + pan + page_pt * zoom`
+            // (canvas_geom::to_screen), so to place the page centre on the
+            // canvas centre we need `pan = canvas/2 - page_size*zoom/2`. The
+            // page_origin cancels (it is added by the transform, not by pan),
+            // matching the jump_to centring convention above.
+            // pan is a Vec2, so page_origin is not mixed in here.
             let page_size = Vec2::new(page_w, page_h) * self.ui.zoom;
-            self.ui.pan = (avail / 2.0) - page_size / 2.0 - origin;
-            // Clamp so the page can't leave the viewport
-            let min_pan = avail / 2.0 - page_size / 2.0 - origin;
-            let max_pan = avail / 2.0 - origin;
-            self.ui.pan = self.ui.pan.clamp(min_pan, max_pan);
+            self.ui.pan = (avail / 2.0) - page_size / 2.0;
         } else {
             self.ui.zoom = 1.0;
             self.ui.pan = Vec2::ZERO;
