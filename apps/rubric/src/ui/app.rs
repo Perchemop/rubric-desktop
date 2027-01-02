@@ -1364,10 +1364,17 @@ impl RubricApp {
                     let zx = (avail.x - margin) / page_w;
                     let zy = (avail.y - margin) / page_h;
                     self.ui.zoom = zx.min(zy).clamp(view::MIN_ZOOM, view::MAX_ZOOM);
+                    // Centre the page: pan = canvas/2 - page_size*zoom/2 - page_origin
+                    let page_size = Vec2::new(page_w, page_h) * self.ui.zoom;
+                    self.ui.pan = (avail / 2.0) - page_size / 2.0 - self.ui.page_origin;
+                    // Clamp so the page can't leave the viewport
+                    let min_pan = avail / 2.0 - page_size / 2.0 - self.ui.page_origin;
+                    let max_pan = avail / 2.0 - self.ui.page_origin;
+                    self.ui.pan = self.ui.pan.clamp(min_pan, max_pan);
                 } else {
                     self.ui.zoom = 1.0;
+                    self.ui.pan = Vec2::ZERO;
                 }
-                self.ui.pan = Vec2::ZERO;
             }
             EditorAction::BatchStatus(status) => {
                 let ids: Vec<Uuid> = self.ui.selected.iter().copied().collect();
@@ -2686,6 +2693,9 @@ impl RubricApp {
                 self.ui.current_page = count - 1;
             }
         }
+        // Fit the page to the canvas on document open, so the zoom does not
+        // leak from the previous document's preferences.
+        self.fit_page();
     }
 
     /// Install the project parked in [`Self::pending_replace`] (full-app
@@ -8122,6 +8132,74 @@ mod docs_screenshots {
         }
         harness.snapshot("docs_10_full_ui_all_panels");
     }
+}
+
+// Regression tests for issues #450 and #452
+
+/// F-608 AC-XX: Verify that FitPage centres the page correctly,
+/// computing pan = canvas/2 - page_size*zoom/2 - page_origin
+/// so the page is centred rather than showing a clipped top-left fragment.
+#[test]
+fn fit_page_centres_page() {
+    let ctx = egui::Context::default();
+    let mut app = RubricApp::new_headless(&ctx, None);
+
+    // Open a document with a known page size (letter: 612 x 792)
+    let project = Project::from_pdf(
+        "TestFitPage",
+        "test/fixtures/letter.pdf".to_string(),
+        &[(612.0, 792.0)]
+    );
+    app.install_project_now(project, None, "Fit page test");
+
+    // Run a frame to let the UI settle
+    let mut output = ctx.run_ui(RawInput::default(), |ui| {
+        app.run_logic(ui.ctx());
+        app.draw_ui(ui);
+    });
+    output.textures_delta.clear();
+
+    // After FitPage, the page should be centred, not clipped top-left.
+    // The page origin is (40, 40), canvas is the available area.
+    // With the fix, pan should compute to centre the page.
+    let expected_pan_x = (app.ui.canvas_size.x / 2.0) - (612.0 * app.ui.zoom / 2.0) - app.ui.page_origin.x;
+    let expected_pan_y = (app.ui.canvas_size.y / 2.0) - (792.0 * app.ui.zoom / 2.0) - app.ui.page_origin.y;
+
+    // The pan should not be Vec2::ZERO (which would clip the top-left).
+    assert_ne!(app.ui.pan, Vec2::ZERO, "FitPage should centre the page, not clip top-left");
+    // The pan should be close to the expected centred value
+    let pan_diff = (app.ui.pan.x - expected_pan_x).abs() + (app.ui.pan.y - expected_pan_y).abs();
+    assert!(pan_diff < 10.0, "Pan should centre the page; got pan={:?}, expected~={:?}", app.ui.pan, (expected_pan_x, expected_pan_y));
+}
+
+/// F-608 AC-XX / issue #452: Verify that zoom does not leak between documents.
+/// When a new document opens, the zoom should be fitted to that page,
+/// not carry over the previous document's zoom from prefs.
+#[test]
+fn zoom_does_not_leak_between_documents() {
+    let ctx = egui::Context::default();
+    let mut app = RubricApp::new_headless(&ctx, None);
+
+    // First, open a large document (A4: 595 x 842) which sets a zoom in prefs
+    let project_a4 = Project::from_pdf(
+        "TestA4First",
+        "test/fixtures/a4.pdf".to_string(),
+        &[(595.0, 842.0)]
+    );
+    app.install_project_now(project_a4, None, "Open A4 first");
+    let zoom_after_a4 = app.ui.zoom;
+
+    // Second, open a small document (letter: 612 x 792)
+    let project_letter = Project::from_pdf(
+        "TestLetterSecond",
+        "test/fixtures/letter.pdf".to_string(),
+        &[(612.0, 792.0)]
+    );
+    app.install_project_now(project_letter, None, "Open letter second");
+
+    // The zoom should be re-fitted to the letter page, not the A4 zoom.
+    // It should NOT be the same as zoom_after_a4.
+    assert_ne!(app.ui.zoom, zoom_after_a4, "Zoom should be re-fitted on new document open, not leaked from previous");
 }
 
 #[cfg(all(test, unix))]
