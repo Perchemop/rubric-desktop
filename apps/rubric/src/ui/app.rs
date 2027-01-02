@@ -7353,6 +7353,13 @@ mod kittest_tests {
                 // which is only readable between two harnesses, so the
                 // invariant here is the extent, placed inside the page.
                 let approx = |a: f32, b: f32| (a - b).abs() < 1.5;
+                // TEMP(#470 diag): the committed extent is 128.33331 = 35 /
+                // 0.27272, so the drag extent is being divided by a fit zoom.
+                // Print the transform that produced it; remove with the fix.
+                eprintln!(
+                    "[470diag] legend zoom={} pan={:?} origin={:?} rect={:?} got={r:?}",
+                    app.ui.zoom, app.ui.pan, app.ui.page_origin, app.ui.canvas_rect
+                );
                 assert!(
                     approx(r.w, 35.0) && approx(r.h, 35.0),
                     "the markup carries the dragged extent, got {r:?}"
