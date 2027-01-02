@@ -79,15 +79,15 @@ pub(crate) const RULER_H: f32 = 18.0;
 ///
 /// Issue #470: the canvas rect is now the CentralPanel's own rect and
 /// `page_origin` is layout-derived, so the visible strip depends on where the
-/// clip starts. Taking the whole [`egui::Rect`] rather than a precomputed
-/// `f32` `clip_min` is deliberate: the first version took `clip_min` and one of
-/// its two call sites passed `page_rect.min.y - RULER_H`, which reduced the
+/// clip starts. Taking the [`Painter`] rather than a precomputed `f32`
+/// `clip_min` is deliberate: the first version took `clip_min` and one of its
+/// two call sites passed `page_rect.min.y - RULER_H`, which reduced the
 /// predicate to `base > base - RULER` and made it a tautology that could never
-/// hide a ruler. A `&Rect` cannot be derived from `base` by accident, and the
-/// caller is forced to name the clip it means; the `bool` picks the axis, so
-/// the call reads `ruler_visible(base, &painter.clip_rect(), true)` for y and
-/// `false` for x at the two sites.
-fn ruler_visible(base: f32, clip: &egui::Rect, vertical: bool) -> bool {
+/// hide a ruler. A `&Painter` cannot be derived from `base` by accident, so the
+/// clip is always the painter's own; the `bool` picks the axis, so the call
+/// reads `ruler_visible(&painter, base_y, true)` for y and `false` for x.
+fn ruler_visible(painter: &Painter, base: f32, vertical: bool) -> bool {
+    let clip = painter.clip_rect();
     let clip_min = if vertical { clip.min.y } else { clip.min.x };
     base > clip_min
 }
@@ -124,8 +124,7 @@ pub(crate) fn draw_rulers(
     let top = base_y - RULER_H;
     // Issue #470: clip against the canvas's real clip rect, not a value
     // derived from `base_y` (that made the predicate always true).
-    let clip = painter.clip_rect();
-    if ruler_visible(base_y, &clip, true) {
+    if ruler_visible(painter, base_y, true) {
         painter.line_segment(
             [
                 Pos2::new(page_rect.min.x, base_y - 1.0),
@@ -161,7 +160,7 @@ pub(crate) fn draw_rulers(
     let base_x = page_rect.min.x;
     let left = base_x - RULER_W;
     // Issue #470: same clip source as the top ruler, on the x axis.
-    if ruler_visible(base_x, &painter.clip_rect(), false) {
+    if ruler_visible(painter, base_x, false) {
         painter.line_segment(
             [
                 Pos2::new(base_x - 1.0, page_rect.min.y),
@@ -403,26 +402,31 @@ mod tests {
     /// Issue #470: the ruler strips live just outside the page edge, so they
     /// are drawn only while the strip still reaches into the canvas clip rect.
     ///
-    /// This test drives the same signature and the same argument the two
-    /// `draw_rulers` call sites use: a real [`egui::Rect`] standing in for
-    /// `painter.clip_rect()`, plus the axis. It cannot pass if a call site goes
-    /// back to deriving the clip from `base`, because the predicate reads the
-    /// clip's own min corner and the rect here is fixed and independent of
-    /// `base`.
+    /// This drives the exact signature and argument the two `draw_rulers` call
+    /// sites use: a real [`egui::Painter`] whose own `clip_rect` is the clip.
+    /// Because the predicate reads the painter's clip rather than a value the
+    /// caller passes, no call site can hand it `base - RULER` and turn the
+    /// predicate back into the tautology it was before the fix.
     #[test]
     fn ruler_strips_are_drawn_only_inside_the_clip() {
         let margin = crate::ui::canvas_geom::CANVAS_MARGIN;
+        let ctx = egui::Context::default();
+        let layer = egui::LayerId::new(egui::Order::MIDDLE, egui::Id::new("ruler_clip_test"));
         // The canvas clip rect, as egui hands it to the painter.
-        let clip = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let painter = egui::Painter::new(
+            ctx,
+            layer,
+            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0)),
+        );
 
         // A fitted page sits CANVAS_MARGIN inside the canvas, so its strip
         // (base - RULER .. base) is fully on-clip and both rulers draw.
         assert!(
-            ruler_visible(margin, &clip, true),
+            ruler_visible(&painter, margin, true),
             "a fitted page shows its top ruler"
         );
         assert!(
-            ruler_visible(margin, &clip, false),
+            ruler_visible(&painter, margin, false),
             "a fitted page shows its left ruler"
         );
         assert!(
@@ -433,23 +437,23 @@ mod tests {
         // Panned up/left so the page edge sits exactly on the clip min: the
         // strip lies wholly above/left of the clip and must not draw.
         assert!(
-            !ruler_visible(0.0, &clip, true),
+            !ruler_visible(&painter, 0.0, true),
             "a page at the clip min shows no top ruler"
         );
         assert!(
-            !ruler_visible(0.0, &clip, false),
+            !ruler_visible(&painter, 0.0, false),
             "a page at the clip min shows no left ruler"
         );
 
         // Panned off the clip entirely.
-        assert!(!ruler_visible(-50.0, &clip, true));
+        assert!(!ruler_visible(&painter, -50.0, true));
 
         // Only a sliver of strip left on-clip: still drawn, since the ticks
         // that reach into the clip are the useful part.
         assert!(
-            ruler_visible(1.0, &clip, true),
+            ruler_visible(&painter, 1.0, true),
             "a sliver of strip is on-clip"
         );
-        assert!(ruler_visible(RULER_H + 1.0, &clip, true));
+        assert!(ruler_visible(&painter, RULER_H + 1.0, true));
     }
 }
